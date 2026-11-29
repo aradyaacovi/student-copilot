@@ -195,6 +195,19 @@
       const { error } = await c.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + (location.pathname === "/" ? "" : location.pathname) } });
       toast(error ? "שגיאה: " + error.message : "נשלח למייל קוד וקישור ✉️");
       if (!error) { cloud.codeEmail = email; cloud.loginError = ""; render(); }
+    } else if (a === "loginPw") {
+      const email = document.getElementById("cloudEmail").value.trim(), password = document.getElementById("cloudPass").value;
+      if (!email || !password) return toast("להקליד מייל וסיסמה");
+      const { data: r, error } = await c.auth.signInWithPassword({ email, password });
+      if (error) return toast("מייל או סיסמה שגויים");
+      cloud.user = r.user; cloud.status = "on"; cloud.loginError = "";
+      await cloudPull(); render(); toast("מחוברת ✓");
+    } else if (a === "setPassword") {
+      const password = document.getElementById("cloudNewPass").value;
+      if (password.length < 8) return toast("הסיסמה צריכה להיות לפחות 8 תווים");
+      const { error } = await c.auth.updateUser({ password });
+      toast(error ? "שגיאה: " + error.message : "הסיסמה נשמרה ✓ מעכשיו אפשר להתחבר איתה בכל מכשיר");
+      if (!error) document.getElementById("cloudNewPass").value = "";
     } else if (a === "verify") {
       const token = document.getElementById("cloudCode").value.replace(/\D/g, "");
       if (token.length < 6) return toast("להקליד את הקוד מהמייל");
@@ -253,15 +266,19 @@
       ${cloud.codeEmail ? `<p class="small">שלחנו קוד ל-<b>${esc(cloud.codeEmail)}</b>. להקליד אותו כאן (עובד גם באפליקציה המותקנת):</p>
       <div class="row"><input id="cloudCode" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="קוד מהמייל" style="flex:1"><button class="btn" data-cloud="verify">כניסה</button></div>
       <button class="link small" data-cloud="login-again">שליחה מחדש / מייל אחר</button>`
-      : `<p class="small muted">התחברות עם קוד למייל – בלי סיסמה.</p>
-      <div class="row"><input id="cloudEmail" type="email" inputmode="email" autocomplete="email" placeholder="המייל שלך" style="flex:1"><button class="btn" data-cloud="login">שליחת קוד</button></div>`}</div>`;
+      : `<p class="small muted">כניסה עם מייל וסיסמה, ונשארים מחוברים. עוד אין סיסמה? לשלוח קישור למייל, ואחרי הכניסה להגדיר סיסמה כאן.</p>
+      <div class="row"><input id="cloudEmail" type="email" inputmode="email" autocomplete="username" placeholder="המייל שלך" style="flex:1"></div>
+      <div class="row" style="margin-top:8px"><input id="cloudPass" type="password" autocomplete="current-password" placeholder="סיסמה" style="flex:1"><button class="btn" data-cloud="loginPw">כניסה</button></div>
+      <button class="link small" data-cloud="login">אין סיסמה? שליחת קישור וקוד למייל</button>`}</div>`;
     return `<div class="card"><h3>☁️ ענן ואוטומציות <span class="badge ok">מחובר</span></h3>
       <p class="small">${esc(cloud.user.email)} · מקור הנתונים: <b>${source === "cloud" ? "הענן" : "קובץ מקומי (עוד לא הועלה)"}</b></p>
       <p class="small muted">מזהה המשתמש ל-n8n (USER_ID בקובץ automations/.env):</p>
       <code class="uid">${esc(cloud.user.id)}</code>
       <div class="row" style="margin-top:8px"><button class="btn" data-cloud="uploadData">העלאת קובץ הנתונים לענן</button>
         <button class="btn ghost" data-cloud="refresh">רענון</button><button class="btn ghost" data-cloud="logout">התנתקות</button></div>
-      <p class="small muted">אחרי שינוי ב-my-semester.js – ללחוץ "העלאה" כדי שגם האוטומציות יראו אותו.</p></div>`;
+      <p class="small muted">אחרי שינוי ב-my-semester.js – ללחוץ "העלאה" כדי שגם האוטומציות יראו אותו.</p>
+      <p class="small muted" style="margin-top:12px">סיסמה לכניסה בלי מייל (בטלפון, באפליקציה המותקנת). לפחות 8 תווים:</p>
+      <div class="row"><input id="cloudNewPass" type="password" autocomplete="new-password" placeholder="סיסמה חדשה" style="flex:1"><button class="btn ghost" data-cloud="setPassword">שמירת סיסמה</button></div></div>`;
   }
 
   // ---------- views ----------
