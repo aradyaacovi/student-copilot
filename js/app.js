@@ -26,6 +26,11 @@
   let baseData = DEMO ? window.SAMPLE_DATA : state.dataOverride || window.SEMESTER_DATA || window.SAMPLE_DATA;
   let data, courses, byId, previous;
   const remote = { events: [], changes: [], inbox: [], sync: [], busy: [] };
+  // העתק מקומי של מה שנטען מהענן: האפליקציה נפתחת מיד עם הנתונים שלך, גם בלי רשת ולפני שההתחברות הסתיימה
+  const CACHE = "studentCopilot.cloudCache.v1";
+  const cached = (() => { try { return DEMO || !(window.COPILOT_CONFIG || {}).supabaseUrl ? null : JSON.parse(localStorage.getItem(CACHE) || "null"); } catch { return null; } })();
+  if (cached && cached.sd && !state.dataOverride) { baseData = cached.sd; source = "cloud"; }
+  if (cached && cached.remote) Object.assign(remote, cached.remote);
   function setData() {
     data = L.applyRemote(baseData, remote);
     courses = data.courses;
@@ -151,7 +156,16 @@
       c.from("calendar_busy").select("date,start_time,end_time").gte("date", todayIso),
     ]);
     const err = [sd, us, ev, ch, ib].find((r) => r.error);
+    // בלי רשת, אבל יש העתק מקומי: ממשיכים איתו ולא מציגים שגיאה או מסך כניסה
+    if (err && cached) { toast("אין חיבור לענן, מוצג המידע האחרון"); return; }
     if (err) { cloud.status = "error"; cloud.error = err.error.message; return; }
+    // קובץ הנתונים המקומי חדש מזה שבענן (או שהענן ריק): מעלים אוטומטית, בלי ללחוץ על כלום
+    const local = state.dataOverride || window.SEMESTER_DATA;
+    if (local && local.courses && local.semester && (!sd.data || (local.updated || "") > ((sd.data.data || {}).updated || ""))) {
+      const up = { ...local, updated: todayIso };
+      const { error } = await c.from("semester_data").upsert({ user_id: cloud.user.id, data: up, updated_at: new Date().toISOString() });
+      if (!error) sd.data = { data: up };
+    }
     if (sd.data && !state.dataOverride) { baseData = sd.data.data; source = "cloud"; }
     if (us.data) { for (const k of STATE_KEYS) if (k in us.data.state) state[k] = us.data.state[k]; localStorage.setItem(STORE, JSON.stringify(state)); }
     else cloudPushState(); // first sign-in: upload what this browser has
@@ -161,6 +175,7 @@
     remote.inbox = ib.data || [];
     remote.sync = sy.error ? [] : sy.data || [];
     remote.busy = cb.error ? [] : cb.data || [];
+    try { localStorage.setItem(CACHE, JSON.stringify({ sd: sd.data ? sd.data.data : null, remote })); } catch { /* אחסון מלא: ממשיכים בלי העתק */ }
     setData();
   }
 
@@ -188,7 +203,7 @@
       cloud.user = r.user; cloud.status = "on"; cloud.codeEmail = null;
       await cloudPull(); render(); toast("מחוברת ✓");
     } else if (a === "logout") {
-      await c.auth.signOut(); location.reload();
+      localStorage.removeItem(CACHE); await c.auth.signOut(); location.reload();
     } else if (a === "uploadData") {
       const src = state.dataOverride || window.SEMESTER_DATA;
       if (!src) return toast("אין קובץ נתונים להעלות");
