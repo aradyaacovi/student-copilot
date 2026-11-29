@@ -119,7 +119,19 @@
   async function cloudInit() {
     if (DEMO || !cfg.supabaseUrl || !cfg.supabaseAnonKey) return;
     if (!window.supabase) { cloud.status = "error"; cloud.error = "ספריית Supabase לא נטענה (אין אינטרנט?)"; return render(); }
-    cloud.client = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+    cloud.client = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+    // בקשה לאחסון קבוע: בלי זה הנייד עלול למחוק את ההתחברות והנתונים של הדפדפן אחרי זמן
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    // קישור כניסה שפג או נצרך (למשל סורק של ג׳ימייל) חוזר עם שגיאה בכתובת: מציגים אותה במקום לשתוק
+    const hp = new URLSearchParams(location.hash.replace(/^#/, ""));
+    if (hp.get("error_code") || hp.get("error")) {
+      cloud.loginError = hp.get("error_code") === "otp_expired" ? "קישור הכניסה פג או כבר נוצל. אפשר לבקש קוד חדש ולהקליד אותו כאן." : "הכניסה נכשלה: " + (hp.get("error_description") || hp.get("error")).replace(/\+/g, " ");
+      history.replaceState(null, "", location.pathname + location.search);
+    }
+    cloud.client.auth.onAuthStateChange((ev, session) => {
+      if (ev === "SIGNED_OUT") { cloud.user = null; cloud.status = "signedOut"; render(); }
+      else if (session && !cloud.user) { cloud.user = session.user; cloud.status = "on"; cloudPull().then(render); }
+    });
     const { data: s } = await cloud.client.auth.getSession();
     cloud.user = s.session ? s.session.user : null;
     cloud.status = cloud.user ? "on" : "signedOut";
@@ -161,11 +173,20 @@
 
   async function cloudAction(a, el) {
     const c = cloud.client;
+    if (a === "login-again") { cloud.codeEmail = null; return render(); }
     if (a === "login") {
       const email = document.getElementById("cloudEmail").value.trim();
       if (!email) return;
       const { error } = await c.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + (location.pathname === "/" ? "" : location.pathname) } });
-      toast(error ? "שגיאה: " + error.message : "נשלח קישור התחברות למייל ✉️");
+      toast(error ? "שגיאה: " + error.message : "נשלח למייל קוד וקישור ✉️");
+      if (!error) { cloud.codeEmail = email; cloud.loginError = ""; render(); }
+    } else if (a === "verify") {
+      const token = document.getElementById("cloudCode").value.replace(/\D/g, "");
+      if (token.length < 6) return toast("להקליד את הקוד מהמייל");
+      const { data: r, error } = await c.auth.verifyOtp({ email: cloud.codeEmail, token, type: "email" });
+      if (error) return toast("הקוד שגוי או פג: " + error.message);
+      cloud.user = r.user; cloud.status = "on"; cloud.codeEmail = null;
+      await cloudPull(); render(); toast("מחוברת ✓");
     } else if (a === "logout") {
       await c.auth.signOut(); location.reload();
     } else if (a === "uploadData") {
@@ -213,8 +234,12 @@
       <p class="small muted">לא מוגדר. כדי לחבר: להעתיק את <code>js/config.example.js</code> ל-<code>js/config.js</code> ולמלא את פרטי Supabase (ראי automations/README.md).</p></div>`;
     if (cloud.status === "error") return `<div class="card"><h3>☁️ ענן ואוטומציות</h3><p class="warn small">${esc(cloud.error)}</p></div>`;
     if (!cloud.user) return `<div class="card"><h3>☁️ ענן ואוטומציות</h3>
-      <p class="small muted">התחברות עם קישור למייל – בלי סיסמה.</p>
-      <div class="row"><input id="cloudEmail" type="email" placeholder="המייל שלך" style="flex:1"><button class="btn" data-cloud="login">שליחת קישור</button></div></div>`;
+      ${cloud.loginError ? `<p class="warn small">${esc(cloud.loginError)}</p>` : ""}
+      ${cloud.codeEmail ? `<p class="small">שלחנו קוד ל-<b>${esc(cloud.codeEmail)}</b>. להקליד אותו כאן (עובד גם באפליקציה המותקנת):</p>
+      <div class="row"><input id="cloudCode" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="קוד מהמייל" style="flex:1"><button class="btn" data-cloud="verify">כניסה</button></div>
+      <button class="link small" data-cloud="login-again">שליחה מחדש / מייל אחר</button>`
+      : `<p class="small muted">התחברות עם קוד למייל – בלי סיסמה.</p>
+      <div class="row"><input id="cloudEmail" type="email" inputmode="email" autocomplete="email" placeholder="המייל שלך" style="flex:1"><button class="btn" data-cloud="login">שליחת קוד</button></div>`}</div>`;
     return `<div class="card"><h3>☁️ ענן ואוטומציות <span class="badge ok">מחובר</span></h3>
       <p class="small">${esc(cloud.user.email)} · מקור הנתונים: <b>${source === "cloud" ? "הענן" : "קובץ מקומי (עוד לא הועלה)"}</b></p>
       <p class="small muted">מזהה המשתמש ל-n8n (USER_ID בקובץ automations/.env):</p>
