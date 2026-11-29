@@ -26,6 +26,11 @@
   let baseData = DEMO ? window.SAMPLE_DATA : state.dataOverride || window.SEMESTER_DATA || window.SAMPLE_DATA;
   let data, courses, byId, previous;
   const remote = { events: [], changes: [], inbox: [], sync: [], busy: [] };
+  // העתק מקומי של מה שנטען מהענן: האפליקציה נפתחת מיד עם הנתונים שלך, גם בלי רשת ולפני שההתחברות הסתיימה
+  const CACHE = "studentCopilot.cloudCache.v1";
+  const cached = (() => { try { return DEMO || !(window.COPILOT_CONFIG || {}).supabaseUrl ? null : JSON.parse(localStorage.getItem(CACHE) || "null"); } catch { return null; } })();
+  if (cached && cached.sd && !state.dataOverride) { baseData = cached.sd; source = "cloud"; }
+  if (cached && cached.remote) Object.assign(remote, cached.remote);
   function setData() {
     data = L.applyRemote(baseData, remote);
     courses = data.courses;
@@ -119,7 +124,19 @@
   async function cloudInit() {
     if (DEMO || !cfg.supabaseUrl || !cfg.supabaseAnonKey) return;
     if (!window.supabase) { cloud.status = "error"; cloud.error = "ספריית Supabase לא נטענה (אין אינטרנט?)"; return render(); }
-    cloud.client = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+    cloud.client = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+    // בקשה לאחסון קבוע: בלי זה הנייד עלול למחוק את ההתחברות והנתונים של הדפדפן אחרי זמן
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    // קישור כניסה שפג או נצרך (למשל סורק של ג׳ימייל) חוזר עם שגיאה בכתובת: מציגים אותה במקום לשתוק
+    const hp = new URLSearchParams(location.hash.replace(/^#/, ""));
+    if (hp.get("error_code") || hp.get("error")) {
+      cloud.loginError = hp.get("error_code") === "otp_expired" ? "קישור הכניסה פג או כבר נוצל. אפשר לבקש קוד חדש ולהקליד אותו כאן." : "הכניסה נכשלה: " + (hp.get("error_description") || hp.get("error")).replace(/\+/g, " ");
+      history.replaceState(null, "", location.pathname + location.search);
+    }
+    cloud.client.auth.onAuthStateChange((ev, session) => {
+      if (ev === "SIGNED_OUT") { cloud.user = null; cloud.status = "signedOut"; render(); }
+      else if (session && !cloud.user) { cloud.user = session.user; cloud.status = "on"; cloudPull().then(render); }
+    });
     const { data: s } = await cloud.client.auth.getSession();
     cloud.user = s.session ? s.session.user : null;
     cloud.status = cloud.user ? "on" : "signedOut";
@@ -139,7 +156,16 @@
       c.from("calendar_busy").select("date,start_time,end_time").gte("date", todayIso),
     ]);
     const err = [sd, us, ev, ch, ib].find((r) => r.error);
+    // בלי רשת, אבל יש העתק מקומי: ממשיכים איתו ולא מציגים שגיאה או מסך כניסה
+    if (err && cached) { toast("אין חיבור לענן, מוצג המידע האחרון"); return; }
     if (err) { cloud.status = "error"; cloud.error = err.error.message; return; }
+    // קובץ הנתונים המקומי חדש מזה שבענן (או שהענן ריק): מעלים אוטומטית, בלי ללחוץ על כלום
+    const local = state.dataOverride || window.SEMESTER_DATA;
+    if (local && local.courses && local.semester && (!sd.data || (local.updated || "") > ((sd.data.data || {}).updated || ""))) {
+      const up = { ...local, updated: todayIso };
+      const { error } = await c.from("semester_data").upsert({ user_id: cloud.user.id, data: up, updated_at: new Date().toISOString() });
+      if (!error) sd.data = { data: up };
+    }
     if (sd.data && !state.dataOverride) { baseData = sd.data.data; source = "cloud"; }
     if (us.data) { for (const k of STATE_KEYS) if (k in us.data.state) state[k] = us.data.state[k]; localStorage.setItem(STORE, JSON.stringify(state)); }
     else cloudPushState(); // first sign-in: upload what this browser has
@@ -149,6 +175,7 @@
     remote.inbox = ib.data || [];
     remote.sync = sy.error ? [] : sy.data || [];
     remote.busy = cb.error ? [] : cb.data || [];
+    try { localStorage.setItem(CACHE, JSON.stringify({ sd: sd.data ? sd.data.data : null, remote })); } catch { /* אחסון מלא: ממשיכים בלי העתק */ }
     setData();
   }
 
@@ -161,13 +188,22 @@
 
   async function cloudAction(a, el) {
     const c = cloud.client;
+    if (a === "login-again") { cloud.codeEmail = null; return render(); }
     if (a === "login") {
       const email = document.getElementById("cloudEmail").value.trim();
       if (!email) return;
       const { error } = await c.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + (location.pathname === "/" ? "" : location.pathname) } });
-      toast(error ? "שגיאה: " + error.message : "נשלח קישור התחברות למייל ✉️");
+      toast(error ? "שגיאה: " + error.message : "נשלח למייל קוד וקישור ✉️");
+      if (!error) { cloud.codeEmail = email; cloud.loginError = ""; render(); }
+    } else if (a === "verify") {
+      const token = document.getElementById("cloudCode").value.replace(/\D/g, "");
+      if (token.length < 6) return toast("להקליד את הקוד מהמייל");
+      const { data: r, error } = await c.auth.verifyOtp({ email: cloud.codeEmail, token, type: "email" });
+      if (error) return toast("הקוד שגוי או פג: " + error.message);
+      cloud.user = r.user; cloud.status = "on"; cloud.codeEmail = null;
+      await cloudPull(); render(); toast("מחוברת ✓");
     } else if (a === "logout") {
-      await c.auth.signOut(); location.reload();
+      localStorage.removeItem(CACHE); await c.auth.signOut(); location.reload();
     } else if (a === "uploadData") {
       const src = state.dataOverride || window.SEMESTER_DATA;
       if (!src) return toast("אין קובץ נתונים להעלות");
@@ -213,8 +249,12 @@
       <p class="small muted">לא מוגדר. כדי לחבר: להעתיק את <code>js/config.example.js</code> ל-<code>js/config.js</code> ולמלא את פרטי Supabase (ראי automations/README.md).</p></div>`;
     if (cloud.status === "error") return `<div class="card"><h3>☁️ ענן ואוטומציות</h3><p class="warn small">${esc(cloud.error)}</p></div>`;
     if (!cloud.user) return `<div class="card"><h3>☁️ ענן ואוטומציות</h3>
-      <p class="small muted">התחברות עם קישור למייל – בלי סיסמה.</p>
-      <div class="row"><input id="cloudEmail" type="email" placeholder="המייל שלך" style="flex:1"><button class="btn" data-cloud="login">שליחת קישור</button></div></div>`;
+      ${cloud.loginError ? `<p class="warn small">${esc(cloud.loginError)}</p>` : ""}
+      ${cloud.codeEmail ? `<p class="small">שלחנו קוד ל-<b>${esc(cloud.codeEmail)}</b>. להקליד אותו כאן (עובד גם באפליקציה המותקנת):</p>
+      <div class="row"><input id="cloudCode" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="קוד מהמייל" style="flex:1"><button class="btn" data-cloud="verify">כניסה</button></div>
+      <button class="link small" data-cloud="login-again">שליחה מחדש / מייל אחר</button>`
+      : `<p class="small muted">התחברות עם קוד למייל – בלי סיסמה.</p>
+      <div class="row"><input id="cloudEmail" type="email" inputmode="email" autocomplete="email" placeholder="המייל שלך" style="flex:1"><button class="btn" data-cloud="login">שליחת קוד</button></div>`}</div>`;
     return `<div class="card"><h3>☁️ ענן ואוטומציות <span class="badge ok">מחובר</span></h3>
       <p class="small">${esc(cloud.user.email)} · מקור הנתונים: <b>${source === "cloud" ? "הענן" : "קובץ מקומי (עוד לא הועלה)"}</b></p>
       <p class="small muted">מזהה המשתמש ל-n8n (USER_ID בקובץ automations/.env):</p>
@@ -725,6 +765,13 @@
           const lines = (c[0].textContent || "").split("\n").map((x) => x.trim()).filter(Boolean);
           if (grade === "הוגש" && lines.length) submitted.push({ course: a.textContent.trim(), item: lines[lines.length - 1].replace(/^מטלה/, "").trim() });
         });
+        // סטטוס הגשה אמיתי נמצא בדף המטלה עצמו ("הוגש למתן ציון"). בדוח הציונים הוא מופיע רק אחרי שהמרצה נתן ציון.
+        await Promise.all([...doc.querySelectorAll("a[href*='mod/assign/view.php']")].slice(0, 40).map(async (l) => {
+          try {
+            const page = await (await fetch(new URL(l.getAttribute("href"), location.href).href, { credentials: "same-origin" })).text();
+            if (page.includes("הוגש למתן ציון")) submitted.push({ course: a.textContent.trim(), item: l.textContent.trim() });
+          } catch (e) { /* מטלה שנכשלה נדלג עליה */ }
+        }));
       } catch (e) { /* קורס שנכשל נדלג עליו */ }
     }));
     window.open(app + "#moodle=" + encodeURIComponent(JSON.stringify({ rows, submitted })));
