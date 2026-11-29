@@ -379,7 +379,13 @@ button.chip::after, button.link.sm::after { content: ""; position: absolute; ins
 
 /* mobile: the focus panel is the whole answer on "today" only; elsewhere it shrinks so the page title is visible */
 @media (max-width: 1080px) {
-  body:not([data-view=today]) .focus-rest { display: none; }
+  /* בנייד הפאנל הוא משימה אחת בלבד: ציר הזמן והמספרים כבר מופיעים מתחתיו, ובלי זה הוא תפס 70% מהמסך */
+  .focus-rest { display: none; }
+  .focus-now { padding-top: calc(16px + env(safe-area-inset-top)); }
+  .focus-dur { display: none; }
+  .rail-foot [data-action=theme] { display: none; }
+  .rail button { min-height: 52px; }
+  .rail button span { font-size: .68rem; }
   body:not([data-view=today]) .focus-now { padding-bottom: 14px; }
   body:not([data-view=today]) .focus-dur { display: none; }
 }
