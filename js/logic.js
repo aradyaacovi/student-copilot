@@ -697,6 +697,15 @@
     return { status, text, items };
   }
 
+  /** תווית גיל נתוני היומן ("נתוני יומן מעודכנים לפני 2 שעות"), או "" כשאין ריצה מוצלחת. */
+  function calendarAgeText(rows, now) {
+    const r = (rows || []).find((x) => x.source === "5-calendar-sync");
+    if (!r || !r.last_success) return "";
+    const mins = Math.max(0, Math.floor((now - new Date(r.last_success)) / 60000));
+    const when = mins < 1 ? "ממש עכשיו" : mins < 60 ? `לפני ${mins} דקות` : mins < 48 * 60 ? `לפני ${Math.round(mins / 60)} שעות` : `לפני ${Math.round(mins / 1440)} ימים`;
+    return `נתוני יומן מעודכנים ${when}`;
+  }
+
   function hash(s) {
     let h = 0;
     for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
@@ -870,7 +879,7 @@
     weekLoad, semesterWeek, REVIEW_STEPS, dueReviews, layoutLanes,
     deadlineId, nextSessionAfter, applyRemote,
     estimateEffort, buildPlan, freeHoursToday, busyMinutes, catchupItems,
-    syncHealth, SYNC_LABEL, calendarBusyForDay, dropSessionEchoes, adherence, dueBadge,
+    syncHealth, calendarAgeText, SYNC_LABEL, calendarBusyForDay, dropSessionEchoes, adherence, dueBadge,
     exportRows, toCsv, semesterWeekOf,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

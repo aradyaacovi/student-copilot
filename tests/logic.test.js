@@ -290,6 +290,18 @@ test("adherence: סופרת רק ימים שעברו, בחלון, ומשימה �
   assert.deepEqual(L.adherence({}, () => true, now), { days: 0, planned: 0, done: 0, pct: null });
   assert.equal(L.adherence(null, () => true, now).pct, null);
 });
+test("calendarAgeText: גיל נתוני היומן", () => {
+  const now = new Date("2026-11-26T12:00:00Z");
+  const row = (min) => [{ source: "5-calendar-sync", last_success: new Date(now - min * 60000).toISOString() }];
+  assert.equal(L.calendarAgeText(row(0), now), "נתוני יומן מעודכנים ממש עכשיו");
+  assert.equal(L.calendarAgeText(row(25), now), "נתוני יומן מעודכנים לפני 25 דקות");
+  assert.equal(L.calendarAgeText(row(180), now), "נתוני יומן מעודכנים לפני 3 שעות");
+  assert.equal(L.calendarAgeText(row(3 * 1440), now), "נתוני יומן מעודכנים לפני 3 ימים");
+  assert.equal(L.calendarAgeText([], now), "");
+  assert.equal(L.calendarAgeText(null, now), "");
+  assert.equal(L.calendarAgeText([{ source: "5-calendar-sync", last_success: null }], now), "");
+  assert.equal(L.calendarAgeText([{ source: "1-moodle-sync", last_success: now.toISOString() }], now), "");
+});
 test("syncHealth: סנכרון יומן נחשב ישן אחרי 3 שעות", () => {
   const now = new Date("2026-11-26T12:00:00Z");
   const row = (h) => ({ source: "5-calendar-sync", last_success: new Date(now - h * 3600000).toISOString(), failures: 0 });
