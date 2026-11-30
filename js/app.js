@@ -137,6 +137,11 @@
       if (ev === "SIGNED_OUT") { cloud.user = null; cloud.status = "signedOut"; render(); }
       else if (session && !cloud.user) { cloud.user = session.user; cloud.status = "on"; cloudPull().then(render); }
     });
+    // חוזרים לאפליקציה אחרי שעות ברקע: מחדשים את ההתחברות ואת הנתונים בלי לבקש כלום
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState !== "visible" || !cloud.client) return;
+      cloud.client.auth.getSession().then(({ data: v }) => { if (v.session && cloud.user) cloudPull().then(render); });
+    });
     const { data: s } = await cloud.client.auth.getSession();
     cloud.user = s.session ? s.session.user : null;
     cloud.status = cloud.user ? "on" : "signedOut";
@@ -201,6 +206,7 @@
       const { data: r, error } = await c.auth.signInWithPassword({ email, password });
       if (error) return toast("מייל או סיסמה שגויים");
       cloud.user = r.user; cloud.status = "on"; cloud.loginError = "";
+      localStorage.setItem("studentCopilot.email", email); // רק המייל נזכר, לא הסיסמה: ההתחברות עצמה נשמרת כאסימון
       await cloudPull(); render(); toast("מחוברת ✓");
     } else if (a === "setPassword") {
       const password = document.getElementById("cloudNewPass").value;
@@ -267,7 +273,7 @@
       <div class="row"><input id="cloudCode" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="קוד מהמייל" style="flex:1"><button class="btn" data-cloud="verify">כניסה</button></div>
       <button class="link small" data-cloud="login-again">שליחה מחדש / מייל אחר</button>`
       : `<p class="small muted">כניסה עם מייל וסיסמה, ונשארים מחוברים. עוד אין סיסמה? לשלוח קישור למייל, ואחרי הכניסה להגדיר סיסמה כאן.</p>
-      <div class="row"><input id="cloudEmail" type="email" inputmode="email" autocomplete="username" placeholder="המייל שלך" style="flex:1"></div>
+      <div class="row"><input id="cloudEmail" type="email" inputmode="email" autocomplete="username" placeholder="המייל שלך" value="${esc(localStorage.getItem("studentCopilot.email") || "")}" style="flex:1"></div>
       <div class="row" style="margin-top:8px"><input id="cloudPass" type="password" autocomplete="current-password" placeholder="סיסמה" style="flex:1"><button class="btn" data-cloud="loginPw">כניסה</button></div>
       <button class="link small" data-cloud="login">אין סיסמה? שליחת קישור וקוד למייל</button>`}</div>`;
     return `<div class="card"><h3>☁️ ענן ואוטומציות <span class="badge ok">מחובר</span></h3>
