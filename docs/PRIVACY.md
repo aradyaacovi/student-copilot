@@ -11,6 +11,7 @@ The data is a student's grades, schedule and deadlines. It is not special-catego
 | Deadlines from Moodle | `events` | Planning |
 | Schedule changes | `schedule_changes` | Keeping the timetable current |
 | Busy hours from the calendar | `calendar_busy` | Subtracting booked time from free time. **Hours only. Titles, attendees and locations are never read.** |
+| Blocks she accepted, and what was written to Google | `accepted_blocks`, `block_events` | Writing the plan to a dedicated calendar, only after she accepts in the app. Includes the block title (course and task name), which is also sent to that calendar. Off by default. |
 | Run times and error codes | `sync_state` | Detecting silent failure. No content. |
 
 Not stored: passwords, email bodies (the email workflow reads them to extract a change, keeps only the extracted fields and a message id, and is currently off), calendar titles.

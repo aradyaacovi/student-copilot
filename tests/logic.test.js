@@ -472,3 +472,84 @@ test("assignSlots: אם ההרצאה לא שובצה, גם התרגול של א�
   const r = L.assignSlots([blk("lec", 1.5, { sessionType: "lecture" }), blk("tut", 0.5, { sessionType: "tutorial" })], { now, dayEnd: "19:30" });
   assert.deepEqual(r.map((x) => x.unscheduled), [true, true]);
 });
+
+// --- כתיבת בלוקים ליומן ---
+const B = (id, date, start, end, extra) => ({ key: L.blockKey(date, id), date, start, end, title: "כותרת " + id, courseId: null, itemId: id, sessionType: null, sessionDate: null, ...(extra || {}) });
+const row = (b, state) => ({ block_key: b.key, event_id: L.blockEventId(b.key), date: b.date, start_time: b.start, end_time: b.end, title: b.title, state: state || "ok" });
+const rem = (b, o) => ({ exists: true, ours: true, date: b.date, start: b.start, end: b.end, ...(o || {}) });
+const TD = "2026-11-17";
+
+test("blockEventId: יציב, שונה לכל מפתח, ומורכב מתווים ש-Google מקבל (0-9 ו-a-v)", () => {
+  const k = L.blockKey(TD, "pace|stats|lecture|2026-11-08");
+  assert.equal(L.blockEventId(k), L.blockEventId(k));
+  assert.notEqual(L.blockEventId(k), L.blockEventId(L.blockKey("2026-11-18", "pace|stats|lecture|2026-11-08")));
+  assert.match(L.blockEventId(k), /^[0-9a-v]{5,1024}$/);
+  assert.equal(L.blockEventId(k).length, 30);
+});
+test("plannedBlocks: רק פריטים ששובצו בשעה, עם כותרת שכוללת את הקורס", () => {
+  const items = [{ id: "a", title: "הרצאה 3", courseId: "stats", start: "10:00", end: "11:30", unscheduled: false, sessionType: "lecture", sessionDate: "2026-11-08" }, { id: "b", title: "x", unscheduled: true }];
+  const out = L.plannedBlocks(items, TD, () => "סטטיסטיקה");
+  assert.equal(out.length, 1);
+  assert.deepEqual([out[0].key, out[0].title, out[0].start, out[0].end], [TD + "|a", "סטטיסטיקה · הרצאה 3", "10:00", "11:30"]);
+});
+test("desiredBlocks: רק היום ומחר, בלי כפילויות", () => {
+  const acc = [B("a", TD, "10:00", "11:00"), B("a", TD, "10:00", "11:00"), B("b", "2026-11-18", "09:00", "10:00"), B("c", "2026-11-19", "09:00", "10:00"), B("d", "2026-11-16", "09:00", "10:00")];
+  assert.deepEqual(L.desiredBlocks(acc, TD, data.courses, data.semester).map((b) => b.itemId), ["a", "b"]);
+});
+test("desiredBlocks: בלוק של שיעור שבוטל נמחק, בלוק של שיעור שלא בוטל נשאר", () => {
+  const cancelled = B("pace|x", TD, "10:00", "11:00", { courseId: "stats", sessionType: "lecture", sessionDate: "2026-11-08" }); // 8.11 מבוטל בנתוני הדוגמה
+  const fine = B("pace|y", TD, "11:00", "12:00", { courseId: "stats", sessionType: "lecture", sessionDate: "2026-11-15" });
+  assert.deepEqual(L.desiredBlocks([cancelled, fine], TD, data.courses, data.semester).map((b) => b.itemId), ["pace|y"]);
+});
+test("canWriteBlocks: לא כותבים כשסנכרון היומן ישן, נכשל, או שלא רץ אף פעם", () => {
+  const now = new Date("2026-11-17T10:00:00Z");
+  const r = (h, f) => [{ source: "5-calendar-sync", last_success: new Date(now.getTime() - h * 3600000).toISOString(), failures: f || 0 }];
+  assert.equal(L.canWriteBlocks(r(1), now).ok, true);
+  assert.equal(L.canWriteBlocks(r(5), now).ok, false);
+  assert.equal(L.canWriteBlocks(r(1, 2), now).ok, false);
+  assert.equal(L.canWriteBlocks([], now).ok, false);
+});
+test("diffBlockEvents: בלוק חדש נוצר עם מזהה יציב; בלי שינוי לא עושים כלום", () => {
+  const a = B("a", TD, "10:00", "11:00");
+  let d = L.diffBlockEvents([a], [], {}, TD);
+  assert.deepEqual(d.create.map((x) => x.eventId), [L.blockEventId(a.key)]);
+  d = L.diffBlockEvents([a], [row(a)], { [L.blockEventId(a.key)]: rem(a) }, TD);
+  assert.deepEqual([d.create, d.update, d.remove].map((x) => x.length), [0, 0, 0]);
+  assert.deepEqual(d.keep, [a.key]);
+});
+test("diffBlockEvents: שעה שהתוכנית שינתה מעדכנת, ובלוק שיצא מהתוכנית נמחק", () => {
+  const a = B("a", TD, "10:00", "11:00"), b = B("b", TD, "12:00", "13:00");
+  const remote = { [L.blockEventId(a.key)]: rem(a), [L.blockEventId(b.key)]: rem(b) };
+  const a2 = { ...a, start: "10:30", end: "11:30" };
+  const d = L.diffBlockEvents([a2], [row(a), row(b)], remote, TD);
+  assert.deepEqual(d.update.map((x) => [x.key, x.start]), [[a.key, "10:30"]]);
+  assert.deepEqual(d.remove.map((x) => x.key), [b.key]);
+});
+test("diffBlockEvents: בלוק שהוזז ב-Google נשאר במקומו ולא נדרס, ומסומן כמוזז", () => {
+  const a = B("a", TD, "10:00", "11:00");
+  const remote = { [L.blockEventId(a.key)]: rem(a, { start: "15:00", end: "16:00" }) };
+  const d = L.diffBlockEvents([{ ...a, start: "10:30", end: "11:30" }], [row(a)], remote, TD);
+  assert.deepEqual([d.update.length, d.create.length, d.remove.length], [0, 0, 0]);
+  assert.deepEqual(d.markMoved.map((x) => [x.start, x.end]), [["15:00", "16:00"]]);
+  // אחרי שנרשם כמוזז הוא נשאר, ומשמש כזמן שמור בתכנון
+  const moved = { ...row(a, "moved"), start_time: "15:00", end_time: "16:00" };
+  const d2 = L.diffBlockEvents([a], [moved], remote, TD);
+  assert.deepEqual([d2.update.length, d2.markMoved.length, d2.keep.length], [0, 0, 1]);
+  assert.deepEqual(L.movedReserved([moved, row(B("z", TD, "08:00", "09:00"))], TD), [{ start: "15:00", end: "16:00" }]);
+});
+test("diffBlockEvents: בלוק שנמחק ב-Google לא נוצר מחדש; שיעור שבוטל מוחק גם בלוק שהוזז", () => {
+  const a = B("a", TD, "10:00", "11:00");
+  const gone = { [L.blockEventId(a.key)]: { exists: false } };
+  let d = L.diffBlockEvents([a], [row(a)], gone, TD);
+  assert.deepEqual([d.create.length, d.markRemoved.length], [0, 1]);
+  d = L.diffBlockEvents([a], [row(a, "removed")], gone, TD);
+  assert.deepEqual([d.create.length, d.markRemoved.length, d.keep.length], [0, 0, 1]);
+  d = L.diffBlockEvents([], [row(a, "moved")], { [L.blockEventId(a.key)]: rem(a) }, TD);
+  assert.equal(d.remove.length, 1);
+});
+test("diffBlockEvents: אירוע שהאפליקציה לא יצרה לא נוגעים בו, ושורות מלפני היום נשארות", () => {
+  const a = B("a", TD, "10:00", "11:00"), old = B("o", "2026-11-10", "10:00", "11:00");
+  const d = L.diffBlockEvents([], [row(a), row(old)], { [L.blockEventId(a.key)]: rem(a, { ours: false }) }, TD);
+  assert.deepEqual([d.remove.length, d.update.length, d.foreign.length], [0, 0, 1]);
+  assert.ok(!d.dropRows.some((x) => x.key === old.key) && !d.remove.some((x) => x.key === old.key));
+});

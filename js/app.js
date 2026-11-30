@@ -25,7 +25,7 @@
   let source = DEMO ? "sample" : state.dataOverride ? "import" : window.SEMESTER_DATA ? "mine" : "sample";
   let baseData = DEMO ? window.SAMPLE_DATA : state.dataOverride || window.SEMESTER_DATA || window.SAMPLE_DATA;
   let data, courses, byId, previous;
-  const remote = { events: [], changes: [], inbox: [], sync: [], busy: [] };
+  const remote = { events: [], changes: [], inbox: [], sync: [], busy: [], accepted: [], blocks: [] };
   // העתק מקומי של מה שנטען מהענן: האפליקציה נפתחת מיד עם הנתונים שלך, גם בלי רשת ולפני שההתחברות הסתיימה
   const CACHE = "studentCopilot.cloudCache.v1";
   const cached = (() => { try { return DEMO || !(window.COPILOT_CONFIG || {}).supabaseUrl ? null : JSON.parse(localStorage.getItem(CACHE) || "null"); } catch { return null; } })();
@@ -119,7 +119,7 @@
   // ---------- cloud (Supabase) ----------
   const cfg = window.COPILOT_CONFIG || {};
   const cloud = { client: null, user: null, status: "off", error: "" };
-  const STATE_KEYS = ["snooze", "dailyHours", "seen", "done", "reviewed", "grades", "tasks", "notes", "moodle", "previous", "target", "assume", "reviews", "log"];
+  const STATE_KEYS = ["snooze", "dailyHours", "seen", "done", "reviewed", "grades", "tasks", "notes", "moodle", "previous", "target", "assume", "reviews", "log", "calWrite"];
 
   async function cloudInit() {
     if (DEMO || !cfg.supabaseUrl || !cfg.supabaseAnonKey) return;
@@ -151,7 +151,7 @@
 
   async function cloudPull() {
     const c = cloud.client;
-    const [sd, us, ev, ch, ib, sy, cb] = await Promise.all([
+    const [sd, us, ev, ch, ib, sy, cb, ab, be] = await Promise.all([
       c.from("semester_data").select("data,updated_at").maybeSingle(),
       c.from("user_state").select("state,updated_at").maybeSingle(),
       c.from("events").select("*").order("date"),
@@ -159,6 +159,8 @@
       c.from("inbox").select("*").order("created_at", { ascending: false }).limit(40),
       c.from("sync_state").select("*"), // אם הטבלה עוד לא נוצרה: מתעלמים בשקט ולא מציגים חיווי
       c.from("calendar_busy").select("date,start_time,end_time").gte("date", todayIso),
+      c.from("accepted_blocks").select("*").gte("date", todayIso), // טבלאות הכתיבה ליומן: אם עוד לא נוצרו, מתעלמים בשקט
+      c.from("block_events").select("*").gte("date", todayIso),
     ]);
     const err = [sd, us, ev, ch, ib].find((r) => r.error);
     // בלי רשת, אבל יש העתק מקומי: ממשיכים איתו ולא מציגים שגיאה או מסך כניסה
@@ -180,6 +182,8 @@
     remote.inbox = ib.data || [];
     remote.sync = sy.error ? [] : sy.data || [];
     remote.busy = cb.error ? [] : cb.data || [];
+    remote.accepted = ab.error ? [] : ab.data || [];
+    remote.blocks = be.error ? [] : be.data || [];
     try { localStorage.setItem(CACHE, JSON.stringify({ sd: sd.data ? sd.data.data : null, remote })); } catch { /* אחסון מלא: ממשיכים בלי העתק */ }
     setData();
   }
@@ -194,6 +198,7 @@
   async function cloudAction(a, el) {
     const c = cloud.client;
     if (a === "login-again") { cloud.codeEmail = null; return render(); }
+    if (a === "cal-accept") return calAccept();
     if (a === "login") {
       const email = document.getElementById("cloudEmail").value.trim();
       if (!email) return;
@@ -288,6 +293,50 @@
       <div class="row"><input id="cloudNewPass" type="password" autocomplete="new-password" placeholder="סיסמה חדשה" style="flex:1"><button class="btn ghost" data-cloud="setPassword">שמירת סיסמה</button></div></div>`;
   }
 
+  // ---------- כתיבת התוכנית ליומן Google (כבוי כברירת מחדל) ----------
+  // כותבים רק מה שהיא אישרה כאן. האוטומציה קוראת את accepted_blocks ומעדכנת יומן ייעודי בלבד. במצב הדגמה לא מוצג ולא נכתב כלום.
+  const proposedBlocks = () => L.plannedBlocks(currentPlan().plan.today, todayIso, cname);
+  const sameBlock = (b, r) => r.block_key === b.key && r.start_time === b.start && r.end_time === b.end && r.title === b.title;
+  function calWriteCard() {
+    if (DEMO || !cloud.user) return "";
+    const on = state.calWrite === true;
+    const toggle = `<label class="row"><input type="checkbox" data-setting-bool="calWrite" ${on ? "checked" : ""}> לכתוב את התוכנית ליומן Google ייעודי (רק אחרי שאישרתי כאן)</label>`;
+    let body = `<p class="small muted">כבוי כברירת מחדל. ליומן הראשי שלך לא כותבים אף פעם, רק ליומן נפרד שהאפליקציה יצרה. כרגע רק התוכנית של היום.</p>${toggle}`;
+    if (on) {
+      const can = L.canWriteBlocks(remote.sync, now);
+      const prop = proposedBlocks();
+      const unchanged = prop.length === remote.accepted.length && prop.every((b) => remote.accepted.some((r) => sameBlock(b, r)));
+      const moved = remote.blocks.filter((r) => r.state === "moved");
+      const gone = remote.blocks.filter((r) => r.state === "removed");
+      body += `<div class="small" style="margin-top:8px"><b>יכתבו ליומן אם תאשרי:</b></div>${prop.length
+        ? `<ul class="small">${prop.map((b) => `<li>${esc(b.start)}–${esc(b.end)} · ${esc(b.title)}</li>`).join("")}</ul>`
+        : `<p class="small muted">אין עכשיו בלוקים עם שעה בתוכנית של היום. אישור יסיר מהיומן את מה שנכתב קודם.</p>`}
+        ${moved.length ? `<p class="small muted">הוזזו ב-Google ונשארים במקומם (התוכנית מתחשבת בהם): ${moved.map((r) => esc(r.start_time + "–" + r.end_time)).join(", ")}</p>` : ""}
+        ${gone.length ? `<p class="small muted">נמחקו ב-Google ולא ייכתבו שוב: ${gone.length}</p>` : ""}
+        ${can.ok ? "" : `<p class="warn small">⚠️ לא כותבים עכשיו: ${esc(can.reason)}</p>`}
+        <div class="row"><button class="btn" data-cloud="cal-accept" ${can.ok && !unchanged ? "" : "disabled"}>${unchanged && remote.accepted.length ? "אושר ✓" : "אישור וכתיבה ליומן"}</button></div>
+        <p class="small muted">הכתיבה בפועל נעשית על ידי האוטומציה, עד שעה אחרי האישור. בלוק שתזיזי ב-Google נשאר שם.</p>`;
+    }
+    return `<details class="card"><summary><h3 style="display:inline">📅 כתיבת התוכנית ליומן Google ${on ? '<span class="badge ok">דלוק</span>' : ""}</h3></summary>${body}</details>`;
+  }
+  async function calAccept() {
+    const c = cloud.client;
+    if (DEMO || !c || !cloud.user || state.calWrite !== true || !L.canWriteBlocks(remote.sync, now).ok) return;
+    const prop = proposedBlocks();
+    const rows = prop.map((b) => ({ user_id: cloud.user.id, block_key: b.key, date: b.date, start_time: b.start, end_time: b.end, title: b.title, course_id: b.courseId, session_type: b.sessionType, session_date: b.sessionDate }));
+    if (rows.length) {
+      const { error } = await c.from("accepted_blocks").upsert(rows, { onConflict: "user_id,block_key" });
+      if (error) return toast("שגיאה בשמירת האישור");
+    }
+    const stale = remote.accepted.map((r) => r.block_key).filter((k) => !prop.some((b) => b.key === k));
+    if (stale.length) await c.from("accepted_blocks").delete().in("block_key", stale);
+    await cloudPull(); render(); toast("אושר. האוטומציה תכתוב ליומן בריצה הקרובה");
+  }
+  async function clearAcceptedBlocks() {
+    remote.accepted = [];
+    if (cloud.client && cloud.user && !DEMO) await cloud.client.from("accepted_blocks").delete().gte("date", todayIso);
+  }
+
   // ---------- views ----------
   const VIEWS = {
     today: { title: "היום", render: viewToday },
@@ -328,7 +377,7 @@
     const capacity = L.freeHoursToday(todays, now, data.semester.dayEnd, Number(state.dailyHours) || 4, busy);
     const plan = L.buildPlan(planItems(), now, { capacity, hoursPerDay: Math.max(1, (Number(state.dailyHours) || 4) - 1) });
     // שעות בפועל: מוסיפות start/end לכל פריט, בלי לשנות את הסדר
-    plan.today = L.assignSlots(plan.today, { now, dayEnd: data.semester.dayEnd, sessions: todays, busy });
+    plan.today = L.assignSlots(plan.today, { now, dayEnd: data.semester.dayEnd, sessions: todays, busy, reserved: L.movedReserved(remote.blocks, todayIso) });
     logTodaysPlan(plan);
     return { todays, plan };
   }
@@ -829,6 +878,7 @@
     return `<div class="grid">
       ${appCard()}
       ${cloudCard()}
+      ${calWriteCard()}
       ${adherenceCard()}
       <div class="card"><h3>🎓 ייבוא ציונים מ-Moodle</h3><div class="small">גררי את הכפתור לסרגל הסימניות. ב-Moodle, בדוח "ציונים", לחצי עליו פעם אחת: הציונים יעברו לכאן דרך הדפדפן בלבד, ותאשרי לפני השמירה.</div><p><a class="btn" href="${esc(moodleBookmarklet())}" onclick="return false">שאיבת ציונים</a></p></div>
       <div class="card"><h3>💾 גיבוי ההתקדמות שלך</h3>
@@ -933,7 +983,7 @@
     else if (d.seen) { if (t.checked) state.seen[d.seen] = todayIso; else delete state.seen[d.seen]; toast(t.checked ? "סומן: ראיתי ✓" : "בוטל הסימון"); }
     else if (d.review) { state.reviewed[d.review] = true; toast("חזרה סומנה ✓"); }
     else if (d.settingStr) { state[d.settingStr] = t.value; }
-    else if (d.settingBool) { state[d.settingBool] = t.checked; }
+    else if (d.settingBool) { state[d.settingBool] = t.checked; if (d.settingBool === "calWrite" && !t.checked) clearAcceptedBlocks(); }
     else if (d.grade) {
       const [cid, key] = d.grade.split("|");
       const g = (state.grades[cid] = state.grades[cid] || { components: {} });

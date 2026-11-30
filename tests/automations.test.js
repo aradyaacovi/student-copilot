@@ -459,12 +459,13 @@ test("workflow מתוזמן: כל job מקבל רק את הסודות שהוא �
     email: [...S, "GMAIL_ADDRESS", "GMAIL_APP_PASSWORD", "ANTHROPIC_API_KEY"],
     briefs: S, reminders: S,
     calendar: [...S, "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REFRESH_TOKEN"],
+    calendarwrite: [...S, "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_WRITE_REFRESH_TOKEN", "GOOGLE_WRITE_CALENDAR_ID"],
   };
   for (const [name, ok] of Object.entries(allowed)) assert.deepEqual(secretsIn(jobs[name]), [...ok].sort(), name);
   assert.ok(jobs.email.includes("imapflow@") && jobs.email.includes("mailparser@"), "ספריות המייל מקובעות לגרסה");
   for (const [name, body] of Object.entries(jobs)) if (name !== "email" && name !== "decide") assert.ok(!/imapflow|mailparser|npm install/.test(body), name + " לא מתקין ספריות");
   assert.ok(!jobs.email.split("- name: Run")[0].includes("secrets."), "שלב ההתקנה רץ בלי סודות");
-  assert.deepEqual(secretsIn(jobs.decide), ["GOOGLE_REFRESH_TOKEN"], "שלב ההחלטה בודק רק קיום אסימון");
+  assert.deepEqual(secretsIn(jobs.decide), ["GOOGLE_REFRESH_TOKEN", "GOOGLE_WRITE_REFRESH_TOKEN"], "שלב ההחלטה בודק רק קיום אסימונים");
   assert.ok(!/echo[^\n]*\$\{?(SUPABASE|GMAIL|GOOGLE|ANTHROPIC|MOODLE|USER_ID)|set -x|printenv/.test(y), "אין הדפסת סודות");
 });
 
@@ -488,13 +489,239 @@ test("workflow מתוזמן: כל job מקבל רק את הסודות שהוא �
     email: [...S, "GMAIL_ADDRESS", "GMAIL_APP_PASSWORD", "ANTHROPIC_API_KEY"],
     briefs: S, reminders: S,
     calendar: [...S, "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REFRESH_TOKEN"],
+    calendarwrite: [...S, "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_WRITE_REFRESH_TOKEN", "GOOGLE_WRITE_CALENDAR_ID"],
   };
   for (const [name, ok] of Object.entries(allowed)) assert.deepEqual(secretsIn(jobs[name]), [...ok].sort(), name);
   assert.ok(jobs.email.includes("imapflow@") && jobs.email.includes("mailparser@"), "ספריות המייל מקובעות לגרסה");
   for (const [name, body] of Object.entries(jobs)) if (name !== "email" && name !== "decide") assert.ok(!/imapflow|mailparser|npm install/.test(body), name + " לא מתקין ספריות");
   assert.ok(!jobs.email.split("- name: Run")[0].includes("secrets."), "שלב ההתקנה רץ בלי סודות");
-  assert.deepEqual(secretsIn(jobs.decide), ["GOOGLE_REFRESH_TOKEN"], "שלב ההחלטה בודק רק קיום אסימון");
+  assert.deepEqual(secretsIn(jobs.decide), ["GOOGLE_REFRESH_TOKEN", "GOOGLE_WRITE_REFRESH_TOKEN"], "שלב ההחלטה בודק רק קיום אסימונים");
   assert.ok(!/echo[^\n]*\$\{?(SUPABASE|GMAIL|GOOGLE|ANTHROPIC|MOODLE|USER_ID)|set -x|printenv/.test(y), "אין הדפסת סודות");
+});
+
+// ---------- כתיבה ליומן ייעודי (Google ו-Supabase מדומים, בלי רשת) ----------
+const GcalW = require("../automations/lib/gcal.js");
+const GcalWrite = require("../automations/lib/gcal-write.js");
+const { makeSupa: makeSupaW } = require("../automations/lib/common.js");
+const WNOW = new Date(2026, 10, 19, 9, 0); // 19.11.2026, שעון חורף (+02:00)
+const WTODAY = "2026-11-19";
+const WENV = { ...GENV, GOOGLE_WRITE_REFRESH_TOKEN: "wrt", GOOGLE_WRITE_CALENDAR_ID: "ded" };
+const acc = (id, date, start, end, extra) => ({ block_key: L.blockKey(date, id), date, start_time: start, end_time: end, title: "קורס · " + id, course_id: null, session_type: null, session_date: null, ...(extra || {}) });
+
+function world({ state = { calWrite: true }, accepted = [], rows = [], syncOk = true } = {}) {
+  const google = new Map(); // מזהה אירוע -> אירוע, כמו ביומן אחד
+  const calls = [];
+  const db = { accepted_blocks: accepted, block_events: rows };
+  const http = async (o) => {
+    calls.push({ method: o.method, url: o.url, body: o.body });
+    if (o.url.startsWith("https://oauth2.googleapis.com")) return { access_token: "t" };
+    const g = /^https:\/\/www\.googleapis\.com\/calendar\/v3\/calendars\/([^/]+)\/events(?:\/([^/?]+))?/.exec(o.url);
+    if (g) {
+      const [, cal, id] = [...g];
+      if (cal !== "ded") throw new Error(`${o.method} → HTTP 404`); // רק היומן הייעודי קיים בעולם המדומה
+      const ev = id && google.get(id);
+      if (o.method === "POST") { if (google.has(o.body.id)) throw new Error("POST → HTTP 409"); google.set(o.body.id, { ...o.body, status: "confirmed" }); return o.body; }
+      if (!ev) throw new Error(`${o.method} → HTTP 404`);
+      if (o.method === "GET") {
+        const off = (x) => ({ ...x, dateTime: x.dateTime + "+02:00" });
+        return { ...ev, start: off(ev.start), end: off(ev.end) };
+      }
+      if (o.method === "PATCH") { Object.assign(ev, o.body); return ev; }
+      if (o.method === "DELETE") { ev.status = "cancelled"; return ""; }
+    }
+    const rest = o.url.split("/rest/v1/")[1];
+    const table = rest.split("?")[0];
+    if (o.method === "GET") {
+      if (table === "semester_data") return [{ data: DATA }];
+      if (table === "sync_state") return syncOk ? [{ source: "5-calendar-sync", last_success: WNOW.toISOString(), failures: 0 }] : [{ source: "5-calendar-sync", last_success: new Date(WNOW.getTime() - 9 * 3600000).toISOString(), failures: 0 }];
+      const m = /date=gte\.([\d-]+)/.exec(rest);
+      return (db[table] || []).filter((r) => !m || r.date >= m[1]);
+    }
+    if (o.method === "POST") {
+      for (const r of o.body) {
+        const i = db[table].findIndex((x) => x.block_key === r.block_key);
+        if (i >= 0) db[table][i] = { ...db[table][i], ...r }; else db[table].push({ ...r });
+      }
+      return o.body;
+    }
+    if (o.method === "DELETE") {
+      const ids = /event_id=in\.\(([^)]*)\)/.exec(rest)[1].split(",");
+      db[table] = db[table].filter((r) => !ids.includes(r.event_id));
+      return "";
+    }
+    return [];
+  };
+  const supa = makeSupaW(http, "https://x.supabase.co", "k");
+  const run = async (env) => {
+    const sync = await supa.select("sync_state", "user_id=eq.u1&select=*");
+    return GcalWrite.run({ http, supa, env: env || WENV, L, Gcal: GcalW, now: WNOW, userId: "u1", ctx: { state, data: DATA }, sync });
+  };
+  const writes = () => calls.filter((c) => c.url.includes("googleapis.com/calendar") && c.method !== "GET");
+  return { google, calls, db, run, writes, state };
+}
+const idOf = (id, date) => L.blockEventId(L.blockKey(date || WTODAY, id));
+
+test("כתיבה ליומן: יוצר אירועים ביומן הייעודי בלבד, עם מזהה יציב וסימון copilot, ורושם ב-block_events", async () => {
+  const w = world({ accepted: [acc("a", WTODAY, "10:00", "11:30"), acc("b", "2026-11-20", "09:00", "10:00")] });
+  const out = await w.run();
+  assert.equal(out.created, 2);
+  const ev = w.google.get(idOf("a"));
+  assert.deepEqual([ev.summary, ev.start.dateTime, ev.end.dateTime, ev.start.timeZone], ["קורס · a", "2026-11-19T10:00:00", "2026-11-19T11:30:00", "Asia/Jerusalem"]);
+  assert.equal(ev.extendedProperties.private.copilot, "1");
+  assert.ok(w.calls.filter((c) => c.url.includes("googleapis.com/calendar")).every((c) => c.url.includes("/calendars/ded/")), "רק היומן הייעודי");
+  assert.ok(!w.calls.some((c) => c.url.includes("/calendars/primary")));
+  assert.deepEqual(w.db.block_events.map((r) => [r.block_key, r.event_id, r.state, r.user_id]).sort(), [[L.blockKey(WTODAY, "a"), idOf("a"), "ok", "u1"], [L.blockKey("2026-11-20", "b"), idOf("b", "2026-11-20"), "ok", "u1"]].sort());
+  // האסימון שנשלח הוא של הכתיבה, לא של הקריאה
+  assert.ok(String(w.calls.find((c) => c.url.includes("oauth2")).body).includes("refresh_token=wrt"));
+});
+test("כתיבה ליומן: הרצה שנייה לא יוצרת כפילויות ולא כותבת כלום (idempotent)", async () => {
+  const w = world({ accepted: [acc("a", WTODAY, "10:00", "11:30")] });
+  await w.run();
+  const before = w.writes().length;
+  const out = await w.run();
+  assert.equal(w.writes().length, before, "אין בקשות כתיבה נוספות");
+  assert.deepEqual([out.created, out.updated, out.deleted], [0, 0, 0]);
+  assert.equal(w.google.size, 1);
+});
+test("כתיבה ליומן: קריסה בין יצירת האירוע לרישום השורה לא יוצרת כפילות (409 → עדכון אותו אירוע)", async () => {
+  const w = world({ accepted: [acc("a", WTODAY, "10:00", "11:00")] });
+  await w.run();
+  w.db.block_events.length = 0; // השורה אבדה
+  const out = await w.run();
+  assert.equal(w.google.size, 1);
+  assert.equal(out.created, 1);
+  assert.equal(w.db.block_events.length, 1);
+});
+test("כתיבה ליומן: שינוי בתוכנית מעדכן את אותו אירוע, ובלוק שיצא מהתוכנית נמחק", async () => {
+  const w = world({ accepted: [acc("a", WTODAY, "10:00", "11:00"), acc("b", WTODAY, "12:00", "13:00")] });
+  await w.run();
+  w.db.accepted_blocks[0] = acc("a", WTODAY, "10:30", "11:30");
+  w.db.accepted_blocks.splice(1, 1);
+  const out = await w.run();
+  assert.deepEqual([out.updated, out.deleted], [1, 1]);
+  assert.equal(w.google.get(idOf("a")).start.dateTime, "2026-11-19T10:30:00");
+  assert.equal(w.google.get(idOf("b")).status, "cancelled");
+  assert.deepEqual(w.db.block_events.map((r) => r.block_key), [L.blockKey(WTODAY, "a")]);
+});
+test("כתיבה ליומן: בלוק שהזיזה ב-Google נשאר במקומו, לא נדרס, ונרשם כמוזז", async () => {
+  const w = world({ accepted: [acc("a", WTODAY, "10:00", "11:00")] });
+  await w.run();
+  const ev = w.google.get(idOf("a"));
+  ev.start.dateTime = "2026-11-19T15:00:00"; ev.end.dateTime = "2026-11-19T16:00:00";
+  w.db.accepted_blocks[0] = acc("a", WTODAY, "10:30", "11:30"); // התוכנית השתנתה, אבל הבלוק כבר הוזז
+  const before = w.writes().length;
+  const out = await w.run();
+  assert.equal(w.writes().length, before, "לא נכתב דבר ל-Google");
+  assert.equal(out.moved, 1);
+  assert.equal(ev.start.dateTime, "2026-11-19T15:00:00");
+  const row = w.db.block_events[0];
+  assert.deepEqual([row.state, row.start_time, row.end_time], ["moved", "15:00", "16:00"]);
+  assert.deepEqual(L.movedReserved(w.db.block_events, WTODAY), [{ start: "15:00", end: "16:00" }]);
+  const again = await w.run(); // ושוב: יציב
+  assert.deepEqual([again.moved, w.writes().length], [0, before]);
+});
+test("כתיבה ליומן: אירוע שנמחק ב-Google לא נוצר מחדש", async () => {
+  const w = world({ accepted: [acc("a", WTODAY, "10:00", "11:00")] });
+  await w.run();
+  w.google.get(idOf("a")).status = "cancelled";
+  const before = w.writes().length;
+  const out = await w.run();
+  assert.equal(out.removedByUser, 1);
+  assert.equal(w.writes().length, before);
+  assert.equal(w.db.block_events[0].state, "removed");
+  await w.run();
+  assert.equal(w.writes().length, before, "גם בריצה הבאה");
+});
+test("כתיבה ליומן: בלוק של שיעור שבוטל נמחק מהיומן (לא רק מסומן), ולא נוצר מלכתחילה", async () => {
+  const cancelled = { course_id: "stats", session_type: "lecture", session_date: "2026-11-08" }; // 8.11 מבוטל בנתוני הדוגמה
+  const w = world({ accepted: [acc("c", WTODAY, "10:00", "11:00", { session_date: "2026-11-15", course_id: "stats", session_type: "lecture" })] });
+  await w.run();
+  assert.equal(w.google.get(idOf("c")).status, "confirmed");
+  Object.assign(w.db.accepted_blocks[0], cancelled); // השיעור בוטל
+  const out = await w.run();
+  assert.equal(out.deleted, 1);
+  assert.equal(w.google.get(idOf("c")).status, "cancelled");
+  assert.equal(w.db.block_events.length, 0);
+  // ובלוק חדש של שיעור מבוטל לא נוצר בכלל
+  const w2 = world({ accepted: [acc("d", WTODAY, "10:00", "11:00", cancelled)] });
+  assert.equal((await w2.run()).created, 0);
+  assert.equal(w2.writes().length, 0);
+});
+test("כתיבה ליומן: כותבים רק להיום ולמחר", async () => {
+  const w = world({ accepted: [acc("a", "2026-11-21", "10:00", "11:00"), acc("b", "2026-11-18", "10:00", "11:00")] });
+  const out = await w.run();
+  assert.equal(out.created, 0);
+  assert.equal(w.writes().length, 0);
+});
+test("כתיבה ליומן: אף פעם לא נוגעים באירוע שהאפליקציה לא יצרה", async () => {
+  const w = world({ accepted: [acc("a", WTODAY, "10:00", "11:00")] });
+  w.google.set("foreign1", { id: "foreign1", status: "confirmed", summary: "פגישה אחרת", start: { dateTime: "2026-11-19T09:00:00" }, end: { dateTime: "2026-11-19T09:30:00" } });
+  await w.run();
+  // מישהו מחליף את האירוע שלנו באירוע בלי הסימון שלנו (או שהמזהה התנגש)
+  w.google.set(idOf("a"), { id: idOf("a"), status: "confirmed", summary: "לא שלנו", start: { dateTime: "2026-11-19T10:00:00" }, end: { dateTime: "2026-11-19T11:00:00" } });
+  w.db.accepted_blocks.length = 0;
+  const before = w.writes().length;
+  const out = await w.run();
+  assert.equal(w.writes().length, before, "לא נמחק ולא עודכן");
+  assert.equal(out.foreign, 1);
+  assert.equal(w.google.get(idOf("a")).summary, "לא שלנו");
+  assert.equal(w.google.get("foreign1").summary, "פגישה אחרת");
+  assert.ok(!w.calls.some((c) => c.url.includes("foreign1")), "לא נקרא ולא נכתב");
+  assert.equal(w.db.block_events.length, 0, "מפסיקים לעקוב אחריו");
+});
+test("כתיבה ליומן: בלוק שנמחק ונוצר שוב מקבל 409 ומוחזר לפעיל (בלי כפילות)", async () => {
+  const w = world({ accepted: [acc("a", WTODAY, "10:00", "11:00")] });
+  await w.run();
+  const keep = w.db.accepted_blocks.splice(0, 1)[0];
+  await w.run(); // נמחק
+  assert.equal(w.google.get(idOf("a")).status, "cancelled");
+  w.db.accepted_blocks.push(keep);
+  const out = await w.run();
+  assert.equal(out.created, 1);
+  assert.equal(w.google.get(idOf("a")).status, "confirmed");
+  assert.equal(w.google.size, 1);
+});
+test("כתיבה ליומן: סנכרון יומן ישן = לא כותבים ולא מוחקים, ובלי פנייה ל-Google", async () => {
+  const w = world({ accepted: [acc("a", WTODAY, "10:00", "11:00")], syncOk: false });
+  const out = await w.run();
+  assert.equal(out.skipped, "stale");
+  assert.equal(w.calls.filter((c) => c.url.includes("google")).length, 0);
+  assert.equal(w.db.block_events.length, 0);
+});
+test("כתיבה ליומן: המתג כבוי = שום דבר לא נכתב ואין פנייה ל-Google; כבוי אחרי שנכתב = מנקים", async () => {
+  const w = world({ state: {}, accepted: [acc("a", WTODAY, "10:00", "11:00")] });
+  const out = await w.run();
+  assert.equal(out.skipped, "off");
+  assert.equal(w.calls.filter((c) => c.url.includes("google")).length, 0);
+  const w2 = world({ accepted: [acc("a", WTODAY, "10:00", "11:00")] });
+  await w2.run();
+  w2.state.calWrite = false;
+  const off = await w2.run();
+  assert.equal(off.deleted, 1);
+  assert.equal(w2.google.get(idOf("a")).status, "cancelled");
+});
+test("כתיבה ליומן: בלי מזהה יומן ייעודי נכשל בהודעה ברורה ולא כותב ליומן הראשי", async () => {
+  const w = world({ accepted: [acc("a", WTODAY, "10:00", "11:00")] });
+  await assert.rejects(w.run({ ...WENV, GOOGLE_WRITE_CALENDAR_ID: "" }), /GOOGLE_WRITE_CALENDAR_ID/);
+  assert.ok(!w.calls.some((c) => c.url.includes("calendars/primary")));
+});
+test("GcalW.createCalendar: יוצר יומן משני עם אזור זמן ישראל", async () => {
+  let req;
+  const id = await GcalW.createCalendar(async (o) => { req = o; return { id: "newcal" }; }, "t", "בדיקה");
+  assert.equal(id, "newcal");
+  assert.deepEqual([req.method, req.url, req.body.summary, req.body.timeZone], ["POST", "https://www.googleapis.com/calendar/v3/calendars", "בדיקה", "Asia/Jerusalem"]);
+});
+test("workflow כתיבה: נבנה מהקוד (לא נערך ידנית), דורש אסימון כתיבה משלו, ונכשל בהודעה ברורה בלי הגדרות", async () => {
+  const wf = JSON.parse(fs.readFileSync(path.join(__dirname, "../automations/workflows/6-calendar-write.json"), "utf8"));
+  const code = wf.nodes.find((n) => n.type === "n8n-nodes-base.code").parameters.jsCode;
+  assert.ok(code.startsWith("// ⚠️ נוצר אוטומטית") && code.includes("GcalWrite.run") && code.includes("const GcalWrite = "));
+  assert.equal(wf.active, false);
+  const { REQUIRED } = require("../automations/env.js");
+  assert.ok(REQUIRED["6-calendar-write"].includes("GOOGLE_WRITE_REFRESH_TOKEN") && !REQUIRED["6-calendar-write"].includes("GOOGLE_REFRESH_TOKEN"));
+  await assert.rejects(runWorkflow("6-calendar-write.json", { extraEnv: { GOOGLE_CLIENT_ID: "x" } }), /חסר GOOGLE_CLIENT_SECRET/);
+  await assert.rejects(runWorkflow("6-calendar-write.json", { extraEnv: GENV }), /חסר GOOGLE_WRITE_REFRESH_TOKEN/);
+  const y = fs.readFileSync(path.join(__dirname, "../.github/workflows/automations.yml"), "utf8");
+  assert.ok(y.includes("HAS_GCAL_WRITE") && /"\$HAS_GCAL_WRITE" = "true"/.test(y), "רץ ב-Actions רק כשאסימון הכתיבה קיים");
 });
 
 
