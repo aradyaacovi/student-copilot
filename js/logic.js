@@ -406,13 +406,45 @@
     const inPlan = new Set(todayPlan.map((x) => x.id));
     const rest = list.filter((x) => !inPlan.has(x.id));
     return {
-      today: todayPlan,
+      today: orderWithinCourse(todayPlan),
       week: rest.filter((x) => x.bucket !== "later"),
       later: rest.filter((x) => x.bucket === "later"),
       capacity: o.capacity,
       planned: todayPlan.reduce((s, x) => s + x.hours, 0),
       overload,
     };
+  }
+
+  /** Position of an item inside its course's study sequence: lecture, practice, worksheet. Others: null. */
+  function courseRank(it) {
+    if (it.sessionType === "worksheet" || it.worksheet || /דף עבודה/.test(it.title || "")) return 2;
+    if (it.sessionType === "lecture") return 0;
+    if (it.sessionType === "tutorial") return 1;
+    return null;
+  }
+  /**
+   * Course rule: watch the lecture, then the practice, then a worksheet block right after the practice.
+   * The plan's own order is kept; only the places held by one course's lecture/practice/worksheet items
+   * are refilled in that sequence, and the worksheet is moved to sit directly after its practice.
+   */
+  function orderWithinCourse(plan) {
+    let out = plan.slice();
+    const ids = new Set(out.filter((x) => x.courseId && courseRank(x) !== null).map((x) => x.courseId));
+    for (const cid of ids) {
+      const idx = [];
+      out.forEach((x, i) => { if (x.courseId === cid && courseRank(x) !== null) idx.push(i); });
+      const sorted = idx.map((i, k) => ({ it: out[i], k })).sort((a, b) => courseRank(a.it) - courseRank(b.it) || a.k - b.k).map((x) => x.it);
+      idx.forEach((i, k) => { out[i] = sorted[k]; });
+      for (const w of out.filter((x) => x.courseId === cid && courseRank(x) === 2)) {
+        const rest = out.filter((x) => x !== w);
+        let at = -1;
+        rest.forEach((x, i) => { if (x.courseId === cid && courseRank(x) === 1) at = i; });
+        if (at < 0) continue;
+        rest.splice(at + 1, 0, w);
+        out = rest;
+      }
+    }
+    return out;
   }
 
   /**
@@ -515,6 +547,74 @@
       if (b > a) out.push({ start: hhmm(a), end: hhmm(b) });
     }
     return out.sort((x, y) => x.start.localeCompare(y.start));
+  }
+
+  // ---------- שעות בפועל: שיבוץ בלוקים לתוך חלונות פנויים ----------
+  const hmMin = (t) => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
+
+  /** חלונות פנויים [התחלה, סוף] בדקות: בין from ל-end, בלי הקטעים התפוסים. */
+  function freeWindows(from, end, taken) {
+    const busy = taken
+      .map(([a, b]) => [Math.max(a, from), Math.min(b, end)])
+      .filter(([a, b]) => b > a)
+      .sort((x, y) => x[0] - y[0]);
+    const out = [];
+    let cur = from;
+    for (const [a, b] of busy) {
+      if (a > cur) out.push([cur, a]);
+      if (b > cur) cur = b;
+    }
+    if (cur < end) out.push([cur, end]);
+    return out;
+  }
+
+  /**
+   * נותן לכל פריט בתוכנית (בסדר שקבע buildPlan, בלי לשנות אותו) שעת התחלה וסיום בתוך חלון פנוי.
+   * opts: { now, from ("HH:MM", ליום עתידי), dayEnd, sessions (כמו sessionsOnDate), busy ([{start,end}]), reserved ([{start,end}]) }.
+   * תפוס: שיעור בקמפוס שלא בוטל (מוקלט או זום לא תופס), אירועי יומן, בלוקים שמורים. הכול בשעון קיר (בלי הזזת שעון).
+   * הבלוק לא מפוצל ולא נדחס: אם אין חלון רציף בגודלו, או שהשלב הקודם באותו קורס לא שובץ, הפריט מסומן unscheduled.
+   * בתוך קורס: הרצאה, אחריה תרגול, אחריו דף עבודה; אף אחד לא מתחיל לפני שהקודם נגמר.
+   * מחזיר עותקים עם start/end ("HH:MM", התחלה מעוגלת ל-5 דקות) ו-unscheduled.
+   */
+  function assignSlots(items, opts) {
+    const o = opts || {};
+    const end = hmMin(o.dayEnd || "19:30");
+    const nowMin = o.now ? o.now.getHours() * 60 + o.now.getMinutes() : 0;
+    const from = o.from ? hmMin(o.from) : Math.max(Math.ceil(nowMin / 5) * 5, 8 * 60);
+    const taken = [];
+    for (const s of o.sessions || []) {
+      if (s.cancelled) continue;
+      if (s.session && (s.session.recorded || s.session.online)) continue;
+      taken.push([hmMin(s.start), hmMin(s.end)]);
+    }
+    for (const b of [...(o.busy || []), ...(o.reserved || [])]) taken.push([hmMin(b.start), hmMin(b.end)]);
+    let windows = freeWindows(from, end, taken);
+    const ends = {};   // קורס -> דרגה -> סוף הבלוק האחרון ששובץ
+    const stuck = {};  // קורס -> הדרגה הנמוכה ביותר שלא שובצה
+    return items.map((it) => {
+      const rank = courseRank(it), cid = it.courseId;
+      const seq = !!cid && rank !== null;
+      let notBefore = from;
+      if (seq) {
+        if (stuck[cid] !== undefined && stuck[cid] < rank) return { ...it, unscheduled: true };
+        for (const [r, e] of Object.entries(ends[cid] || {})) if (Number(r) < rank) notBefore = Math.max(notBefore, e);
+      }
+      const len = Math.round((it.hours || 0) * 60);
+      let placed = null;
+      for (let i = 0; i < windows.length && len > 0 && !placed; i++) {
+        const [a, b] = windows[i];
+        const st = Math.max(a, Math.ceil(notBefore / 5) * 5);
+        if (st + len > b) continue;
+        placed = [st, st + len];
+        windows = [...windows.slice(0, i), ...(st > a ? [[a, st]] : []), ...(st + len < b ? [[st + len, b]] : []), ...windows.slice(i + 1)];
+      }
+      if (!placed) {
+        if (seq && (stuck[cid] === undefined || rank < stuck[cid])) stuck[cid] = rank;
+        return { ...it, unscheduled: true };
+      }
+      if (seq) { ends[cid] = ends[cid] || {}; ends[cid][rank] = Math.max(ends[cid][rank] || 0, placed[1]); }
+      return { ...it, start: hhmm(placed[0]), end: hhmm(placed[1]), unscheduled: false };
+    });
   }
 
   /**
@@ -915,7 +1015,7 @@
     weekLoad, semesterWeek, REVIEW_STEPS, dueReviews, layoutLanes,
     deadlineId, nextSessionAfter, applyRemote,
     estimateEffort, buildPlan, freeHoursToday, busyMinutes, catchupItems,
-    syncHealth, calendarAgeText, SYNC_LABEL, calendarBusyForDay, dropSessionEchoes, adherence, dueBadge,
+    syncHealth, calendarAgeText, SYNC_LABEL, calendarBusyForDay, dropSessionEchoes, assignSlots, freeWindows, adherence, dueBadge,
     exportRows, toCsv, semesterWeekOf,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
