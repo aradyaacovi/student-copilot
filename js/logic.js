@@ -334,19 +334,106 @@
   }
 
   // ---------- focus plan: one prioritization logic ----------
-  /** Estimated hours of work by kind and grade weight. `effort` on the item overrides. */
-  /** Hours of work for an item: explicit, or a default by kind and grade weight. @param {PlanItem} it @returns {number} */
-  function estimateEffort(it) {
+  // ---------- קצב אישי: כמה זמן באמת לוקח לה, לעומת ההערכה ----------
+  const PACE_LIMITS = { min: 0.6, max: 1.8, minSamples: 3 };
+
+  /**
+   * מכפיל קצב לקורס מהיסטוריה של { estimated, actual } (שעות). בלי מספיק דגימות אין התאמה (null).
+   * המכפיל = סך הזמן בפועל / סך ההערכות, חסום בין min ל-max.
+   */
+  function paceMultiplier(samples, limits) {
+    const lim = Object.assign({}, PACE_LIMITS, limits || {});
+    const ok = (samples || []).filter((x) => x && x.estimated > 0 && x.actual > 0);
+    if (ok.length < lim.minSamples) return null;
+    const ratio = ok.reduce((s, x) => s + x.actual, 0) / ok.reduce((s, x) => s + x.estimated, 0);
+    return { mult: Math.round(Math.min(lim.max, Math.max(lim.min, ratio)) * 100) / 100, n: ok.length };
+  }
+
+  /** מכפילים לכל קורס מתוך דגימות { courseId, estimated, actual }. קורס בלי מספיק דגימות לא מופיע. */
+  function paceMultipliers(samples, limits) {
+    const by = {};
+    for (const x of samples || []) if (x && x.courseId) (by[x.courseId] = by[x.courseId] || []).push(x);
+    const out = {};
+    for (const id of Object.keys(by)) { const m = paceMultiplier(by[id], limits); if (m) out[id] = m.mult; }
+    return out;
+  }
+
+  /**
+   * Hours of work for an item: an explicit `effort` always wins; otherwise a default by kind and grade weight,
+   * scaled by the course's personal pace multiplier (`mults[courseId]`) when there is one.
+   * @param {PlanItem} it @param {Object<string, number>} [mults] @returns {number}
+   */
+  function estimateEffort(it, mults) {
     if (it.effort) return it.effort;
     const w = it.weight || 0;
+    let h;
     switch (it.kind) {
-      case "exam": return Math.max(10, Math.round(w * 0.4));
-      case "quiz": return 4;
-      case "submission": return w >= 10 ? Math.round(w * 0.5) : 2;
-      case "catchup": return it.sessionType === "lecture" ? 1.5 : 1;
-      case "review": return 0.5;
-      default: return 1;
+      case "exam": h = Math.max(10, Math.round(w * 0.4)); break;
+      case "quiz": h = 4; break;
+      case "submission": h = w >= 10 ? Math.round(w * 0.5) : 2; break;
+      case "catchup": h = it.sessionType === "lecture" ? 1.5 : 1; break;
+      case "review": h = 0.5; break;
+      default: h = 1;
     }
+    const m = mults && it.courseId && mults[it.courseId];
+    return m && m !== 1 ? Math.max(0.5, Math.round(h * m * 2) / 2) : h;
+  }
+
+  // ---------- חסר משקל ----------
+  const noWeight = (w) => w === undefined || w === null || w === "" || Number.isNaN(Number(w));
+
+  /** מועדים ומרכיבי ציון בלי משקל ידוע. משקל 0 מפורש נחשב ידוע. */
+  function missingWeights(data) {
+    const out = [];
+    for (const d of (data && data.deadlines) || []) {
+      if (d.moedB || !d.courseId || !noWeight(d.weight)) continue;
+      out.push({ id: "weight|" + deadlineId(d), courseId: d.courseId, deadlineId: deadlineId(d), text: `חסר משקל: ${d.title}` });
+    }
+    for (const c of (data && data.courses) || []) {
+      for (const k of c.components || []) {
+        if (noWeight(k.weight)) out.push({ id: `weight|${c.id}|${k.key || k.name}`, courseId: c.id, text: `חסר משקל: ${k.name || k.key}` });
+      }
+    }
+    return out;
+  }
+
+  /** נתונים עם openItems מורחב בפריטי "חסר משקל" (בלי לשנות את המקור, בלי כפילויות, בלי להמציא משקל). */
+  function withMissingWeightItems(data) {
+    const have = new Set((data.openItems || []).map((o) => o.id));
+    const add = missingWeights(data).filter((o) => !have.has(o.id));
+    return add.length ? Object.assign({}, data, { openItems: (data.openItems || []).concat(add) }) : data;
+  }
+
+  // ---------- סטטוס למידה לקורס ----------
+  /**
+   * אות למידה לקורס, ממה שכבר נשמר: ביצוע משימות מהתוכנית היומית (log) וציונים שהוזנו.
+   * opts: { log, isDone(id), courseOf(id), now, days, grades, minPlanned }
+   * מחזיר null כשאין מספיק היסטוריה (פחות מ-minPlanned משימות מתוכננות לקורס ואין ציונים) – לא מציגים כלום.
+   */
+  function learningStatus(course, opts) {
+    const o = Object.assign({ days: 14, minPlanned: 5 }, opts || {});
+    const today = iso(o.now), from = iso(addDays(o.now, -o.days));
+    let planned = 0, done = 0;
+    for (const [d, ids] of Object.entries(o.log || {})) {
+      if (d >= today || d < from) continue;
+      for (const id of ids || []) {
+        if (o.courseOf && o.courseOf(id) !== course.id) continue;
+        planned++;
+        if (o.isDone && o.isDone(id)) done++;
+      }
+    }
+    const comps = course.components || [];
+    const g = (o.grades && o.grades.components) || {};
+    const entered = comps.filter((k) => g[k.key] !== undefined && g[k.key] !== "" && g[k.key] !== null && !Number.isNaN(Number(g[k.key])));
+    const parts = [];
+    let pct = null;
+    if (planned >= o.minPlanned) {
+      pct = Math.round((done / planned) * 100);
+      parts.push(`${done} מתוך ${planned} משימות מהתוכנית בוצעו ב-${o.days} הימים האחרונים`);
+    }
+    if (entered.length) parts.push(`${entered.length} מתוך ${comps.length} ציונים הוזנו`);
+    if (!parts.length) return null;
+    return { planned, done, pct, gradesEntered: entered.length, gradesTotal: comps.length, text: parts.join(" · ") };
   }
 
   /**
@@ -365,7 +452,7 @@
     const today = iso(now);
     const list = [];
     for (const it of items) {
-      const effort = estimateEffort(it);
+      const effort = estimateEffort(it, o.paceMult);
       const daysLeft = it.due ? daysUntil(it.due, now) : null;
       const needDays = Math.ceil(effort / o.hoursPerDay);
       const slack = daysLeft === null ? 30 : daysLeft - needDays;
@@ -914,7 +1001,7 @@
     courseGrade, neededExam, averages, prioritize, examPrepDays, buildIcs,
     weekLoad, semesterWeek, REVIEW_STEPS, dueReviews, layoutLanes,
     deadlineId, nextSessionAfter, applyRemote,
-    estimateEffort, buildPlan, freeHoursToday, busyMinutes, catchupItems,
+    estimateEffort, paceMultiplier, paceMultipliers, PACE_LIMITS, missingWeights, withMissingWeightItems, learningStatus, buildPlan, freeHoursToday, busyMinutes, catchupItems,
     syncHealth, calendarAgeText, SYNC_LABEL, calendarBusyForDay, dropSessionEchoes, adherence, dueBadge,
     exportRows, toCsv, semesterWeekOf,
   };

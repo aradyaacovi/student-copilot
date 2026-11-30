@@ -73,5 +73,6 @@ Catch-up items come from the pace tracker. A lecture from the last week is due b
 
 - Self-hosted n8n runs only while the machine is on; a missed schedule is not replayed.
 - Moodle events are matched by course number in the category field, which is specific to how this university names courses.
-- Effort estimates are heuristics. They can be overridden per task but are not yet learned from history.
+- Effort estimates are heuristics. An explicit per-task value always wins; otherwise `L.estimateEffort` scales the default by a per-course multiplier (`L.paceMultipliers`, clamped 0.6..1.8, needs at least 3 samples of `{courseId, estimated, actual}` in `state.effortLog`). Nothing records actual time yet, so until `effortLog` is filled the multiplier is 1. Task order is still decided only in `L.buildPlan`.
+- Deadlines and grade components without a weight are flagged "חסר משקל" and added to `openItems` (`L.withMissingWeightItems`); a weight is never guessed.
 - Single user in practice. The schema supports many users; onboarding does not exist yet.
