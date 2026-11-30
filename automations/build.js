@@ -13,6 +13,7 @@ const PRELUDE = [
   wrap("Email", read("lib/email.js")),
   wrap("Briefs", read("lib/briefs.js")),
   wrap("Gcal", read("lib/gcal.js")),
+  wrap("GcalWrite", read("lib/gcal-write.js")),
   `const ENV = { url: $env.SUPABASE_URL, key: $env.SUPABASE_SERVICE_KEY, user: $env.USER_ID };
 if (!ENV.url || !ENV.key || !ENV.user) throw new Error("חסרים SUPABASE_URL / SUPABASE_SERVICE_KEY / USER_ID ב-automations/.env");
 const http = (o) => this.helpers.httpRequest(o);
@@ -90,6 +91,17 @@ await supa.remove("calendar_busy", \`user_id=eq.\${ENV.user}&date=gte.\${today}\
 await supa.upsert("calendar_busy", withUser(rows), "user_id,date,start_time,end_time", "ignore");
 return [{ json: { events: events.length, busy: rows.length } }];`,
 
+  calendarWrite: `
+for (const k of ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_WRITE_REFRESH_TOKEN"]) if (!$env[k]) throw new Error("חסר " + k);
+// כתיבה ליומן ייעודי בלבד. ההרשאה (calendar.app.created) מגבילה אותנו ליומנים שהאפליקציה יצרה.
+if (!$env.GOOGLE_WRITE_CALENDAR_ID) {
+  if ($env.GOOGLE_WRITE_CREATE !== "1") throw new Error("חסר GOOGLE_WRITE_CALENDAR_ID. ליצירת היומן פעם אחת: להגדיר GOOGLE_WRITE_CREATE=1 (ראי docs/CALENDAR_WRITE_SETUP.he.md)");
+  const tok = await Gcal.accessToken(http, { ...$env, GOOGLE_REFRESH_TOKEN: $env.GOOGLE_WRITE_REFRESH_TOKEN });
+  return [{ json: { created_calendar: await Gcal.createCalendar(http, tok, $env.GOOGLE_WRITE_CALENDAR_NAME || "Student Copilot – תוכנית") } }];
+}
+const ctx = await Common.loadContext(supa, ENV.user, L);
+const sync = await supa.select("sync_state", \`user_id=eq.\${ENV.user}&select=*\`);
+return [{ json: await GcalWrite.run({ http, supa, env: $env, L, Gcal, now, userId: ENV.user, ctx, sync }) }];`,
   reminders: `
 const ctx = await Common.loadContext(supa, ENV.user, L);
 const items = Briefs.reminders(ctx, L, now);
@@ -128,6 +140,11 @@ const workflows = {
   "5-calendar-sync": {
     name: "Copilot · סנכרון יומן Google, קריאה בלבד (כל שעה)",
     nodes: [cron("5 7-22 * * *", "כל שעה"), manual, code("calendar", MAIN.calendar, [260, 100])],
+    connections: { ...link("כל שעה", "Copilot"), ...link("בדיקה ידנית", "Copilot") },
+  },
+  "6-calendar-write": {
+    name: "Copilot · כתיבת התוכנית ליומן ייעודי, רק אחרי אישור (כל שעה)",
+    nodes: [cron("35 7-22 * * *", "כל שעה"), manual, code("calendarWrite", MAIN.calendarWrite, [260, 100])],
     connections: { ...link("כל שעה", "Copilot"), ...link("בדיקה ידנית", "Copilot") },
   },
   "4-reminders": {

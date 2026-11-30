@@ -635,6 +635,122 @@
     });
   }
 
+  // ---------- כתיבת בלוקים ליומן ייעודי (שלב 3, כתיבה) ----------
+  // הכול טהור: האפליקציה בונה את מה שיכתב ומציגה אותו, והאוטומציה משתמשת באותן פונקציות בדיוק.
+
+  /** מפתח יציב לבלוק: תאריך + מזהה הפריט בתוכנית. אותו בלוק מקבל תמיד אותו מפתח. */
+  const blockKey = (date, itemId) => `${date}|${itemId}`;
+
+  /** hash של 53 ביט (cyrb53), כדי לא להסתמך על crypto שלא קיים באותו אופן בדפדפן ובאוטומציה. */
+  function cyrb53(str, seed) {
+    let h1 = 0xdeadbeef ^ seed, h2 = 0x41c6ce57 ^ seed;
+    for (let i = 0; i < str.length; i++) {
+      const ch = str.charCodeAt(i);
+      h1 = Math.imul(h1 ^ ch, 2654435761);
+      h2 = Math.imul(h2 ^ ch, 1597334677);
+    }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return 4294967296 * (2097151 & h2) + (h1 >>> 0);
+  }
+  /**
+   * מזהה אירוע ב-Google לפי מפתח הבלוק. Google מקבל מזהה שנבחר על ידינו אם הוא מורכב מ-0-9 ומ-a-v
+   * ואורכו 5 עד 1024 תווים. אותו מפתח = אותו מזהה, ולכן הכתיבה חוזרת על עצמה בלי כפילויות.
+   */
+  function blockEventId(key) {
+    const hex = (n) => n.toString(16).padStart(14, "0");
+    return "cp" + hex(cyrb53(key, 1)) + hex(cyrb53(key, 2));
+  }
+
+  /** כותבים רק להיום ולמחר. */
+  const writeWindow = (todayIso) => [todayIso, iso(addDays(parseDate(todayIso), 1))];
+
+  /**
+   * מפריטי התוכנית של יום אחד (אחרי assignSlots) לבלוקים שאפשר לכתוב. פריט בלי שעה לא נכנס.
+   * label(courseId) מחזיר שם קצר של קורס. הכותרת היא מה שהיא תראה ביומן.
+   */
+  function plannedBlocks(planItems, dateIso, label) {
+    return (planItems || []).filter((it) => it.start && it.end && !it.unscheduled).map((it) => {
+      const course = label ? label(it.courseId) : "";
+      return {
+        key: blockKey(dateIso, it.id), date: dateIso, start: it.start, end: it.end,
+        title: (course ? course + " · " : "") + it.title,
+        courseId: it.courseId || null, itemId: it.id, sessionType: it.sessionType || null, sessionDate: it.sessionDate || null,
+      };
+    });
+  }
+
+  /** בלוק של הרצאה או תרגול שבוטלו כבר לא קיים. מוחקים אותו ולא מסמנים. */
+  function dropCancelledBlocks(blocks, courses, semester) {
+    const cancelled = new Set();
+    for (const b of blocks) {
+      if (!b.sessionDate || !b.courseId || !b.sessionType) continue;
+      for (const s of weekSessions(courses, semester, startOfWeek(parseDate(b.sessionDate)))) {
+        if (s.cancelled && s.date === b.sessionDate && s.course.id === b.courseId && s.session.type === b.sessionType) cancelled.add(b.key);
+      }
+    }
+    return blocks.filter((b) => !cancelled.has(b.key));
+  }
+
+  /** מה אמור להיות ביומן: הבלוקים שאושרו, בלי מבוטלים, רק היום ומחר, בלי כפילויות. */
+  function desiredBlocks(accepted, todayIso, courses, semester) {
+    const win = new Set(writeWindow(todayIso));
+    const seen = new Set();
+    const inWindow = (accepted || []).filter((b) => win.has(b.date) && !seen.has(b.key) && seen.add(b.key));
+    return dropCancelledBlocks(inWindow, courses, semester).sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start));
+  }
+
+  /** אסור לכתוב כשהסנכרון מהיומן ישן או נכשל: התוכנית נבנתה על זמינות לא עדכנית. */
+  function canWriteBlocks(syncRows, now) {
+    const cal = syncHealth(syncRows, now).items.find((i) => i.source === "5-calendar-sync");
+    if (!cal) return { ok: false, reason: "סנכרון היומן עוד לא רץ" };
+    if (cal.status !== "ok") return { ok: false, reason: "נתוני היומן ישנים או שהסנכרון נכשל" };
+    return { ok: true, reason: "" };
+  }
+
+  /**
+   * ההבדל בין מה שאמור להיות ביומן (desired) לבין מה שכבר נכתב (rows, שורות block_events) ומה שיש בפועל ב-Google (remote).
+   * rows: [{ block_key, event_id, date, start_time, end_time, title, state: "ok"|"moved"|"removed" }]
+   * remote: { [event_id]: { exists, ours, date, start, end } } – השעות בשעון קיר, אחרי wallClock.
+   * מחזיר { create, update, remove, markMoved, markRemoved, dropRows, foreign, keep } – אף פעולה לא נוגעת באירוע שהאפליקציה לא יצרה.
+   * בלוק שהוזז ב-Google נשאר במקומו (ורק נרשם כמוזז, והתוכנית מתכננת סביבו). בלוק שנמחק ב-Google לא נוצר מחדש.
+   * שורות מלפני היום נשארות כמו שהן.
+   */
+  function diffBlockEvents(desired, rows, remote, todayIso) {
+    const out = { create: [], update: [], remove: [], markMoved: [], markRemoved: [], dropRows: [], foreign: [], keep: [] };
+    const want = new Map((desired || []).map((b) => [b.key, b]));
+    const have = new Map();
+    for (const r of rows || []) {
+      if (r.date < todayIso) continue;
+      have.set(r.block_key, r);
+      const rem = (remote || {})[r.event_id];
+      const b = want.get(r.block_key);
+      if (!rem || !rem.exists) { // נמחק ב-Google על ידיה
+        if (b && r.state !== "removed") out.markRemoved.push({ key: r.block_key, eventId: r.event_id });
+        else if (b) out.keep.push(r.block_key);
+        else out.dropRows.push({ key: r.block_key, eventId: r.event_id });
+        continue;
+      }
+      if (!rem.ours) { out.foreign.push(r.event_id); out.dropRows.push({ key: r.block_key, eventId: r.event_id }); continue; }
+      if (!b) { out.remove.push({ key: r.block_key, eventId: r.event_id }); continue; }
+      const same = rem.date === r.date && rem.start === r.start_time && rem.end === r.end_time;
+      if (!same) { // הוזז ב-Google
+        out.markMoved.push({ key: r.block_key, eventId: r.event_id, date: rem.date, start: rem.start, end: rem.end, title: r.title });
+        continue;
+      }
+      if (r.state === "moved") { out.keep.push(r.block_key); continue; }
+      if (b.date !== r.date || b.start !== r.start_time || b.end !== r.end_time || b.title !== r.title) out.update.push({ ...b, eventId: r.event_id });
+      else out.keep.push(r.block_key);
+    }
+    for (const b of want.values()) if (!have.has(b.key)) out.create.push({ ...b, eventId: blockEventId(b.key) });
+    return out;
+  }
+
+  /** בלוקים שהוזזו ב-Google לאותו יום: האפליקציה מתכננת סביבם (reserved ב-assignSlots). */
+  function movedReserved(rows, dateIso) {
+    return (rows || []).filter((r) => r.state === "moved" && r.date === dateIso).map((r) => ({ start: r.start_time, end: r.end_time }));
+  }
+
   /**
    * Catch-up queue from the pace tracker. Fresh items (≤7 days) are due before the next tutorial
    * (lectures) or within a week. Older backlog is spread out: `perDay` items per day, oldest first,
@@ -810,12 +926,12 @@
     return lines.join("\r\n");
   }
   // ---------- בריאות הסנכרון ----------
-  const SYNC_LABEL = { "1-moodle-sync": "סנכרון מודל", "2-email-changes": "סנכרון מייל", "3-briefs": "תדריך בוקר", "4-reminders": "תזכורות", "5-calendar-sync": "סנכרון יומן" };
+  const SYNC_LABEL = { "1-moodle-sync": "סנכרון מודל", "2-email-changes": "סנכרון מייל", "3-briefs": "תדריך בוקר", "4-reminders": "תזכורות", "5-calendar-sync": "סנכרון יומן", "6-calendar-write": "כתיבה ליומן" };
   // Supabase מפעיל את האוטומציות כל 30 דקות (ADR 0004), וה-schedule של GitHub הוא גיבוי בלבד.
   // סנכרון מודל, מייל ויומן רצים רק בין 07:00 ל-22:59 שעון ישראל, ולכן הגיל שלהם נמדד ב"שעות פעילות":
   // הפער הלילי לא נספר. 3 שעות פעילות הן 6 הפעלות רצופות שלא הצליחו, כלומר הפעלה שנתקעה,
   // והגיבוי לבדו (ריצה כל 4-5 שעות) כבר מדליק אזהרה. תדריך ותזכורות רצים פעם ביום, ולכן 30 שעות רגילות.
-  const SYNC_MAX_HOURS = { "1-moodle-sync": 3, "2-email-changes": 3, "3-briefs": 30, "4-reminders": 30, "5-calendar-sync": 3 };
+  const SYNC_MAX_HOURS = { "1-moodle-sync": 3, "2-email-changes": 3, "3-briefs": 30, "4-reminders": 30, "5-calendar-sync": 3, "6-calendar-write": 12 };
   const ACTIVE_HOURS_SOURCES = ["1-moodle-sync", "2-email-changes", "5-calendar-sync"];
   const ACTIVE_FROM = 7, ACTIVE_TO = 23; // [07:00, 23:00) בשעון ישראל
 
@@ -1036,7 +1152,7 @@
     weekLoad, semesterWeek, REVIEW_STEPS, dueReviews, layoutLanes,
     deadlineId, nextSessionAfter, applyRemote,
     estimateEffort, buildPlan, freeHoursToday, busyMinutes, catchupItems,
-    syncHealth, activeHoursBetween, calendarAgeText, SYNC_LABEL, calendarBusyForDay, dropSessionEchoes, assignSlots, freeWindows, adherence, dueBadge,
+    syncHealth, activeHoursBetween, calendarAgeText, SYNC_LABEL, calendarBusyForDay, dropSessionEchoes, assignSlots, freeWindows, blockKey, blockEventId, writeWindow, plannedBlocks, dropCancelledBlocks, desiredBlocks, canWriteBlocks, diffBlockEvents, movedReserved, wallClock, hhmm, adherence, dueBadge,
     exportRows, toCsv, semesterWeekOf,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

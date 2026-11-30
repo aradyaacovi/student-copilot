@@ -8,6 +8,7 @@ The database changes in small numbered steps instead of one file that is edited 
 | `0002_sync_state.sql` | `sync_state`, the heartbeat per automation |
 | `0003_calendar_busy.sql` | `calendar_busy`, busy hours from the calendar |
 | `0004_trigger_automations.sql` | pg_cron job that dispatches the GitHub automations workflow every 30 min (token from Vault, no secret in the file) |
+| `0005_calendar_write.sql` | `accepted_blocks` and `block_events`, planned blocks written to a dedicated calendar |
 
 ## Rules
 
