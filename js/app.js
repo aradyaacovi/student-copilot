@@ -330,6 +330,7 @@
     return { todays, plan };
   }
   // זמן תפוס מהיומן להיום. אם סנכרון היומן ישן או נכשל, מתעלמים ממנו וחוזרים להנחה הקודמת במקום להסתמך על מידע לא עדכני.
+  // "ישן" = יותר מ-3 שעות פעילות (07:00-23:00) בלי הצלחה, כלומר הפעלה כל 30 דקות שנתקעה. הפער הלילי לא נספר. ראי L.syncHealth.
   function calendarBusyToday(todays) {
     const cal = L.syncHealth(remote.sync, now).items.find((i) => i.source === "5-calendar-sync");
     if (!cal || cal.status !== "ok") return [];
