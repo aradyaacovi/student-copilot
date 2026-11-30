@@ -620,3 +620,22 @@ test("learningStatus: בלי היסטוריה לא מחזירה כלום; עם �
   const g = L.learningStatus(course, { ...opts, log: {}, grades: { components: { hw: 90 } } });
   assert.equal(g.gradesEntered, 1); assert.equal(g.pct, null);
 });
+
+test("effortSample/addEffortSample: ברירת מחדל = מה שתוכנן, override, ולוג חסום", () => {
+  const it = { id: "x", courseId: "a", hours: 1.5 };
+  assert.deepEqual(L.effortSample(it, undefined, "2026-12-01"), { courseId: "a", estimated: 1.5, actual: 1.5, date: "2026-12-01" });
+  assert.equal(L.effortSample(it, "", "d").actual, 1.5);
+  assert.equal(L.effortSample(it, "2.5", "d").actual, 2.5);
+  assert.equal(L.effortSample(it, "abc", "d"), null);
+  assert.equal(L.effortSample(it, -1, "d"), null);
+  assert.equal(L.effortSample({ hours: 1 }, 1, "d"), null); // בלי קורס
+  assert.equal(L.effortSample(undefined, 1, "d"), null);
+  const log = Array.from({ length: 60 }, (_, i) => ({ courseId: "a", estimated: 1, actual: 1, date: String(i) }));
+  const next = L.addEffortSample(log, L.effortSample(it, 3, "new"));
+  assert.equal(next.length, 60); assert.equal(next[59].date, "new"); assert.equal(next[0].date, "1");
+  assert.equal(log.length, 60); assert.equal(log[0].date, "0"); // המקור לא השתנה
+  assert.deepEqual(L.addEffortSample(undefined, null), []);
+  // והמכפיל באמת מתעורר מהדגימות
+  const s = [1, 2, 3].reduce((lg) => L.addEffortSample(lg, L.effortSample(it, 3, "d")), []);
+  assert.equal(L.paceMultipliers(s).a, 2 > 1.8 ? 1.8 : 2);
+});

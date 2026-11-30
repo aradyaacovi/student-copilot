@@ -413,6 +413,7 @@
       <div style="flex:1"><div class="t">${chip(it.courseId)} ${esc(it.title)} ${badge ? `<span class="badge ${badge.cls}">${esc(badge.text)}</span>` : ""}</div>
         <div class="meta">${meta}</div></div>
       ${withHours ? `<span class="hrs">${it.start ? `${it.start}–${it.end}` : hoursText(it.hours)}</span>` : ""}
+      ${withHours && it.courseId ? `<details class="took small"><summary class="muted">לקח לי</summary><input type="number" data-took min="0.25" max="24" step="0.25" placeholder="${it.hours}" aria-label="שעות בפועל" style="width:64px"></details>` : ""}
       <button class="btn ghost sm" data-plandone="${esc(it.id)}" title="${doneLabel(it)}">✓</button>
       ${withHours ? `<button class="link sm" data-snooze="${esc(it.id)}" title="לדחות למחר">⏭</button>` : ""}
     </div>`;
@@ -948,10 +949,15 @@
     }
     const cb = e.target.closest("[data-cloud]");
     if (cb) return cloudAction(cb.dataset.cloud, cb);
+    if (e.target.closest(".took")) return;
     const t = e.target.closest("[data-plandone],[data-snooze],[data-seenall],[data-course],[data-tab],[data-week],[data-action],[data-deltask],[data-sumcourse],[data-delnote]");
     if (!t) return;
     if (t.dataset.plandone) {
       const id = t.dataset.plandone, snap = snapState();
+      // מקליטים כמה זמן זה לקח (ברירת מחדל: מה שתוכנן). לא משנה את סימון הביצוע עצמו.
+      const planned = currentPlan().plan.today.find((i) => i.id === id);
+      const took = t.closest(".task") && t.closest(".task").querySelector("[data-took]");
+      state.effortLog = L.addEffortSample(state.effortLog, L.effortSample(planned, took && took.value, todayIso));
       if (id.startsWith("pace|")) state.seen[id.slice(5)] = todayIso;
       else if (id.startsWith("rev|")) state.reviewed[id.slice(4)] = true;
       else if ((planItems().find((i) => i.id === id) || {}).kind === "exam") state.snooze[id] = L.iso(L.addDays(now, 1));

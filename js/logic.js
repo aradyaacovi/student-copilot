@@ -379,6 +379,26 @@
     return m && m !== 1 ? Math.max(0.5, Math.round(h * m * 2) / 2) : h;
   }
 
+  const EFFORT_LOG_CAP = 60;
+
+  /**
+   * דגימת זמן מסימון "בוצע": { courseId, estimated, actual, date } או null כשאין קורס או מספרים תקינים.
+   * actual חסר = בדיוק מה שתוכנן (בלי חיכוך). לא נוגע בסימון עצמו.
+   * @param {{courseId?:string, hours?:number}} planItem @param {number|string|null} [actual] @param {string} date
+   */
+  function effortSample(planItem, actual, date) {
+    const estimated = Number(planItem && planItem.hours);
+    const a = actual === undefined || actual === null || actual === "" ? estimated : Number(actual);
+    if (!planItem || !planItem.courseId || !(estimated > 0) || !(a > 0) || a > 24) return null;
+    return { courseId: planItem.courseId, estimated, actual: a, date };
+  }
+
+  /** מוסיף דגימה ללוג ושומר רק את ה-cap האחרונות. לא משנה את המקור. */
+  function addEffortSample(log, sample, cap) {
+    if (!sample) return log || [];
+    return (log || []).concat([sample]).slice(-(cap || EFFORT_LOG_CAP));
+  }
+
   // ---------- חסר משקל ----------
   const noWeight = (w) => w === undefined || w === null || w === "" || Number.isNaN(Number(w));
 
@@ -1217,7 +1237,7 @@
     courseGrade, neededExam, averages, prioritize, examPrepDays, buildIcs,
     weekLoad, semesterWeek, REVIEW_STEPS, dueReviews, layoutLanes,
     deadlineId, nextSessionAfter, applyRemote,
-    estimateEffort, paceMultiplier, paceMultipliers, PACE_LIMITS, missingWeights, withMissingWeightItems, learningStatus, buildPlan, freeHoursToday, busyMinutes, catchupItems,
+    estimateEffort, paceMultiplier, paceMultipliers, effortSample, addEffortSample, PACE_LIMITS, missingWeights, withMissingWeightItems, learningStatus, buildPlan, freeHoursToday, busyMinutes, catchupItems,
     syncHealth, calendarAgeText, SYNC_LABEL, calendarBusyForDay, dropSessionEchoes, assignSlots, freeWindows, blockKey, blockEventId, writeWindow, plannedBlocks, dropCancelledBlocks, desiredBlocks, canWriteBlocks, diffBlockEvents, movedReserved, wallClock, hhmm, adherence, dueBadge,
     exportRows, toCsv, semesterWeekOf,
   };
