@@ -553,3 +553,89 @@ test("diffBlockEvents: אירוע שהאפליקציה לא יצרה לא נוג
   assert.deepEqual([d.remove.length, d.update.length, d.foreign.length], [0, 0, 1]);
   assert.ok(!d.dropRows.some((x) => x.key === old.key) && !d.remove.some((x) => x.key === old.key));
 });
+
+// ---------- קצב אישי, מאמץ מותאם וחסר משקל (פער 4) ----------
+const S = (n, est, act) => Array.from({ length: n }, () => ({ estimated: est, actual: act }));
+test("paceMultiplier: בלי מספיק דגימות אין התאמה", () => {
+  assert.equal(L.paceMultiplier(S(2, 2, 4)), null);
+  assert.equal(L.paceMultiplier([]), null);
+  assert.equal(L.paceMultiplier(null), null);
+  assert.equal(L.paceMultiplier([{ estimated: 0, actual: 3 }, ...S(2, 2, 4)]), null); // דגימה לא תקינה לא נספרת
+});
+test("paceMultiplier: יחס בפועל להערכה, עם רצפה ותקרה", () => {
+  assert.equal(L.paceMultiplier(S(3, 2, 3)).mult, 1.5);
+  assert.equal(L.paceMultiplier(S(3, 2, 10)).mult, 1.8); // תקרה
+  assert.equal(L.paceMultiplier(S(3, 2, 0.2)).mult, 0.6); // רצפה
+  assert.equal(L.paceMultiplier(S(3, 2, 3)).n, 3);
+});
+test("paceMultipliers: לפי קורס, קורס עם מעט דגימות לא מופיע", () => {
+  const m = L.paceMultipliers([...S(3, 2, 3).map((x) => ({ ...x, courseId: "a" })), ...S(2, 2, 4).map((x) => ({ ...x, courseId: "b" }))]);
+  assert.deepEqual(m, { a: 1.5 });
+});
+test("estimateEffort: מכפיל קורס מותאם, וערך מפורש תמיד גובר", () => {
+  const sub = { kind: "submission", weight: 3, courseId: "a" }; // בסיס 2
+  assert.equal(L.estimateEffort(sub), 2);
+  assert.equal(L.estimateEffort(sub, {}), 2);
+  assert.equal(L.estimateEffort(sub, { a: 1.5 }), 3);
+  assert.equal(L.estimateEffort(sub, { b: 1.5 }), 2); // קורס אחר
+  assert.equal(L.estimateEffort({ ...sub, effort: 5 }, { a: 1.8 }), 5);
+  assert.equal(L.estimateEffort({ kind: "review", courseId: "a" }, { a: 0.6 }), 0.5); // לא יורד מחצי שעה
+});
+test("buildPlan: מכפיל קצב משפיע על ההערכה אך הסדר נקבע רק שם", () => {
+  const items = [{ id: "x", kind: "submission", weight: 3, courseId: "a", title: "x", due: "2026-12-20" }];
+  const base = L.buildPlan(items, new Date(2026, 11, 1, 9, 0));
+  const slow = L.buildPlan(items, new Date(2026, 11, 1, 9, 0), { paceMult: { a: 1.5 } });
+  assert.equal(base.later.concat(base.week, base.today)[0].effort, 2);
+  assert.equal(slow.later.concat(slow.week, slow.today)[0].effort, 3);
+});
+test("missingWeights: מועד בלי משקל מסומן, משקל 0 מפורש לא, ומתווסף ל-openItems פעם אחת", () => {
+  const d = { deadlines: [
+    { date: "2026-12-01", courseId: "a", title: "בלי", kind: "submission" },
+    { date: "2026-12-02", courseId: "a", title: "אפס", kind: "submission", weight: 0 },
+    { date: "2026-12-03", courseId: "a", title: "עם", kind: "submission", weight: 5 },
+    { date: "2026-12-04", courseId: "a", title: "מועד ב", kind: "exam", moedB: true },
+  ], courses: [{ id: "a", components: [{ key: "hw", name: "תרגילים" }, { key: "ex", name: "מבחן", weight: 70 }] }], openItems: [{ id: "old", text: "ישן", courseId: "a" }] };
+  const m = L.missingWeights(d);
+  assert.deepEqual(m.map((x) => x.text), ["חסר משקל: בלי", "חסר משקל: תרגילים"]);
+  const w = L.withMissingWeightItems(d);
+  assert.equal(w.openItems.length, 3);
+  assert.equal(w.openItems[0].id, "old");
+  assert.equal(L.withMissingWeightItems(w).openItems.length, 3); // בלי כפילויות
+  assert.equal(d.openItems.length, 1); // המקור לא השתנה
+  assert.ok(w.openItems.every((o) => !("weight" in o))); // לא ממציא משקל
+});
+test("נתוני ההדגמה כוללים מועד בלי משקל שמסומן", () => {
+  assert.ok(L.missingWeights(data).some((x) => x.deadlineId));
+});
+test("learningStatus: בלי היסטוריה לא מחזירה כלום; עם היסטוריה סופרת רק את הקורס", () => {
+  const now = new Date(2026, 10, 20, 9, 0);
+  const course = { id: "a", components: [{ key: "hw" }, { key: "ex" }] };
+  const courseOf = (id) => id.split(":")[0];
+  const done = new Set(["a:1", "a:2", "a:3", "a:4"]);
+  const opts = { log: { "2026-11-18": ["a:1", "a:2", "b:1"], "2026-11-19": ["a:3", "a:4", "a:5"], "2026-11-20": ["a:9"] }, isDone: (id) => done.has(id), courseOf, now, days: 14 };
+  const ls = L.learningStatus(course, opts);
+  assert.equal(ls.planned, 5); assert.equal(ls.done, 4); assert.equal(ls.pct, 80); // היום לא נספר
+  assert.equal(L.learningStatus(course, { ...opts, minPlanned: 6 }), null);
+  assert.equal(L.learningStatus(course, { ...opts, log: {} }), null);
+  const g = L.learningStatus(course, { ...opts, log: {}, grades: { components: { hw: 90 } } });
+  assert.equal(g.gradesEntered, 1); assert.equal(g.pct, null);
+});
+
+test("effortSample/addEffortSample: ברירת מחדל = מה שתוכנן, override, ולוג חסום", () => {
+  const it = { id: "x", courseId: "a", hours: 1.5 };
+  assert.deepEqual(L.effortSample(it, undefined, "2026-12-01"), { courseId: "a", estimated: 1.5, actual: 1.5, date: "2026-12-01" });
+  assert.equal(L.effortSample(it, "", "d").actual, 1.5);
+  assert.equal(L.effortSample(it, "2.5", "d").actual, 2.5);
+  assert.equal(L.effortSample(it, "abc", "d"), null);
+  assert.equal(L.effortSample(it, -1, "d"), null);
+  assert.equal(L.effortSample({ hours: 1 }, 1, "d"), null); // בלי קורס
+  assert.equal(L.effortSample(undefined, 1, "d"), null);
+  const log = Array.from({ length: 60 }, (_, i) => ({ courseId: "a", estimated: 1, actual: 1, date: String(i) }));
+  const next = L.addEffortSample(log, L.effortSample(it, 3, "new"));
+  assert.equal(next.length, 60); assert.equal(next[59].date, "new"); assert.equal(next[0].date, "1");
+  assert.equal(log.length, 60); assert.equal(log[0].date, "0"); // המקור לא השתנה
+  assert.deepEqual(L.addEffortSample(undefined, null), []);
+  // והמכפיל באמת מתעורר מהדגימות
+  const s = [1, 2, 3].reduce((lg) => L.addEffortSample(lg, L.effortSample(it, 3, "d")), []);
+  assert.equal(L.paceMultipliers(s).a, 2 > 1.8 ? 1.8 : 2);
+});
