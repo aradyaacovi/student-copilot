@@ -926,17 +926,38 @@
     return lines.join("\r\n");
   }
   // ---------- בריאות הסנכרון ----------
-  // כמה שעות בלי ריצה מוצלחת נחשבות תקינות. סנכרון מודל רץ עד 22:00 ומתחדש ב-07:00, ולכן המרווח הלילי הוא 9 שעות.
   const SYNC_LABEL = { "1-moodle-sync": "סנכרון מודל", "2-email-changes": "סנכרון מייל", "3-briefs": "תדריך בוקר", "4-reminders": "תזכורות", "5-calendar-sync": "סנכרון יומן", "6-calendar-write": "כתיבה ליומן" };
-  const SYNC_MAX_HOURS = { "1-moodle-sync": 12, "2-email-changes": 10, "3-briefs": 30, "4-reminders": 30, "5-calendar-sync": 3, "6-calendar-write": 12 };
+  // Supabase מפעיל את האוטומציות כל 30 דקות (ADR 0004), וה-schedule של GitHub הוא גיבוי בלבד.
+  // סנכרון מודל, מייל ויומן רצים רק בין 07:00 ל-22:59 שעון ישראל, ולכן הגיל שלהם נמדד ב"שעות פעילות":
+  // הפער הלילי לא נספר. 3 שעות פעילות הן 6 הפעלות רצופות שלא הצליחו, כלומר הפעלה שנתקעה,
+  // והגיבוי לבדו (ריצה כל 4-5 שעות) כבר מדליק אזהרה. תדריך ותזכורות רצים פעם ביום, ולכן 30 שעות רגילות.
+  const SYNC_MAX_HOURS = { "1-moodle-sync": 3, "2-email-changes": 3, "3-briefs": 30, "4-reminders": 30, "5-calendar-sync": 3, "6-calendar-write": 12 };
+  const ACTIVE_HOURS_SOURCES = ["1-moodle-sync", "2-email-changes", "5-calendar-sync"];
+  const ACTIVE_FROM = 7, ACTIVE_TO = 23; // [07:00, 23:00) בשעון ישראל
+
+  /** שעות פעילות (07:00-22:59 בישראל) בין שני רגעים, בדיוק של 5 דקות. מעל 72 שעות מחזיר את הגיל הרגיל (ממילא ישן). */
+  function activeHoursBetween(fromMs, toMs) {
+    const raw = (toMs - fromMs) / 3600000;
+    if (!(raw > 0)) return 0;
+    if (raw > 72) return raw;
+    const STEP = 5 * 60000;
+    let n = 0;
+    for (let t = fromMs; t < toMs; t += STEP) {
+      const h = Math.floor(wallClock(t + Math.min(STEP, toMs - t) / 2).min / 60);
+      if (h >= ACTIVE_FROM && h < ACTIVE_TO) n += Math.min(STEP, toMs - t);
+    }
+    return n / 3600000;
+  }
 
   /** rows: שורות sync_state. מחזיר { status: none|ok|stale|failing, text, items } */
   function syncHealth(rows, now) {
     const items = [];
     for (const r of rows || []) {
       if (!SYNC_LABEL[r.source]) continue;
-      const age = r.last_success ? (now.getTime() - new Date(r.last_success).getTime()) / 3600000 : Infinity;
-      const status = r.failures > 0 ? "failing" : age > SYNC_MAX_HOURS[r.source] ? "stale" : "ok";
+      const last = r.last_success ? new Date(r.last_success).getTime() : NaN;
+      const age = isNaN(last) ? Infinity : (now.getTime() - last) / 3600000; // גיל אמיתי להצגה
+      const judged = isNaN(last) ? Infinity : ACTIVE_HOURS_SOURCES.includes(r.source) ? activeHoursBetween(last, now.getTime()) : age;
+      const status = r.failures > 0 ? "failing" : judged > SYNC_MAX_HOURS[r.source] ? "stale" : "ok";
       items.push({ source: r.source, label: SYNC_LABEL[r.source], status, ageHours: age, error: r.last_error || "" });
     }
     if (!items.length) return { status: "none", text: "", items };
@@ -1131,7 +1152,7 @@
     weekLoad, semesterWeek, REVIEW_STEPS, dueReviews, layoutLanes,
     deadlineId, nextSessionAfter, applyRemote,
     estimateEffort, buildPlan, freeHoursToday, busyMinutes, catchupItems,
-    syncHealth, calendarAgeText, SYNC_LABEL, calendarBusyForDay, dropSessionEchoes, assignSlots, freeWindows, blockKey, blockEventId, writeWindow, plannedBlocks, dropCancelledBlocks, desiredBlocks, canWriteBlocks, diffBlockEvents, movedReserved, wallClock, hhmm, adherence, dueBadge,
+    syncHealth, activeHoursBetween, calendarAgeText, SYNC_LABEL, calendarBusyForDay, dropSessionEchoes, assignSlots, freeWindows, blockKey, blockEventId, writeWindow, plannedBlocks, dropCancelledBlocks, desiredBlocks, canWriteBlocks, diffBlockEvents, movedReserved, wallClock, hhmm, adherence, dueBadge,
     exportRows, toCsv, semesterWeekOf,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
