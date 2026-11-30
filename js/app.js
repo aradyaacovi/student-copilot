@@ -32,7 +32,7 @@
   if (cached && cached.sd && !state.dataOverride) { baseData = cached.sd; source = "cloud"; }
   if (cached && cached.remote) Object.assign(remote, cached.remote);
   function setData() {
-    data = L.applyRemote(baseData, remote);
+    data = L.withMissingWeightItems(L.applyRemote(baseData, remote));
     courses = data.courses;
     byId = Object.fromEntries(courses.map((c) => [c.id, c]));
     previous = state.previous || data.previous || {};
@@ -119,7 +119,7 @@
   // ---------- cloud (Supabase) ----------
   const cfg = window.COPILOT_CONFIG || {};
   const cloud = { client: null, user: null, status: "off", error: "" };
-  const STATE_KEYS = ["snooze", "dailyHours", "seen", "done", "reviewed", "grades", "tasks", "notes", "moodle", "previous", "target", "assume", "reviews", "log", "calWrite"];
+  const STATE_KEYS = ["snooze", "dailyHours", "seen", "done", "reviewed", "grades", "tasks", "notes", "moodle", "previous", "target", "assume", "reviews", "log", "calWrite", "effortLog"];
 
   async function cloudInit() {
     if (DEMO || !cfg.supabaseUrl || !cfg.supabaseAnonKey) return;
@@ -356,7 +356,7 @@
     const items = [];
     for (const d of deadlineItems()) {
       if (d.moedB || state.done[d.id] || L.daysUntil(d.date, now) < -2) continue;
-      items.push({ id: d.id, title: d.title, kind: ["submission", "quiz", "exam"].includes(d.kind) ? d.kind : "other", courseId: d.courseId, due: d.date, time: d.time, weight: d.weight });
+      items.push({ id: d.id, title: d.title, kind: ["submission", "quiz", "exam"].includes(d.kind) ? d.kind : "other", courseId: d.courseId, due: d.date, time: d.time, weight: d.weight, noWeight: d.weight === undefined || d.weight === null });
     }
     for (const t of state.tasks) if (!state.done[t.id]) items.push({ id: t.id, title: t.title, kind: "custom", courseId: t.courseId, due: t.date, time: t.time, weight: t.weight, effort: t.hours || undefined });
     items.push(...L.catchupItems(courses, data.semester, now, state.seen, 2));
@@ -375,7 +375,7 @@
     const todays = L.sessionsOnDate(courses, data.semester, todayIso);
     const busy = calendarBusyToday(todays);
     const capacity = L.freeHoursToday(todays, now, data.semester.dayEnd, Number(state.dailyHours) || 4, busy);
-    const plan = L.buildPlan(planItems(), now, { capacity, hoursPerDay: Math.max(1, (Number(state.dailyHours) || 4) - 1) });
+    const plan = L.buildPlan(planItems(), now, { capacity, hoursPerDay: Math.max(1, (Number(state.dailyHours) || 4) - 1), paceMult: L.paceMultipliers(state.effortLog) });
     // שעות בפועל: מוסיפות start/end לכל פריט, בלי לשנות את הסדר
     plan.today = L.assignSlots(plan.today, { now, dayEnd: data.semester.dayEnd, sessions: todays, busy, reserved: L.movedReserved(remote.blocks, todayIso) });
     logTodaysPlan(plan);
@@ -407,7 +407,7 @@
 
   function planRow(it, withHours) {
     const badge = L.dueBadge(it.daysLeft);
-    const meta = [badge && it.daysLeft < 0 ? "" : it.reason, it.weight ? `${it.weight}%` : "", it.snoozed ? "נדחה" : ""].filter(Boolean).map(esc).join(" · ");
+    const meta = [badge && it.daysLeft < 0 ? "" : it.reason, it.weight ? `${it.weight}%` : "", it.snoozed ? "נדחה" : ""].filter(Boolean).map(esc).join(" · ") + (it.noWeight ? ` <span class="badge week">חסר משקל</span>` : "");
     return `<div class="task" style="--c:${ccolor(it.courseId)}">
       <span class="kind">${KIND_ICON[it.kind] || "•"}</span>
       <div style="flex:1"><div class="t">${chip(it.courseId)} ${esc(it.title)} ${badge ? `<span class="badge ${badge.cls}">${esc(badge.text)}</span>` : ""}</div>
@@ -758,6 +758,22 @@
       </div>`;
   }
 
+  // מאיזה קורס משימה מהתוכנית היומית (לפי המזהה שלה)
+  function courseOfPlanId(id) {
+    const p = id.split("|");
+    if (p[0] === "pace" || p[0] === "rev") return p[1];
+    if (p[0] === "dl") return p[2];
+    const t = state.tasks.find((x) => x.id === id);
+    return t ? t.courseId : null;
+  }
+  // שורת סטטוס קצרה לקורס. בלי מספיק היסטוריה לא מוצג כלום.
+  function learnLine(c) {
+    const ls = L.learningStatus(c, { log: state.log, isDone: planItemDone, courseOf: courseOfPlanId, now, days: 14, grades: state.grades[c.id] });
+    const mult = L.paceMultipliers(state.effortLog)[c.id];
+    const parts = [ls && ls.text, mult ? `הערכות הזמן מותאמות לקצב שלך (×${mult})` : ""].filter(Boolean);
+    return parts.length ? `<div class="small muted" style="margin:8px 0">📈 ${parts.map(esc).join(" · ")}</div>` : "";
+  }
+
   function viewCourse() {
     const c = byId[state.courseId] || courses[0];
     const p = L.paceStatus(c, data.semester, now, state.seen);
@@ -777,6 +793,7 @@
         <div class="kpi"><div class="v">${upcoming[0] ? L.daysUntil(upcoming[0].date, now) : "—"}</div><div class="l">ימים ל: ${upcoming[0] ? esc(upcoming[0].title) : "אין"}</div></div>
         <div class="kpi"><div class="v">${r1(r.grade !== null ? r.grade : r.projected)}</div><div class="l">${r.complete ? "ציון סופי" : "צפי ציון"}</div></div>
       </div>
+      ${learnLine(c)}
       <div class="grid wide">
         <div class="card"><h3>⏱️ מה ראיתי</h3>
           <div class="seen-list">${p.items.map((i) => `
@@ -784,7 +801,7 @@
           <div class="small" style="margin-top:8px">${Object.entries(p.pace).map(([type, x]) => x.next ? `${L.SESSION_LABEL[type]} הבא: #${x.next.n} ${L.fmtLong(x.next.date)} ${x.next.start} · ${esc(x.session.location || "")}` : "").filter(Boolean).join("<br>")}</div>
         </div>
         <div class="card"><h3>📌 הגשות ומבחנים</h3>
-          <ul class="clean">${dls.map((d) => { const x = L.daysUntil(d.date, now); return `<li class="row ${x < 0 ? "muted" : ""}">${d.kind === "exam" ? "📝" : "📌"} ${esc(d.title)}${d.weight ? ` <span class="muted small">${d.weight}%</span>` : ""}<span class="spacer"></span><span class="small">${L.fmt(d.date)}${x >= 0 ? " · " + daysText(x) : ""}</span></li>`; }).join("") || `<li class="empty">אין</li>`}</ul>
+          <ul class="clean">${dls.map((d) => { const x = L.daysUntil(d.date, now); return `<li class="row ${x < 0 ? "muted" : ""}">${d.kind === "exam" ? "📝" : "📌"} ${esc(d.title)}${d.weight ? ` <span class="muted small">${d.weight}%</span>` : L.missingWeights({ deadlines: [d] }).length ? ` <span class="badge week">חסר משקל</span>` : ""}<span class="spacer"></span><span class="small">${L.fmt(d.date)}${x >= 0 ? " · " + daysText(x) : ""}</span></li>`; }).join("") || `<li class="empty">אין</li>`}</ul>
         </div>
         <div class="card"><h3>📋 דרישות</h3>
           <div class="small">${c.components.map((k) => `${esc(k.name)} <b>${k.weight}%</b>`).join(" · ") || "מרכיבי הציון לא ידועים"}</div>
