@@ -7,7 +7,7 @@ The database changes in small numbered steps instead of one file that is edited 
 | `0001_core_tables.sql` | `semester_data`, `user_state`, `events`, `schedule_changes`, `inbox`, their indexes and RLS |
 | `0002_sync_state.sql` | `sync_state`, the heartbeat per automation |
 | `0003_calendar_busy.sql` | `calendar_busy`, busy hours from the calendar |
-| `0004_calendar_write.sql` | `accepted_blocks` and `block_events`, planned blocks written to a dedicated calendar |
+| `0005_calendar_write.sql` | `accepted_blocks` and `block_events`, planned blocks written to a dedicated calendar |
 
 ## Rules
 

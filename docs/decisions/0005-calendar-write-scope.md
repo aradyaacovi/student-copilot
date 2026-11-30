@@ -37,5 +37,5 @@
 | כתיבה מהדפדפן | אסימון בדפדפן, ולא עובד כשהאפליקציה סגורה |
 
 ## תוצאות
-- טבלאות חדשות: `accepted_blocks`, `block_events` (מיגרציה 0004). צריך להריץ אותה ב-Supabase.
+- טבלאות חדשות: `accepted_blocks`, `block_events` (מיגרציה 0005). צריך להריץ אותה ב-Supabase.
 - שלושה סודות חדשים ב-GitHub, וכולם אופציונליים: `GOOGLE_WRITE_REFRESH_TOKEN`, `GOOGLE_WRITE_CALENDAR_ID`. בלי הראשון ה-job לא רץ בכלל.

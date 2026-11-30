@@ -1,6 +1,6 @@
 -- 0004: writing planned blocks to a dedicated Google calendar (off by default)
 
--- 8. בלוקים שאושרו באפליקציה. רק מה שנמצא כאן נכתב ליומן. האפליקציה כותבת, האוטומציה קוראת
+-- 9. בלוקים שאושרו באפליקציה. רק מה שנמצא כאן נכתב ליומן. האפליקציה כותבת, האוטומציה קוראת
 create table if not exists public.accepted_blocks (
   user_id uuid not null default auth.uid() references auth.users on delete cascade,
   block_key text not null,       -- תאריך|מזהה הפריט, יציב
@@ -15,7 +15,7 @@ create table if not exists public.accepted_blocks (
   primary key (user_id, block_key)
 );
 
--- 9. מה נכתב בפועל: מפתח הבלוק מול מזהה האירוע ב-Google. נכתב רק על ידי workflow 6-calendar-write
+-- 10. מה נכתב בפועל: מפתח הבלוק מול מזהה האירוע ב-Google. נכתב רק על ידי workflow 6-calendar-write
 create table if not exists public.block_events (
   user_id uuid not null default auth.uid() references auth.users on delete cascade,
   block_key text not null,
