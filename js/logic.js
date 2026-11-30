@@ -737,7 +737,7 @@
   function calendarAgeText(rows, now) {
     const r = (rows || []).find((x) => x.source === "5-calendar-sync");
     if (!r || !r.last_success) return "";
-    const mins = Math.max(0, Math.floor((now - new Date(r.last_success)) / 60000));
+    const mins = Math.max(0, Math.floor((new Date(now).getTime() - new Date(r.last_success).getTime()) / 60000));
     const when = mins < 1 ? "ממש עכשיו" : mins < 60 ? `לפני ${mins} דקות` : mins < 48 * 60 ? `לפני ${Math.round(mins / 60)} שעות` : `לפני ${Math.round(mins / 1440)} ימים`;
     return `נתוני יומן מעודכנים ${when}`;
   }
