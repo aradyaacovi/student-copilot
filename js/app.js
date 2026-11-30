@@ -278,6 +278,7 @@
       <button class="link small" data-cloud="login">אין סיסמה? שליחת קישור וקוד למייל</button>`}</div>`;
     return `<div class="card"><h3>☁️ ענן ואוטומציות <span class="badge ok">מחובר</span></h3>
       <p class="small">${esc(cloud.user.email)} · מקור הנתונים: <b>${source === "cloud" ? "הענן" : "קובץ מקומי (עוד לא הועלה)"}</b></p>
+      ${L.calendarAgeText(remote.sync, now) ? `<p class="small muted">${esc(L.calendarAgeText(remote.sync, now))}</p>` : ""}
       <p class="small muted">מזהה המשתמש ל-n8n (USER_ID בקובץ automations/.env):</p>
       <code class="uid">${esc(cloud.user.id)}</code>
       <div class="row" style="margin-top:8px"><button class="btn" data-cloud="uploadData">העלאת קובץ הנתונים לענן</button>
