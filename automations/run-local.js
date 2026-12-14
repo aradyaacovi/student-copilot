@@ -3,7 +3,7 @@
 //   node automations/run-local.js 3-briefs   מריץ workflow (1-moodle-sync / 3-briefs / 4-reminders)
 const fs = require("fs");
 const path = require("path");
-const { loadEnv, missingKeys, invalidKeys, setEnvLine, redactCalendarIds } = require("./env.js");
+const { loadEnv, missingKeys, invalidKeys, setEnvLine, redactCalendarIds, writeNotConfigured } = require("./env.js");
 const { makeSupa, recordRun } = require("./lib/common.js");
 const L = require("../js/logic.js");
 const envPath = path.join(__dirname, ".env");
@@ -21,6 +21,8 @@ const http = async (o) => {
 
 (async () => {
   const what = process.argv[2];
+  // לפני כל פנייה לרשת, ובלי דופק: כך לא מופיעה אזהרה על משהו שלא הופעל
+  if (writeNotConfigured(what, env)) return console.log("כתיבה ליומן לא מוגדרת (אין סודות כתיבה), לא עושה כלום");
   const missing = missingKeys(env, what);
   if (missing.length) throw new Error("חסרות הגדרות: " + missing.join(", ") + " (בקובץ automations/.env או כסוד ב-GitHub)");
   const bad = invalidKeys(env, what);
