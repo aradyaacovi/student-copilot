@@ -193,6 +193,10 @@ async function scenarios() {
 
   await test("demo never writes to localStorage", async () => {
     await open(`demo=1&${PIN}`);
+    // "not today" takes the task out of the focus panel, urgent or not
+    const first = await focusTitle();
+    await click("#focus .focus-actions [data-snooze]");
+    await until(async () => (await focusTitle()) !== first, "not today did not change the focus task: " + first);
     await click("#focus .focus-actions [data-plandone]");
     await wait(200);
     ok((await stored()) === null, "demo mode saved state");
@@ -234,6 +238,39 @@ async function scenarios() {
     await wait(300);
     ok((await evaluate(`window.__cloudCalls | 0`)) === 0, "createClient was called in demo mode");
     ok(!requests.some(isCloud), "request to the cloud host");
+    noErrors();
+  });
+
+  await test("signed in before the calendar-write migration ran: the app works as usual", async () => {
+    // a fake Supabase client, signed in, where the two new tables do not exist
+    const config = `window.COPILOT_CONFIG = { supabaseUrl: "https://smoke-test.invalid", supabaseAnonKey: "test" };
+      // read-only, so the harness stub that loads later cannot replace it
+      Object.defineProperty(window, "supabase", { value: { createClient: () => ({
+        auth: { onAuthStateChange() {}, getSession: async () => ({ data: { session: { user: { id: "u1", email: "a@b.test" } } } }) },
+        from: (table) => {
+          const missing = table === "accepted_blocks" || table === "block_events";
+          const single = table === "semester_data" || table === "user_state";
+          const res = missing ? { data: null, error: { message: "relation does not exist" } } : { data: single ? null : [], error: null };
+          const q = new Proxy({}, { get: (_, k) => (k === "then" ? (ok, no) => Promise.resolve(res).then(ok, no) : () => q) });
+          return q;
+        },
+      }) } });`;
+    await open(`${PIN}&tab=settings`, { config });
+    await until(() => evaluate(`document.getElementById("view").textContent.includes("a@b.test")`), "signed in");
+    ok((await focusTitle()).length > 0, "no focus task");
+    await click('#view [data-setting-bool="calWrite"]');
+    ok(await evaluate(`!!document.querySelector('[data-cloud="cal-accept"]:disabled')`), "accept button should stay disabled");
+    noErrors();
+  });
+
+  await test("the toast does not cover the open question", async () => {
+    await open(PIN, { width: 375, height: 812, mobile: true });
+    await until(() => evaluate(`!!document.getElementById("ask")`), "question shown");
+    await click("#focus .focus-actions [data-plandone]");
+    await until(() => evaluate(`(() => {
+      const t = document.getElementById("toast").getBoundingClientRect(), a = document.getElementById("ask").getBoundingClientRect();
+      return t.height > 0 && t.bottom <= a.top;
+    })()`), "toast above the question");
     noErrors();
   });
 

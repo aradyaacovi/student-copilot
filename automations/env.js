@@ -1,6 +1,6 @@
 // טוען את הגדרות האוטומציות: מקובץ automations/.env אם קיים, ומשתני סביבה (GitHub Actions).
 // משתני סביבה גוברים על הקובץ. הערכים לעולם לא מודפסים.
-const KEYS = ["SUPABASE_URL", "SUPABASE_SERVICE_KEY", "USER_ID", "MOODLE_ICS_URL", "ANTHROPIC_API_KEY", "GMAIL_ADDRESS", "GMAIL_APP_PASSWORD", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REFRESH_TOKEN", "GOOGLE_CALENDAR_ID"];
+const KEYS = ["SUPABASE_URL", "SUPABASE_SERVICE_KEY", "USER_ID", "MOODLE_ICS_URL", "ANTHROPIC_API_KEY", "GMAIL_ADDRESS", "GMAIL_APP_PASSWORD", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REFRESH_TOKEN", "GOOGLE_CALENDAR_ID", "GOOGLE_WRITE_REFRESH_TOKEN", "GOOGLE_WRITE_CALENDAR_ID", "GOOGLE_WRITE_CREATE", "GOOGLE_WRITE_CALENDAR_NAME"];
 
 // נדרש לכל workflow. מה שחסר מחזיר שגיאה עם שמות בלבד.
 const REQUIRED = {
@@ -10,6 +10,7 @@ const REQUIRED = {
   "3-briefs": ["SUPABASE_URL", "SUPABASE_SERVICE_KEY", "USER_ID"],
   "4-reminders": ["SUPABASE_URL", "SUPABASE_SERVICE_KEY", "USER_ID"],
   "5-calendar-sync": ["SUPABASE_URL", "SUPABASE_SERVICE_KEY", "USER_ID", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REFRESH_TOKEN"],
+  "6-calendar-write": ["SUPABASE_URL", "SUPABASE_SERVICE_KEY", "USER_ID", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_WRITE_REFRESH_TOKEN"],
 };
 
 // מנקה ערך שהודבק: רווחים וירידות שורה, מירכאות, קידומת "NAME=" וקו נטוי בסוף כתובת.
@@ -28,6 +29,32 @@ function parseEnvFile(text) {
     if (m) env[m[1]] = cleanValue(m[1], m[2]);
   }
   return env;
+}
+
+/** מחליף (או מוסיף) שורת NAME=value בתוכן של קובץ .env. */
+function setEnvLine(text, name, value) {
+  const line = name + "=" + value;
+  const re = new RegExp("^" + name + "=.*$", "m");
+  return re.test(text) ? text.replace(re, () => line) : text.replace(/\s*$/, "\n") + line + "\n";
+}
+
+/** מסתיר מזהי יומן בהודעות שגיאה, כדי שלא יגיעו ללוג, לדופק או לתיבת ההודעות. */
+function redactCalendarIds(message) {
+  return String(message)
+    .replace(/\/calendars\/[^/\s?]+/g, "/calendars/…")
+    .replace(/[^\s/"']+(@|%40)group\.calendar\.google\.com/gi, "…");
+}
+
+/** לאיזה אסימון מתחברים: בלי דגל קריאה בלבד, ועם --write אסימון כתיבה נפרד (לא דורס את הקריאה). */
+function googleAuthMode(args) {
+  return (args || []).includes("--write")
+    ? { key: "GOOGLE_WRITE_REFRESH_TOKEN", scope: "https://www.googleapis.com/auth/calendar.app.created" }
+    : { key: "GOOGLE_REFRESH_TOKEN", scope: "https://www.googleapis.com/auth/calendar.readonly" };
+}
+
+/** כתיבה ליומן בלי אף סוד כתיבה: אין מה לעשות, ולא נכשלים. */
+function writeNotConfigured(what, env) {
+  return what === "6-calendar-write" && !env.GOOGLE_WRITE_REFRESH_TOKEN && !env.GOOGLE_WRITE_CALENDAR_ID;
 }
 
 function loadEnv(fileText, processEnv) {
@@ -54,4 +81,4 @@ function missingKeys(env, what) {
   return (REQUIRED[what] || []).filter((k) => !env[k]);
 }
 
-module.exports = { loadEnv, parseEnvFile, cleanValue, invalidKeys, missingKeys, KEYS, REQUIRED };
+module.exports = { loadEnv, parseEnvFile, cleanValue, invalidKeys, missingKeys, setEnvLine, redactCalendarIds, googleAuthMode, writeNotConfigured, KEYS, REQUIRED };

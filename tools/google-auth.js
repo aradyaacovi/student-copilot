@@ -1,25 +1,26 @@
 /*
  * התחברות חד-פעמית ל-Google, כדי לקבל אסימון רענון לקריאת היומן (קריאה בלבד).
  *
- *   node tools/google-auth.js
+ *   node tools/google-auth.js           אסימון לקריאת היומן (GOOGLE_REFRESH_TOKEN)
+ *   node tools/google-auth.js --write   אסימון נפרד לכתיבה ליומן ייעודי (GOOGLE_WRITE_REFRESH_TOKEN)
  *
  * דורש ב-automations/.env את GOOGLE_CLIENT_ID ו-GOOGLE_CLIENT_SECRET
  * (להכניס אותם עם: node tools/set-secret.js GOOGLE_CLIENT_ID).
  *
  * הסקריפט פותח כתובת התחברות, מקשיב רק ב-127.0.0.1, מקבל את הקוד מ-Google, מחליף אותו
- * באסימון רענון וכותב אותו ל-GOOGLE_REFRESH_TOKEN ב-automations/.env (עם גיבוי .bak).
- * האסימון לא מודפס ולא נשלח לשום מקום אחר. ההרשאה היא calendar.readonly בלבד.
+ * באסימון רענון וכותב אותו ל-automations/.env (עם גיבוי .bak). שני האסימונים לא דורסים זה את זה.
+ * האסימון לא מודפס ולא נשלח לשום מקום אחר. ההרשאה היא calendar.readonly, או עם --write רק calendar.app.created.
  */
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
-const { parseEnvFile } = require("../automations/env.js");
+const { parseEnvFile, setEnvLine, googleAuthMode } = require("../automations/env.js");
 
 const ENV = path.join(__dirname, "..", "automations", ".env");
 const PORT = 5398;
 const REDIRECT = `http://127.0.0.1:${PORT}/callback`;
-const SCOPE = "https://www.googleapis.com/auth/calendar.readonly";
+const { key: KEY, scope: SCOPE } = googleAuthMode(process.argv.slice(2));
 
 if (!fs.existsSync(ENV)) { console.error("לא נמצא " + ENV); process.exit(1); }
 const env = parseEnvFile(fs.readFileSync(ENV, "utf8"));
@@ -37,9 +38,7 @@ const url = "https://accounts.google.com/o/oauth2/v2/auth?" + new URLSearchParam
 function saveToken(token) {
   let text = fs.readFileSync(ENV, "utf8");
   fs.writeFileSync(ENV + ".bak", text);
-  const line = "GOOGLE_REFRESH_TOKEN=" + token;
-  text = /^GOOGLE_REFRESH_TOKEN=.*$/m.test(text) ? text.replace(/^GOOGLE_REFRESH_TOKEN=.*$/m, () => line) : text.replace(/\s*$/, "\n") + line + "\n";
-  fs.writeFileSync(ENV, text);
+  fs.writeFileSync(ENV, setEnvLine(text, KEY, token));
 }
 
 const server = http.createServer(async (req, res) => {
@@ -56,8 +55,8 @@ const server = http.createServer(async (req, res) => {
     const j = await r.json();
     if (!j.refresh_token) { console.error("Google לא החזיר אסימון רענון:", j.error || "לא ידוע"); return done(500, "לא התקבל אסימון. להריץ מחדש."); }
     saveToken(j.refresh_token);
-    console.log("✓ GOOGLE_REFRESH_TOKEN נשמר ב-automations/.env (" + j.refresh_token.length + " תווים). לא מודפס.");
-    console.log("הצעד הבא: להעביר אותו ל-GitHub, ראי docs/CALENDAR_SETUP.he.md.");
+    console.log("✓ " + KEY + " נשמר ב-automations/.env (" + j.refresh_token.length + " תווים). לא מודפס.");
+    console.log("הצעד הבא: להעביר אותו ל-GitHub, ראי docs/" + (KEY.includes("WRITE") ? "CALENDAR_WRITE_SETUP.he.md" : "CALENDAR_SETUP.he.md") + ".");
     done(200, "<h2>הושלם ✓</h2><p>אפשר לסגור את החלון ולחזור לטרמינל.</p>");
   } catch (e) { console.error("נכשל:", e.message); done(500, "שגיאה. ראי את הטרמינל."); }
 });

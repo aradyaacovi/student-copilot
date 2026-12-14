@@ -518,3 +518,202 @@ test("שאלות על פערים: רק כשיש מפגש או הגשה ב-7 ימ
   assert.deepEqual(L.questionOf(data.openItems[1]), { text: "צוות", answers: ["טופל"] });
   assert.deepEqual(L.questionOf(data.openItems[2]), { text: "בחרת?", answers: ["כן"] });
 });
+
+// --- כתיבת בלוקים ליומן ---
+const B = (id, date, start, end, extra) => ({ key: L.blockKey(date, id), date, start, end, title: "כותרת " + id, courseId: null, itemId: id, sessionType: null, sessionDate: null, ...(extra || {}) });
+const row = (b, state) => ({ block_key: b.key, event_id: L.blockEventId(b.key), date: b.date, start_time: b.start, end_time: b.end, title: b.title, state: state || "ok" });
+const rem = (b, o) => ({ exists: true, ours: true, date: b.date, start: b.start, end: b.end, ...(o || {}) });
+const TD = "2026-11-17";
+
+test("blockEventId: יציב, שונה לכל מפתח, ומורכב מתווים ש-Google מקבל (0-9 ו-a-v)", () => {
+  const k = L.blockKey(TD, "pace|stats|lecture|2026-11-08");
+  assert.equal(L.blockEventId(k), L.blockEventId(k));
+  assert.notEqual(L.blockEventId(k), L.blockEventId(L.blockKey("2026-11-18", "pace|stats|lecture|2026-11-08")));
+  assert.match(L.blockEventId(k), /^[0-9a-v]{5,1024}$/);
+  assert.equal(L.blockEventId(k).length, 30);
+});
+test("plannedBlocks: רק פריטים ששובצו בשעה, עם כותרת שכוללת את הקורס", () => {
+  const items = [{ id: "a", title: "הרצאה 3", courseId: "stats", start: "10:00", end: "11:30", unscheduled: false, sessionType: "lecture", sessionDate: "2026-11-08" }, { id: "b", title: "x", unscheduled: true }];
+  const out = L.plannedBlocks(items, TD, () => "סטטיסטיקה");
+  assert.equal(out.length, 1);
+  assert.deepEqual([out[0].key, out[0].title, out[0].start, out[0].end], [TD + "|a", "סטטיסטיקה · הרצאה 3", "10:00", "11:30"]);
+});
+test("desiredBlocks: רק היום ומחר, בלי כפילויות", () => {
+  const acc = [B("a", TD, "10:00", "11:00"), B("a", TD, "10:00", "11:00"), B("b", "2026-11-18", "09:00", "10:00"), B("c", "2026-11-19", "09:00", "10:00"), B("d", "2026-11-16", "09:00", "10:00")];
+  assert.deepEqual(L.desiredBlocks(acc, TD, data.courses, data.semester).map((b) => b.itemId), ["a", "b"]);
+});
+test("desiredBlocks: בלוק של שיעור שבוטל נמחק, בלוק של שיעור שלא בוטל נשאר", () => {
+  const cancelled = B("pace|x", TD, "10:00", "11:00", { courseId: "stats", sessionType: "lecture", sessionDate: "2026-11-08" }); // 8.11 מבוטל בנתוני הדוגמה
+  const fine = B("pace|y", TD, "11:00", "12:00", { courseId: "stats", sessionType: "lecture", sessionDate: "2026-11-15" });
+  assert.deepEqual(L.desiredBlocks([cancelled, fine], TD, data.courses, data.semester).map((b) => b.itemId), ["pace|y"]);
+});
+test("canWriteBlocks: לא כותבים כשסנכרון היומן ישן, נכשל, או שלא רץ אף פעם", () => {
+  const now = new Date("2026-11-17T10:00:00Z");
+  const r = (h, f) => [{ source: "5-calendar-sync", last_success: new Date(now.getTime() - h * 3600000).toISOString(), failures: f || 0 }];
+  assert.equal(L.canWriteBlocks(r(1), now).ok, true);
+  assert.equal(L.canWriteBlocks(r(5), now).ok, false);
+  assert.equal(L.canWriteBlocks(r(1, 2), now).ok, false);
+  assert.equal(L.canWriteBlocks([], now).ok, false);
+});
+test("diffBlockEvents: בלוק חדש נוצר עם מזהה יציב; בלי שינוי לא עושים כלום", () => {
+  const a = B("a", TD, "10:00", "11:00");
+  let d = L.diffBlockEvents([a], [], {}, TD);
+  assert.deepEqual(d.create.map((x) => x.eventId), [L.blockEventId(a.key)]);
+  d = L.diffBlockEvents([a], [row(a)], { [L.blockEventId(a.key)]: rem(a) }, TD);
+  assert.deepEqual([d.create, d.update, d.remove].map((x) => x.length), [0, 0, 0]);
+  assert.deepEqual(d.keep, [a.key]);
+});
+test("diffBlockEvents: שעה שהתוכנית שינתה מעדכנת, ובלוק שיצא מהתוכנית נמחק", () => {
+  const a = B("a", TD, "10:00", "11:00"), b = B("b", TD, "12:00", "13:00");
+  const remote = { [L.blockEventId(a.key)]: rem(a), [L.blockEventId(b.key)]: rem(b) };
+  const a2 = { ...a, start: "10:30", end: "11:30" };
+  const d = L.diffBlockEvents([a2], [row(a), row(b)], remote, TD);
+  assert.deepEqual(d.update.map((x) => [x.key, x.start]), [[a.key, "10:30"]]);
+  assert.deepEqual(d.remove.map((x) => x.key), [b.key]);
+});
+test("diffBlockEvents: בלוק שהוזז ב-Google נשאר במקומו ולא נדרס, ומסומן כמוזז", () => {
+  const a = B("a", TD, "10:00", "11:00");
+  const remote = { [L.blockEventId(a.key)]: rem(a, { start: "15:00", end: "16:00" }) };
+  const d = L.diffBlockEvents([{ ...a, start: "10:30", end: "11:30" }], [row(a)], remote, TD);
+  assert.deepEqual([d.update.length, d.create.length, d.remove.length], [0, 0, 0]);
+  assert.deepEqual(d.markMoved.map((x) => [x.start, x.end]), [["15:00", "16:00"]]);
+  // אחרי שנרשם כמוזז הוא נשאר, ומשמש כזמן שמור בתכנון
+  const moved = { ...row(a, "moved"), start_time: "15:00", end_time: "16:00" };
+  const d2 = L.diffBlockEvents([a], [moved], remote, TD);
+  assert.deepEqual([d2.update.length, d2.markMoved.length, d2.keep.length], [0, 0, 1]);
+  assert.deepEqual(L.movedReserved([moved, row(B("z", TD, "08:00", "09:00"))], TD), [{ start: "15:00", end: "16:00" }]);
+});
+test("diffBlockEvents: בלוק שנמחק ב-Google לא נוצר מחדש; שיעור שבוטל מוחק גם בלוק שהוזז", () => {
+  const a = B("a", TD, "10:00", "11:00");
+  const gone = { [L.blockEventId(a.key)]: { exists: false } };
+  let d = L.diffBlockEvents([a], [row(a)], gone, TD);
+  assert.deepEqual([d.create.length, d.markRemoved.length], [0, 1]);
+  d = L.diffBlockEvents([a], [row(a, "removed")], gone, TD);
+  assert.deepEqual([d.create.length, d.markRemoved.length, d.keep.length], [0, 0, 1]);
+  d = L.diffBlockEvents([], [row(a, "moved")], { [L.blockEventId(a.key)]: rem(a) }, TD);
+  assert.equal(d.remove.length, 1);
+});
+test("diffBlockEvents: אירוע שהאפליקציה לא יצרה לא נוגעים בו, ושורות מלפני היום נשארות", () => {
+  const a = B("a", TD, "10:00", "11:00"), old = B("o", "2026-11-10", "10:00", "11:00");
+  const d = L.diffBlockEvents([], [row(a), row(old)], { [L.blockEventId(a.key)]: rem(a, { ours: false }) }, TD);
+  assert.deepEqual([d.remove.length, d.update.length, d.foreign.length], [0, 0, 1]);
+  assert.ok(!d.dropRows.some((x) => x.key === old.key) && !d.remove.some((x) => x.key === old.key));
+});
+
+// ---------- קצב אישי, מאמץ מותאם וחסר משקל (פער 4) ----------
+const S = (n, est, act) => Array.from({ length: n }, () => ({ estimated: est, actual: act }));
+test("paceMultiplier: בלי מספיק דגימות אין התאמה", () => {
+  assert.equal(L.paceMultiplier(S(2, 2, 4)), null);
+  assert.equal(L.paceMultiplier([]), null);
+  assert.equal(L.paceMultiplier(null), null);
+  assert.equal(L.paceMultiplier([{ estimated: 0, actual: 3 }, ...S(2, 2, 4)]), null); // דגימה לא תקינה לא נספרת
+});
+test("paceMultiplier: יחס בפועל להערכה, עם רצפה ותקרה", () => {
+  assert.equal(L.paceMultiplier(S(3, 2, 3)).mult, 1.5);
+  assert.equal(L.paceMultiplier(S(3, 2, 10)).mult, 1.8); // תקרה
+  assert.equal(L.paceMultiplier(S(3, 2, 0.2)).mult, 0.6); // רצפה
+  assert.equal(L.paceMultiplier(S(3, 2, 3)).n, 3);
+});
+test("paceMultipliers: לפי קורס, קורס עם מעט דגימות לא מופיע", () => {
+  const m = L.paceMultipliers([...S(3, 2, 3).map((x) => ({ ...x, courseId: "a" })), ...S(2, 2, 4).map((x) => ({ ...x, courseId: "b" }))]);
+  assert.deepEqual(m, { a: 1.5 });
+});
+test("estimateEffort: מכפיל קורס מותאם, וערך מפורש תמיד גובר", () => {
+  const sub = { kind: "submission", weight: 3, courseId: "a" }; // בסיס 2
+  assert.equal(L.estimateEffort(sub), 2);
+  assert.equal(L.estimateEffort(sub, {}), 2);
+  assert.equal(L.estimateEffort(sub, { a: 1.5 }), 3);
+  assert.equal(L.estimateEffort(sub, { b: 1.5 }), 2); // קורס אחר
+  assert.equal(L.estimateEffort({ ...sub, effort: 5 }, { a: 1.8 }), 5);
+  assert.equal(L.estimateEffort({ kind: "review", courseId: "a" }, { a: 0.6 }), 0.5); // לא יורד מחצי שעה
+});
+test("buildPlan: מכפיל קצב משפיע על ההערכה אך הסדר נקבע רק שם", () => {
+  const items = [{ id: "x", kind: "submission", weight: 3, courseId: "a", title: "x", due: "2026-12-20" }];
+  const base = L.buildPlan(items, new Date(2026, 11, 1, 9, 0));
+  const slow = L.buildPlan(items, new Date(2026, 11, 1, 9, 0), { paceMult: { a: 1.5 } });
+  assert.equal(base.later.concat(base.week, base.today)[0].effort, 2);
+  assert.equal(slow.later.concat(slow.week, slow.today)[0].effort, 3);
+});
+test("missingWeights: מועד בלי משקל מסומן, משקל 0 מפורש לא, ומתווסף ל-openItems פעם אחת", () => {
+  const d = { deadlines: [
+    { date: "2026-12-01", courseId: "a", title: "בלי", kind: "submission" },
+    { date: "2026-12-02", courseId: "a", title: "אפס", kind: "submission", weight: 0 },
+    { date: "2026-12-03", courseId: "a", title: "עם", kind: "submission", weight: 5 },
+    { date: "2026-12-04", courseId: "a", title: "מועד ב", kind: "exam", moedB: true },
+  ], courses: [{ id: "a", components: [{ key: "hw", name: "תרגילים" }, { key: "ex", name: "מבחן", weight: 70 }] }], openItems: [{ id: "old", text: "ישן", courseId: "a" }] };
+  const m = L.missingWeights(d);
+  assert.deepEqual(m.map((x) => x.text), ["חסר משקל: בלי", "חסר משקל: תרגילים"]);
+  const w = L.withMissingWeightItems(d);
+  assert.equal(w.openItems.length, 3);
+  assert.equal(w.openItems[0].id, "old");
+  assert.equal(L.withMissingWeightItems(w).openItems.length, 3); // בלי כפילויות
+  assert.equal(d.openItems.length, 1); // המקור לא השתנה
+  assert.ok(w.openItems.every((o) => !("weight" in o))); // לא ממציא משקל
+});
+test("נתוני ההדגמה כוללים מועד בלי משקל שמסומן", () => {
+  assert.ok(L.missingWeights(data).some((x) => x.deadlineId));
+});
+test("learningStatus: בלי היסטוריה לא מחזירה כלום; עם היסטוריה סופרת רק את הקורס", () => {
+  const now = new Date(2026, 10, 20, 9, 0);
+  const course = { id: "a", components: [{ key: "hw" }, { key: "ex" }] };
+  const courseOf = (id) => id.split(":")[0];
+  const done = new Set(["a:1", "a:2", "a:3", "a:4"]);
+  const opts = { log: { "2026-11-18": ["a:1", "a:2", "b:1"], "2026-11-19": ["a:3", "a:4", "a:5"], "2026-11-20": ["a:9"] }, isDone: (id) => done.has(id), courseOf, now, days: 14 };
+  const ls = L.learningStatus(course, opts);
+  assert.equal(ls.planned, 5); assert.equal(ls.done, 4); assert.equal(ls.pct, 80); // היום לא נספר
+  assert.equal(L.learningStatus(course, { ...opts, minPlanned: 6 }), null);
+  assert.equal(L.learningStatus(course, { ...opts, log: {} }), null);
+  const g = L.learningStatus(course, { ...opts, log: {}, grades: { components: { hw: 90 } } });
+  assert.equal(g.gradesEntered, 1); assert.equal(g.pct, null);
+});
+
+test("effortSample/addEffortSample: בלי תשובה אין דגימה, ולוג חסום", () => {
+  const it = { id: "x", courseId: "a", hours: 1.5 };
+  assert.equal(L.effortSample(it, undefined, "2026-12-01"), null); // דילוג על השאלה
+  assert.equal(L.effortSample(it, "", "d"), null);
+  assert.equal(L.effortSample(it, "2.5", "d").actual, 2.5);
+  assert.equal(L.effortSample(it, "abc", "d"), null);
+  assert.equal(L.effortSample(it, -1, "d"), null);
+  assert.equal(L.effortSample({ hours: 1 }, 1, "d"), null); // בלי קורס
+  assert.equal(L.effortSample(undefined, 1, "d"), null);
+  const log = Array.from({ length: 60 }, (_, i) => ({ courseId: "a", estimated: 1, actual: 1, date: String(i) }));
+  const next = L.addEffortSample(log, L.effortSample(it, 3, "new"));
+  assert.equal(next.length, 60); assert.equal(next[59].date, "new"); assert.equal(next[0].date, "1");
+  assert.equal(log.length, 60); assert.equal(log[0].date, "0"); // המקור לא השתנה
+  assert.deepEqual(L.addEffortSample(undefined, null), []);
+  // והמכפיל באמת מתעורר מהדגימות
+  const s = [1, 2, 3].reduce((lg) => L.addEffortSample(lg, L.effortSample(it, 3, "d")), []);
+  assert.equal(L.paceMultipliers(s).a, 1.8);
+  assert.equal(L.paceMultipliers(s.slice(0, 2)).a, undefined, "רק אחרי 3 דגימות");
+});
+
+test("effortChoices: תשובות בלחיצה סביב מה שתוכנן", () => {
+  assert.deepEqual(L.effortChoices(2), [1, 2, 3, 4]);
+  assert.deepEqual(L.effortChoices(1.5), [0.75, 1.5, 2.5, 3]);
+  assert.deepEqual(L.effortChoices(0.5), [0.25, 0.5, 0.75, 1]);
+  assert.deepEqual(L.effortChoices(0), []);
+  assert.deepEqual(L.effortChoices(undefined), []);
+});
+
+test("buildPlan: ״לא היום״ מוציא גם משימה דחופה או באיחור, והיא נשארת ברשימת השבוע", () => {
+  const now = new Date(2026, 10, 17, 9, 40);
+  for (const due of ["2026-11-16", "2026-11-17", "2026-11-18"]) {
+    const items = [{ id: "u", kind: "submission", due, weight: 10, snoozeUntil: "2026-11-18" }];
+    for (const capacity of [4, 0]) {
+      const p = L.buildPlan(items, now, { capacity });
+      assert.equal(p.today.length, 0, due);
+      assert.equal(p.overload, 0);
+      assert.deepEqual(p.week.map((x) => [x.id, x.snoozed]), [["u", true]]);
+    }
+    assert.equal(L.buildPlan(items, new Date(2026, 10, 18, 9, 0), { capacity: 4 }).today.length, 1, "חוזרת למחרת");
+  }
+});
+
+test("שאלות על פערים: פריט ״חסר משקל״ שנגזר מהנתונים מוצג ברשימה אבל לא קופץ", () => {
+  const data = L.withMissingWeightItems({
+    semester: { start: "2026-10-18", end: "2027-01-14" }, courses: [{ id: "a", sessions: [], components: [] }],
+    deadlines: [{ date: "2026-11-18", courseId: "a", title: "תרגיל", kind: "submission" }], openItems: [],
+  });
+  assert.equal(data.openItems.length, 1);
+  assert.equal(L.pickQuestion(data, "2026-11-17"), null);
+});

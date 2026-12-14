@@ -25,14 +25,14 @@
   let source = DEMO ? "sample" : state.dataOverride ? "import" : window.SEMESTER_DATA ? "mine" : "sample";
   let baseData = DEMO ? window.SAMPLE_DATA : state.dataOverride || window.SEMESTER_DATA || window.SAMPLE_DATA;
   let data, courses, byId, previous;
-  const remote = { events: [], changes: [], inbox: [], sync: [], busy: [] };
+  const remote = { events: [], changes: [], inbox: [], sync: [], busy: [], accepted: [], blocks: [] };
   // העתק מקומי של מה שנטען מהענן: האפליקציה נפתחת מיד עם הנתונים שלך, גם בלי רשת ולפני שההתחברות הסתיימה
   const CACHE = "studentCopilot.cloudCache.v1";
   const cached = (() => { try { return DEMO || !(window.COPILOT_CONFIG || {}).supabaseUrl ? null : JSON.parse(localStorage.getItem(CACHE) || "null"); } catch { return null; } })();
   if (cached && cached.sd && !state.dataOverride) { baseData = cached.sd; source = "cloud"; }
   if (cached && cached.remote) Object.assign(remote, cached.remote);
   function setData() {
-    data = L.applyRemote(baseData, remote);
+    data = L.withMissingWeightItems(L.applyRemote(baseData, remote));
     courses = data.courses;
     byId = Object.fromEntries(courses.map((c) => [c.id, c]));
     previous = state.previous || data.previous || {};
@@ -62,16 +62,27 @@
   let toastTimer;
   // a reversible action says so: the toast carries an undo button (no confirm dialogs)
   let undoSnap = null;
-  const toast = (msg, snap) => {
+  // ask: the planned item whose real duration we ask about, one tap, ignoring it saves nothing
+  let pendingTook = null;
+  const toast = (msg, snap, ask) => {
     let el = document.getElementById("toast");
     if (!el) { el = document.createElement("div"); el.id = "toast"; document.body.appendChild(el); }
     undoSnap = snap || null;
     el.textContent = msg;
     if (snap) { const b = document.createElement("button"); b.className = "undo"; b.dataset.undo = "1"; b.textContent = "ביטול"; el.append(" ", b); }
+    const choices = ask && ask.courseId ? L.effortChoices(ask.hours) : [];
+    pendingTook = choices.length ? { item: ask, snap } : null;
+    if (pendingTook) {
+      const box = document.createElement("div");
+      box.className = "took";
+      box.innerHTML = `<span>כמה זמן לקח?</span> ${choices.map((h) => `<button data-took="${h}">${hoursText(h)}</button>`).join("")}`;
+      el.append(box);
+    }
+    el.classList.toggle("ask", !!pendingTook);
     el.classList.toggle("act", !!snap); el.classList.add("show");
-    clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("show"), snap ? 5000 : 1600);
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("show"), pendingTook ? 8000 : snap ? 5000 : 1600);
   };
-  const snapState = () => JSON.stringify({ seen: state.seen, reviewed: state.reviewed, snooze: state.snooze, done: state.done, questions: state.questions });
+  const snapState = () => JSON.stringify({ seen: state.seen, reviewed: state.reviewed, snooze: state.snooze, done: state.done, effortLog: state.effortLog || [], questions: state.questions });
   const applyTheme = () => {
     const dark = state.theme === "dark" || (state.theme === "auto" && window.matchMedia("(prefers-color-scheme: dark)").matches);
     document.documentElement.dataset.theme = dark ? "dark" : "light";
@@ -119,7 +130,7 @@
   // ---------- cloud (Supabase) ----------
   const cfg = window.COPILOT_CONFIG || {};
   const cloud = { client: null, user: null, status: "off", error: "" };
-  const STATE_KEYS = ["snooze", "dailyHours", "seen", "done", "reviewed", "grades", "tasks", "notes", "moodle", "previous", "target", "assume", "reviews", "log", "questions"];
+  const STATE_KEYS = ["snooze", "dailyHours", "seen", "done", "reviewed", "grades", "tasks", "notes", "moodle", "previous", "target", "assume", "reviews", "log", "calWrite", "effortLog", "questions"];
 
   async function cloudInit() {
     if (DEMO || !cfg.supabaseUrl || !cfg.supabaseAnonKey) return;
@@ -151,7 +162,7 @@
 
   async function cloudPull() {
     const c = cloud.client;
-    const [sd, us, ev, ch, ib, sy, cb] = await Promise.all([
+    const [sd, us, ev, ch, ib, sy, cb, ab, be] = await Promise.all([
       c.from("semester_data").select("data,updated_at").maybeSingle(),
       c.from("user_state").select("state,updated_at").maybeSingle(),
       c.from("events").select("*").order("date"),
@@ -159,6 +170,8 @@
       c.from("inbox").select("*").order("created_at", { ascending: false }).limit(40),
       c.from("sync_state").select("*"), // אם הטבלה עוד לא נוצרה: מתעלמים בשקט ולא מציגים חיווי
       c.from("calendar_busy").select("date,start_time,end_time").gte("date", todayIso),
+      c.from("accepted_blocks").select("*").gte("date", todayIso), // טבלאות הכתיבה ליומן: אם עוד לא נוצרו, מתעלמים בשקט
+      c.from("block_events").select("*").gte("date", todayIso),
     ]);
     const err = [sd, us, ev, ch, ib].find((r) => r.error);
     // בלי רשת, אבל יש העתק מקומי: ממשיכים איתו ולא מציגים שגיאה או מסך כניסה
@@ -180,6 +193,8 @@
     remote.inbox = ib.data || [];
     remote.sync = sy.error ? [] : sy.data || [];
     remote.busy = cb.error ? [] : cb.data || [];
+    remote.accepted = ab.error ? [] : ab.data || [];
+    remote.blocks = be.error ? [] : be.data || [];
     try { localStorage.setItem(CACHE, JSON.stringify({ sd: sd.data ? sd.data.data : null, remote })); } catch { /* אחסון מלא: ממשיכים בלי העתק */ }
     setData();
   }
@@ -194,6 +209,7 @@
   async function cloudAction(a, el) {
     const c = cloud.client;
     if (a === "login-again") { cloud.codeEmail = null; return render(); }
+    if (a === "cal-accept") return calAccept();
     if (a === "login") {
       const email = document.getElementById("cloudEmail").value.trim();
       if (!email) return;
@@ -288,6 +304,50 @@
       <div class="row"><input id="cloudNewPass" type="password" autocomplete="new-password" placeholder="סיסמה חדשה" style="flex:1"><button class="btn ghost" data-cloud="setPassword">שמירת סיסמה</button></div></div>`;
   }
 
+  // ---------- כתיבת התוכנית ליומן Google (כבוי כברירת מחדל) ----------
+  // כותבים רק מה שהיא אישרה כאן. האוטומציה קוראת את accepted_blocks ומעדכנת יומן ייעודי בלבד. במצב הדגמה לא מוצג ולא נכתב כלום.
+  const proposedBlocks = () => L.plannedBlocks(currentPlan().plan.today, todayIso, cname);
+  const sameBlock = (b, r) => r.block_key === b.key && r.start_time === b.start && r.end_time === b.end && r.title === b.title;
+  function calWriteCard() {
+    if (DEMO || !cloud.user) return "";
+    const on = state.calWrite === true;
+    const toggle = `<label class="row"><input type="checkbox" data-setting-bool="calWrite" ${on ? "checked" : ""}> לכתוב את התוכנית ליומן Google ייעודי (רק אחרי שאישרתי כאן)</label>`;
+    let body = `<p class="small muted">כבוי כברירת מחדל. ליומן הראשי שלך לא כותבים אף פעם, רק ליומן נפרד שהאפליקציה יצרה. כרגע רק התוכנית של היום.</p>${toggle}`;
+    if (on) {
+      const can = L.canWriteBlocks(remote.sync, now);
+      const prop = proposedBlocks();
+      const unchanged = prop.length === remote.accepted.length && prop.every((b) => remote.accepted.some((r) => sameBlock(b, r)));
+      const moved = remote.blocks.filter((r) => r.state === "moved");
+      const gone = remote.blocks.filter((r) => r.state === "removed");
+      body += `<div class="small" style="margin-top:8px"><b>יכתבו ליומן אם תאשרי:</b></div>${prop.length
+        ? `<ul class="small">${prop.map((b) => `<li><bdi dir="ltr">${esc(b.start)}–${esc(b.end)}</bdi> · ${esc(b.title)}</li>`).join("")}</ul>`
+        : `<p class="small muted">אין עכשיו בלוקים עם שעה בתוכנית של היום. אישור יסיר מהיומן את מה שנכתב קודם.</p>`}
+        ${moved.length ? `<p class="small muted">הוזזו ב-Google ונשארים במקומם (התוכנית מתחשבת בהם): ${moved.map((r) => esc(r.start_time + "–" + r.end_time)).join(", ")}</p>` : ""}
+        ${gone.length ? `<p class="small muted">נמחקו ב-Google ולא ייכתבו שוב: ${gone.length}</p>` : ""}
+        ${can.ok ? "" : `<p class="warn small">⚠️ לא כותבים עכשיו: ${esc(can.reason)}</p>`}
+        <div class="row"><button class="btn" data-cloud="cal-accept" ${can.ok && !unchanged ? "" : "disabled"}>${unchanged && remote.accepted.length ? "אושר ✓" : "אישור וכתיבה ליומן"}</button></div>
+        <p class="small muted">הכתיבה בפועל נעשית על ידי האוטומציה, עד שעה אחרי האישור. בלוק שתזיזי ב-Google נשאר שם.</p>`;
+    }
+    return `<details class="card"><summary><h3 style="display:inline">📅 כתיבת התוכנית ליומן Google ${on ? '<span class="badge ok">דלוק</span>' : ""}</h3></summary>${body}</details>`;
+  }
+  async function calAccept() {
+    const c = cloud.client;
+    if (DEMO || !c || !cloud.user || state.calWrite !== true || !L.canWriteBlocks(remote.sync, now).ok) return;
+    const prop = proposedBlocks();
+    const rows = prop.map((b) => ({ user_id: cloud.user.id, block_key: b.key, date: b.date, start_time: b.start, end_time: b.end, title: b.title, course_id: b.courseId, session_type: b.sessionType, session_date: b.sessionDate }));
+    if (rows.length) {
+      const { error } = await c.from("accepted_blocks").upsert(rows, { onConflict: "user_id,block_key" });
+      if (error) return toast("שגיאה בשמירת האישור");
+    }
+    const stale = remote.accepted.map((r) => r.block_key).filter((k) => !prop.some((b) => b.key === k));
+    if (stale.length) await c.from("accepted_blocks").delete().in("block_key", stale);
+    await cloudPull(); render(); toast("אושר. האוטומציה תכתוב ליומן בריצה הקרובה");
+  }
+  async function clearAcceptedBlocks() {
+    remote.accepted = [];
+    if (cloud.client && cloud.user && !DEMO) await cloud.client.from("accepted_blocks").delete().gte("date", todayIso);
+  }
+
   // ---------- views ----------
   const VIEWS = {
     today: { title: "היום", render: viewToday },
@@ -307,7 +367,7 @@
     const items = [];
     for (const d of deadlineItems()) {
       if (d.moedB || state.done[d.id] || L.daysUntil(d.date, now) < -2) continue;
-      items.push({ id: d.id, title: d.title, kind: ["submission", "quiz", "exam"].includes(d.kind) ? d.kind : "other", courseId: d.courseId, due: d.date, time: d.time, weight: d.weight });
+      items.push({ id: d.id, title: d.title, kind: ["submission", "quiz", "exam"].includes(d.kind) ? d.kind : "other", courseId: d.courseId, due: d.date, time: d.time, weight: d.weight, noWeight: d.weight === undefined || d.weight === null });
     }
     for (const t of state.tasks) if (!state.done[t.id]) items.push({ id: t.id, title: t.title, kind: "custom", courseId: t.courseId, due: t.date, time: t.time, weight: t.weight, effort: t.hours || undefined });
     items.push(...L.catchupItems(courses, data.semester, now, state.seen, 2));
@@ -326,9 +386,9 @@
     const todays = L.sessionsOnDate(courses, data.semester, todayIso);
     const busy = calendarBusyToday(todays);
     const capacity = L.freeHoursToday(todays, now, data.semester.dayEnd, Number(state.dailyHours) || 4, busy);
-    const plan = L.buildPlan(planItems(), now, { capacity, hoursPerDay: Math.max(1, (Number(state.dailyHours) || 4) - 1) });
+    const plan = L.buildPlan(planItems(), now, { capacity, hoursPerDay: Math.max(1, (Number(state.dailyHours) || 4) - 1), paceMult: L.paceMultipliers(state.effortLog) });
     // שעות בפועל: מוסיפות start/end לכל פריט, בלי לשנות את הסדר
-    plan.today = L.assignSlots(plan.today, { now, dayEnd: data.semester.dayEnd, sessions: todays, busy });
+    plan.today = L.assignSlots(plan.today, { now, dayEnd: data.semester.dayEnd, sessions: todays, busy, reserved: L.movedReserved(remote.blocks, todayIso) });
     logTodaysPlan(plan);
     return { todays, plan };
   }
@@ -360,7 +420,7 @@
 
   function planRow(it, withHours) {
     const badge = L.dueBadge(it.daysLeft);
-    const meta = [badge && it.daysLeft < 0 ? "" : it.reason, it.weight ? `${it.weight}%` : "", it.snoozed ? "נדחה" : ""].filter(Boolean).map(esc).join(" · ");
+    const meta = [badge && it.daysLeft < 0 ? "" : it.reason, it.weight ? `${it.weight}%` : "", it.snoozed ? "נדחה" : ""].filter(Boolean).map(esc).join(" · ") + (it.noWeight ? ` <span class="badge week">חסר משקל</span>` : "");
     return `<div class="task" style="--c:${ccolor(it.courseId)}">
       <span class="kind">${KIND_ICON[it.kind] || "•"}</span>
       <div style="flex:1"><div class="t">${chip(it.courseId)} ${esc(it.title)} ${badge ? `<span class="badge ${badge.cls}">${esc(badge.text)}</span>` : ""}</div>
@@ -711,6 +771,22 @@
       </div>`;
   }
 
+  // מאיזה קורס משימה מהתוכנית היומית (לפי המזהה שלה)
+  function courseOfPlanId(id) {
+    const p = id.split("|");
+    if (p[0] === "pace" || p[0] === "rev") return p[1];
+    if (p[0] === "dl") return p[2];
+    const t = state.tasks.find((x) => x.id === id);
+    return t ? t.courseId : null;
+  }
+  // שורת סטטוס קצרה לקורס. בלי מספיק היסטוריה לא מוצג כלום.
+  function learnLine(c) {
+    const ls = L.learningStatus(c, { log: state.log, isDone: planItemDone, courseOf: courseOfPlanId, now, days: 14, grades: state.grades[c.id] });
+    const mult = L.paceMultipliers(state.effortLog)[c.id];
+    const parts = [ls && ls.text, mult ? `הערכות הזמן מותאמות לקצב שלך (×${mult})` : ""].filter(Boolean);
+    return parts.length ? `<div class="small muted" style="margin:8px 0">📈 ${parts.map(esc).join(" · ")}</div>` : "";
+  }
+
   function viewCourse() {
     const c = byId[state.courseId] || courses[0];
     const p = L.paceStatus(c, data.semester, now, state.seen);
@@ -730,6 +806,7 @@
         <div class="kpi"><div class="v">${upcoming[0] ? L.daysUntil(upcoming[0].date, now) : "—"}</div><div class="l">ימים ל: ${upcoming[0] ? esc(upcoming[0].title) : "אין"}</div></div>
         <div class="kpi"><div class="v">${r1(r.grade !== null ? r.grade : r.projected)}</div><div class="l">${r.complete ? "ציון סופי" : "צפי ציון"}</div></div>
       </div>
+      ${learnLine(c)}
       <div class="grid wide">
         <div class="card"><h3>⏱️ מה ראיתי</h3>
           <div class="seen-list">${p.items.map((i) => `
@@ -737,7 +814,7 @@
           <div class="small" style="margin-top:8px">${Object.entries(p.pace).map(([type, x]) => x.next ? `${L.SESSION_LABEL[type]} הבא: #${x.next.n} ${L.fmtLong(x.next.date)} ${x.next.start} · ${esc(x.session.location || "")}` : "").filter(Boolean).join("<br>")}</div>
         </div>
         <div class="card"><h3>📌 הגשות ומבחנים</h3>
-          <ul class="clean">${dls.map((d) => { const x = L.daysUntil(d.date, now); return `<li class="row ${x < 0 ? "muted" : ""}">${d.kind === "exam" ? "📝" : "📌"} ${esc(d.title)}${d.weight ? ` <span class="muted small">${d.weight}%</span>` : ""}<span class="spacer"></span><span class="small">${L.fmt(d.date)}${x >= 0 ? " · " + daysText(x) : ""}</span></li>`; }).join("") || `<li class="empty">אין</li>`}</ul>
+          <ul class="clean">${dls.map((d) => { const x = L.daysUntil(d.date, now); return `<li class="row ${x < 0 ? "muted" : ""}">${d.kind === "exam" ? "📝" : "📌"} ${esc(d.title)}${d.weight ? ` <span class="muted small">${d.weight}%</span>` : L.missingWeights({ deadlines: [d] }).length ? ` <span class="badge week">חסר משקל</span>` : ""}<span class="spacer"></span><span class="small">${L.fmt(d.date)}${x >= 0 ? " · " + daysText(x) : ""}</span></li>`; }).join("") || `<li class="empty">אין</li>`}</ul>
         </div>
         <div class="card"><h3>📋 דרישות</h3>
           <div class="small">${c.components.map((k) => `${esc(k.name)} <b>${k.weight}%</b>`).join(" · ") || "מרכיבי הציון לא ידועים"}</div>
@@ -831,6 +908,7 @@
     return `<div class="grid">
       ${appCard()}
       ${cloudCard()}
+      ${calWriteCard()}
       ${adherenceCard()}
       <div class="card"><h3>🎓 ייבוא ציונים מ-Moodle</h3><div class="small">גררי את הכפתור לסרגל הסימניות. ב-Moodle, בדוח "ציונים", לחצי עליו פעם אחת: הציונים יעברו לכאן דרך הדפדפן בלבד, ותאשרי לפני השמירה.</div><p><a class="btn" href="${esc(moodleBookmarklet())}" onclick="return false">שאיבת ציונים</a></p></div>
       <div class="card"><h3>💾 גיבוי ההתקדמות שלך</h3>
@@ -872,6 +950,7 @@
     el.innerHTML = `<p>${chip(asked.courseId)} ${esc(q.text)}</p>
       <div class="row">${q.answers.map((a, i) => `<button class="btn sm" data-answer="${i}">${esc(a)}</button>`).join("")}
         <button class="link small" data-later="1">לא עכשיו</button></div>`;
+    document.body.style.setProperty("--ask-h", el.offsetHeight + "px"); // the toast moves above the question
   }
 
   function render() {
@@ -915,15 +994,23 @@
       save(); toast(reply.dataset.later ? "אשאל שוב בעוד שבוע" : "נשמר ✓", snap);
       return render();
     }
+    const tk = e.target.closest("[data-took]");
+    if (tk && pendingTook) {
+      const { item, snap } = pendingTook;
+      state.effortLog = L.addEffortSample(state.effortLog, L.effortSample(item, tk.dataset.took, todayIso));
+      save(); toast("נשמר ✓", snap);
+      return render();
+    }
     const t = e.target.closest("[data-plandone],[data-snooze],[data-seenall],[data-course],[data-tab],[data-week],[data-action],[data-deltask],[data-sumcourse],[data-delnote]");
     if (!t) return;
     if (t.dataset.plandone) {
       const id = t.dataset.plandone, snap = snapState();
+      const planned = currentPlan().plan.today.find((i) => i.id === id); // לפני הסימון, כדי לדעת כמה תוכנן
       if (id.startsWith("pace|")) state.seen[id.slice(5)] = todayIso;
       else if (id.startsWith("rev|")) state.reviewed[id.slice(4)] = true;
       else if ((planItems().find((i) => i.id === id) || {}).kind === "exam") state.snooze[id] = L.iso(L.addDays(now, 1));
       else state.done[id] = true;
-      save(); toast("יפה! ✓", snap);
+      save(); toast("יפה! ✓", snap, planned);
     }
     else if (t.dataset.snooze) { const snap = snapState(); state.snooze[t.dataset.snooze] = L.iso(L.addDays(now, 1)); save(); toast("נדחה למחר", snap); }
     else if (t.dataset.seenall) {
@@ -967,7 +1054,7 @@
     else if (d.seen) { if (t.checked) state.seen[d.seen] = todayIso; else delete state.seen[d.seen]; toast(t.checked ? "סומן: ראיתי ✓" : "בוטל הסימון"); }
     else if (d.review) { state.reviewed[d.review] = true; toast("חזרה סומנה ✓"); }
     else if (d.settingStr) { state[d.settingStr] = t.value; }
-    else if (d.settingBool) { state[d.settingBool] = t.checked; }
+    else if (d.settingBool) { state[d.settingBool] = t.checked; if (d.settingBool === "calWrite" && !t.checked) clearAcceptedBlocks(); }
     else if (d.grade) {
       const [cid, key] = d.grade.split("|");
       const g = (state.grades[cid] = state.grades[cid] || { components: {} });
