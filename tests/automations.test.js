@@ -435,6 +435,24 @@ test("דופק: הצלחה מאפסת כשלונות, כשל מעלה אותם �
   assert.equal(alert.body[0].dedupe_key, "syncfail|1-moodle-sync|2026-11-26");
   assert.equal(alert.body[0].kind, "alert");
 });
+test("דופק: אישור Google שפג מגיע לאפליקציה כאזהרה וכהתראה", async () => {
+  const { makeSupa, recordRun } = require("../automations/lib/common.js");
+  const Gcal = require("../automations/lib/gcal.js");
+  const L = require("../js/logic.js");
+  const error = await Gcal.accessToken(async () => { throw new Error("HTTP 400: invalid_grant"); }, {}).catch((e) => e.message);
+  const saved = {};
+  const supa = makeSupa(async (o) => {
+    if (o.method === "POST") saved[o.url.includes("sync_state") ? "sync" : "inbox"] = o.body[0];
+    return [];
+  }, "https://x.supabase.co/", "k");
+  const t = new Date("2026-12-14T08:00:00Z");
+  await recordRun(supa, "u1", "5-calendar-sync", error, t, L.SYNC_LABEL);
+  const health = L.syncHealth([saved.sync], t);
+  assert.equal(health.status, "failing");
+  assert.ok(health.text.includes("סנכרון יומן"), health.text);
+  assert.equal(saved.inbox.title, "האוטומציה נכשלה: סנכרון יומן");
+  assert.ok(saved.inbox.body.includes("google-auth.js"), saved.inbox.body);
+});
 test("דופק: כשל ברישום עצמו לא זורק ולא מסתיר את השגיאה המקורית", async () => {
   const { recordRun } = require("../automations/lib/common.js");
   const supa = { select: async () => { throw new Error("down"); }, upsert: async () => { throw new Error("down"); } };

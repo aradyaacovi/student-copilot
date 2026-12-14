@@ -39,10 +39,10 @@
   }
   setData();
 
-  // ?today=YYYY-MM-DD lets you look at any day (for testing / planning)
-  const qp = new URLSearchParams(location.search).get("today");
-  // ?today=YYYY-MM-DD and ?now=HH:MM pin the clock (used for screenshots and for planning ahead)
-  const nowQp = new URLSearchParams(location.search).get("now");
+  // ?today=YYYY-MM-DD and ?now=HH:MM pin the clock (used for screenshots and for planning ahead).
+  // The demo is pinned by default to a mid-semester Tuesday, so a visitor always sees a full day.
+  const qp = new URLSearchParams(location.search).get("today") || (DEMO ? "2026-11-17" : null);
+  const nowQp = new URLSearchParams(location.search).get("now") || (DEMO ? "09:40" : null);
   const now = (() => {
     const real = new Date();
     const d = qp ? L.parseDate(qp) : real;
@@ -354,7 +354,8 @@
   const planItemDone = (id) => id.startsWith("pace|") ? !!state.seen[id.slice(5)] : id.startsWith("rev|") ? !!state.reviewed[id.slice(4)] : !!state.done[id];
   const KIND_ICON = { submission: "📌", quiz: "✏️", exam: "📝", catchup: "▶️", review: "🔁", custom: "•", other: "•" };
   const hoursText = (h) => (h >= 1 ? `${h % 1 ? h.toFixed(1) : h} ש׳` : `${Math.round(h * 60)} דק׳`);
-  const slotText = (t) => (t.start ? `${t.start}–${t.end} · ${hoursText(t.hours)}` : hoursText(t.hours));
+  // a time range reads start to end also inside right-to-left text
+  const range = (start, end) => `<bdi dir="ltr">${esc(start)}–${esc(end)}</bdi>`;
   const doneLabel = (it) => (it.kind === "exam" ? "למדתי היום" : it.kind === "catchup" ? "ראיתי" : "סיימתי");
 
   function planRow(it, withHours) {
@@ -364,7 +365,7 @@
       <span class="kind">${KIND_ICON[it.kind] || "•"}</span>
       <div style="flex:1"><div class="t">${chip(it.courseId)} ${esc(it.title)} ${badge ? `<span class="badge ${badge.cls}">${esc(badge.text)}</span>` : ""}</div>
         <div class="meta">${meta}</div></div>
-      ${withHours ? `<span class="hrs">${it.start ? `${it.start}–${it.end}` : hoursText(it.hours)}</span>` : ""}
+      ${withHours ? `<span class="hrs">${it.start ? range(it.start, it.end) : hoursText(it.hours)}</span>` : ""}
       <button class="btn ghost sm" data-plandone="${esc(it.id)}" title="${doneLabel(it)}">✓</button>
       ${withHours ? `<button class="link sm" data-snooze="${esc(it.id)}" title="לדחות למחר">⏭</button>` : ""}
     </div>`;
@@ -409,7 +410,7 @@
           <p class="focus-why">${esc(first.reason)}</p>
           <div class="focus-actions">
             <button class="btn" data-plandone="${esc(first.id)}">${doneLabel(first)}</button>
-            <button class="btn ghost" data-snooze="${esc(first.id)}">מחר</button>
+            <button class="btn ghost" data-snooze="${esc(first.id)}">לא היום</button>
           </div>
           <div class="focus-dur">${hoursText(first.hours)} <span>להיום</span></div>`
           : `<h2 class="focus-title">הכול סגור 🎉</h2>
@@ -537,7 +538,7 @@
     const maxLoad = Math.max(60, ...weeks.map((w) => w.load));
     return `<div class="card span"><h3>🗓️ עומס לאורך הסמסטר <span class="muted small">כהה = שבוע עמוס יותר</span></h3>
       <div class="heat">${weeks.map((w) => `<div class="hw ${w.current ? "cur" : ""} ${w.teaching ? "" : "exam"}" style="--a:${(w.load / maxLoad).toFixed(2)}"
-        title="${L.fmt(w.start)}–${L.fmt(w.end)}${w.items.length ? ": " + w.items.map((d) => cname(d.courseId) + " " + d.title).join(" · ").replace(/"/g, "") : ""}"><span>${w.teaching ? w.n : ""}</span></div>`).join("")}</div></div>`;
+        title="\u2066${L.fmt(w.start)}–${L.fmt(w.end)}\u2069${w.items.length ? ": " + w.items.map((d) => cname(d.courseId) + " " + d.title).join(" · ").replace(/"/g, "") : ""}"><span>${w.teaching ? w.n : ""}</span></div>`).join("")}</div></div>`;
   }
 
   function viewSchedule() {
@@ -556,7 +557,7 @@
       return `<div class="col ${isToday ? "today" : ""}" style="height:${height}px">
         ${dayEvs.map((e) => `<div class="ev ${e.cancelled ? "cancelled" : ""} ${top(e.end) - top(e.start) < 70 ? "short" : ""}" style="--c:${e.course.color};top:${top(e.start)}px;height:${top(e.end) - top(e.start) - 2}px;width:calc(${100 / e.lanes}% - 4px);inset-inline-start:calc(${(100 / e.lanes) * e.lane}% + 2px)"
           title="${esc(e.course.name)} · ${esc(e.session.location || "")}">
-          <b>${esc(e.course.short)}</b>${L.SESSION_LABEL[e.session.type]} ${e.start}–${e.end}<br>
+          <b>${esc(e.course.short)}</b>${L.SESSION_LABEL[e.session.type]} ${range(e.start, e.end)}<br>
           <span class="muted">${esc(e.cancelled ? "בוטל" : e.extra ? e.note : e.session.location || "")}</span></div>`).join("")}
         ${isToday && nowTop > 0 && nowTop < height ? `<div class="now-line" style="top:${nowTop}px"></div>` : ""}
       </div>`;
@@ -671,7 +672,7 @@
         <div class="card course-bar" style="--c:${c.color}">
           <h3><button class="link title" data-course="${c.id}">${esc(c.name)}</button></h3>
           ${(c.staff || []).length ? `<div class="small">👥 ${c.staff.map(esc).join(" · ")}</div>` : ""}
-          <div class="small">🕑 ${(c.sessions || []).map((s) => `${L.SESSION_LABEL[s.type]} ${L.DAY_NAMES[s.day]} ${s.start}–${s.end} (${esc(s.location || "")})`).join(" · ")}</div>
+          <div class="small">🕑 ${(c.sessions || []).map((s) => `${L.SESSION_LABEL[s.type]} ${L.DAY_NAMES[s.day]} ${range(s.start, s.end)} (${esc(s.location || "")})`).join(" · ")}</div>
           ${(c.notes || []).length ? `<ul class="small">${c.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}
           ${(c.links || []).length ? `<div class="row small">🔗 ${c.links.map((l) => `<a href="${esc(L.safeUrl(l.url))}" target="_blank" rel="noopener">${esc(l.title)}</a>`).join(" · ")}</div>` : ""}
         </div>`).join("")}</div>`;
@@ -887,10 +888,11 @@
     document.getElementById("pageTitle").textContent = VIEWS[state.tab].title;
     const sw = L.semesterWeek(data.semester, now);
     document.getElementById("subtitle").textContent =
-      `${data.student && data.student.name ? data.student.name + " · " : ""}${data.semester.name}${sw.n ? ` · שבוע ${sw.n} מתוך ${sw.total}` : ""} · ${L.fmtLong(todayIso)}${qp ? " (תצוגת יום אחר)" : ""}`;
+      `${data.student && data.student.name ? data.student.name + " · " : ""}${data.semester.name}${sw.n ? ` · שבוע ${sw.n} מתוך ${sw.total}` : ""} · ${L.fmtLong(todayIso)}${qp && !DEMO ? " (תצוגת יום אחר)" : ""}`;
     const banner = document.getElementById("banner");
     banner.hidden = source !== "sample";
-    banner.textContent = DEMO ? "מצב הדגמה · נתונים לדוגמה, שום דבר לא נשמר" : "מצב הדגמה: מוצגים נתונים לדוגמה. כדי לראות את שלך – ליצור data/my-semester.js (ראי README) או לטעון אותו בהגדרות.";
+    banner.classList.toggle("intro", DEMO);
+    banner.textContent = DEMO ? "כל הסמסטר במקום אחד: מה לעשות עכשיו, ומה אחר כך. נתוני הדגמה." : "מצב הדגמה: מוצגים נתונים לדוגמה. כדי לראות את שלך – ליצור data/my-semester.js (ראי README) או לטעון אותו בהגדרות.";
     renderFocus();
     renderQuestion();
     const v = VIEWS[state.tab];
