@@ -98,11 +98,12 @@ flowchart LR
     W2[Email changes]
     W3[Morning brief]
     W4[Reminders]
+    W5[Calendar sync]
   end
   UI <-->|publishable key + user JWT| DB
   UI --> Auth
-  W1 & W2 & W3 & W4 -->|secret key| DB
-  W1 & W2 & W3 & W4 -->|heartbeat| Sync[(sync_state)]
+  W1 & W2 & W3 & W4 & W5 -->|secret key| DB
+  W1 & W2 & W3 & W4 & W5 -->|heartbeat| Sync[(sync_state)]
   Sync -. late or failing .-> UI
   Moodle[Moodle iCal feed] --> W1
   Mail[IMAP inbox] --> W2
@@ -144,7 +145,7 @@ Safety rules for the email workflow: email content is treated as data, never as 
 npm test
 ```
 
-110 tests (49 logic, 45 automations, 4 migrations, 12 UI smoke), zero dependencies, run in CI on every push. They cover session counting against a known timetable, grade rules, the planner, iCal parsing in the real Moodle format, email interpretation rules, and end-to-end execution of all four generated workflows in a simulated n8n runtime.
+110 tests (49 logic, 45 automations, 4 migrations, 12 UI smoke), zero dependencies, run in CI on every push. They cover session counting against a known timetable, grade rules, the planner, iCal parsing in the real Moodle format, email interpretation rules, and end-to-end execution of all five generated workflows in a simulated n8n runtime.
 
 The UI smoke tests (`npm run test:ui`, about 10 seconds) open the demo in a headless Chrome or Edge over the DevTools protocol, with the date and time pinned (`?today=` and `?now=`). They check: no console errors, one task plus today's plan, tab switching, that "done" and "seen" are saved in localStorage and never reach the cloud, that an empty semester does not break the page, that grades and settings are saved, and that nothing scrolls sideways at 375px. A failed test saves a screenshot to `test-results/` (CI uploads it as an artifact). Personal data, cloud settings and the network are mocked, so the result is the same on every machine. Set `CHROME_PATH` if no browser is found; locally the test skips without one, in CI it fails.
 
