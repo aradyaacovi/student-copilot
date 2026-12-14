@@ -31,7 +31,7 @@ This is my own problem. Whether other students share it has not been tested yet.
 
 **A public log exposed email subjects.** The first real run printed content. It now prints counts only, and an automated test enforces that.
 
-**The scheduled sync skipped a whole day.** On 30 November the data was 17 hours old and the app warned about it. I added a second trigger and recorded the decision. Reliability since the change has not been measured yet.
+**The scheduled sync skipped a whole day.** On 30 November the data was 17 hours old and the app warned about it. I decided on a second trigger and recorded the decision. As of 14 December it does not appear to be firing, and data is still not updating on time.
 
 ## Measured
 
