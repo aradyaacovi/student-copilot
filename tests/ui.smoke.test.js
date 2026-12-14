@@ -151,6 +151,12 @@ async function scenarios() {
     noErrors();
     ok(await evaluate(`document.title === "Student Copilot"`), "title");
     ok((await evaluate(`document.getElementById("subtitle").textContent`)).length > 0, "subtitle empty");
+    // without ?today= / ?now= the demo pins its own day, and does not call it "another day"
+    await open("demo=1");
+    const sub = await evaluate(`document.getElementById("subtitle").textContent`);
+    ok(sub.includes("17") && !sub.includes("תצוגת יום אחר"), "demo day: " + sub);
+    ok((await evaluate(`document.getElementById("banner").textContent`)).startsWith("כל הסמסטר"), "demo intro line");
+    noErrors();
   });
 
   await test("today shows exactly one task plus today's plan", async () => {

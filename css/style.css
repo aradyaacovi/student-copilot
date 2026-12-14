@@ -107,6 +107,7 @@ code { font-family: var(--num); font-size: .85em; background: var(--bg); padding
   background: color-mix(in srgb, var(--soon) 18%, var(--card)); color: var(--ink);
   border-inline-start: 4px solid var(--soon);
 }
+#banner.intro { background: none; border: 0; padding-block: 0; padding-inline: 0; color: var(--muted); font-size: .9rem; }
 main { padding: 18px 30px 30px; flex: 1; }
 .foot { color: var(--muted); font-size: .72rem; padding: 0 30px 24px; }
 
@@ -301,6 +302,7 @@ code.uid { display: block; direction: ltr; text-align: left; padding: 8px 12px; 
 #toast {
   position: fixed; bottom: 26px; left: 50%; transform: translate(-50%, 20px); opacity: 0;
   background: var(--ink); color: var(--bg); padding: 11px 22px; border-radius: 99px; font-weight: 600;
+  width: max-content; max-width: calc(100vw - 32px);
   box-shadow: var(--shadow-lift); transition: .18s; pointer-events: none; z-index: 30;
 }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
@@ -331,6 +333,13 @@ code.uid { display: block; direction: ltr; text-align: left; padding: 8px 12px; 
   .grid, .grid.wide { grid-template-columns: 1fr; }
   .kpis { grid-template-columns: 1fr 1fr; }
   .week { grid-template-columns: 38px repeat(6, minmax(74px, 1fr)); overflow-x: auto; }
+  /* above the bottom navigation, not on top of it */
+  #toast { bottom: calc(76px + env(safe-area-inset-bottom)); }
+}
+/* phone: the time range gets its own line, so the task title keeps its width */
+@media (max-width: 600px) {
+  .task { flex-wrap: wrap; row-gap: 2px; }
+  .task .hrs { order: 1; flex-basis: 100%; padding-inline-start: 36px; }
 }
 @media print {
   .rail, .foot, button { display: none !important; }
