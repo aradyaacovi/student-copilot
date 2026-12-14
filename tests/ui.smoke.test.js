@@ -100,7 +100,8 @@ const evaluate = async (expr) => {
   if (r.exceptionDetails) throw new Error("evaluate: " + (r.exceptionDetails.exception?.description || r.exceptionDetails.text));
   return r.result.value;
 };
-const click = (sel) => evaluate(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return false; e.click(); return true; })()`);
+// Waits for the element: parts of the page are rendered a moment after the view.
+const click = (sel) => until(() => evaluate(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return false; e.click(); return true; })()`), "click " + sel);
 const stored = async () => JSON.parse((await evaluate(`localStorage.getItem(${JSON.stringify(STORE)})`)) || "null");
 
 /** Open a page with a clean browser storage and fresh error/request logs. */
@@ -139,6 +140,8 @@ async function test(name, fn) {
 
 const isCloud = (u) => /\.supabase\.co|smoke-test\.invalid/.test(u);
 const noErrors = () => ok(!errors.length, "console errors:\n      " + errors.join("\n      "));
+// The focus panel can be rendered a moment after the view, so wait for the title instead of reading it once.
+const focusTitle = () => until(() => evaluate(`document.querySelector("#focus .focus-title")?.textContent.trim()`), "focus title");
 const tabs = () => evaluate(`[...document.querySelectorAll("#tabs [data-tab]")].map((b) => b.dataset.tab)`);
 
 // ---------- scenarios ----------
@@ -155,15 +158,15 @@ async function scenarios() {
 
   await test("today shows exactly one task plus today's plan", async () => {
     await open(`demo=1&${PIN}`);
+    const title = await focusTitle();
     const n = await evaluate(`({
       titles: document.querySelectorAll("#focus .focus-title").length,
       primary: document.querySelectorAll("#focus .focus-actions [data-plandone]").length,
       ribbon: document.querySelectorAll("#focus .ribbon li").length,
-      title: document.querySelector("#focus .focus-title").textContent.trim(),
       pageTitle: document.getElementById("pageTitle").textContent,
     })`);
     ok(n.titles === 1 && n.primary === 1, `expected one focus task, got ${n.titles} titles / ${n.primary} actions`);
-    ok(n.title.length > 0, "focus task has no title");
+    ok(title.length > 0, "focus task has no title");
     ok(n.ribbon >= 1, "today's plan (ribbon) is empty");
     ok(n.pageTitle === "היום", "page title: " + n.pageTitle);
   });
@@ -191,7 +194,7 @@ async function scenarios() {
 
   await test("marking the task done is saved in localStorage, survives reload, no cloud", async () => {
     await open(PIN);
-    const first = await evaluate(`document.querySelector("#focus .focus-title").textContent.trim()`);
+    const first = await focusTitle();
     ok(await click("#focus .focus-actions [data-plandone]"), "no done button");
     const s = await until(async () => {
       const v = await stored();
@@ -200,8 +203,8 @@ async function scenarios() {
     ok(s, "nothing saved");
     await evaluate(`window.__beforeReload = true`); // gone once the new document replaces this one
     await cdp.send("Page.reload");
-    await until(() => evaluate(`!window.__beforeReload && !!document.querySelector("#focus .focus-title")`), "reload render");
-    const after = await evaluate(`document.querySelector("#focus .focus-title").textContent.trim()`);
+    await until(() => evaluate(`!window.__beforeReload`), "reload");
+    const after = await focusTitle();
     ok(after !== first, "the same task is still first after reload: " + first);
     ok(!requests.some(isCloud), "cloud request: " + requests.filter(isCloud).join(", "));
     noErrors();
@@ -210,7 +213,7 @@ async function scenarios() {
   await test("ticking 'seen' on a course page is saved in localStorage", async () => {
     await open(`${PIN}&tab=courses`);
     ok(await click("#view [data-course]"), "no course link");
-    await until(() => evaluate(`!!document.querySelector("#view input[data-seen]")`), "course page");
+    await until(() => evaluate(`!!document.querySelector("#view input[data-seen]:not(:checked)")`), "course page");
     const key = await evaluate(`document.querySelector("#view input[data-seen]:not(:checked)").dataset.seen`);
     await evaluate(`document.querySelector("#view input[data-seen]:not(:checked)").click()`);
     const s = await until(async () => { const v = await stored(); return v && v.seen && v.seen[key] ? v : null; }, "seen saved");
@@ -336,7 +339,9 @@ async function main() {
       else if (method === "Fetch.requestPaused") {
         const url = p.request.url;
         requests.push(url);
-        const reply = (type, body) => cdp.send("Fetch.fulfillRequest", {
+        // A navigation can cancel a paused request before we answer it; answering then fails and must not crash the run.
+        const answer = (cmd, params) => cdp.send(cmd, params).catch((e) => { if (!/Invalid InterceptionId/.test(e.message)) errors.push("intercept: " + e.message); });
+        const reply = (type, body) => answer("Fetch.fulfillRequest", {
           requestId: p.requestId, responseCode: 200,
           responseHeaders: [{ name: "Content-Type", value: type }], body: Buffer.from(body).toString("base64"),
         });
@@ -348,7 +353,7 @@ async function main() {
           if (pathname === "/index.html") return reply("text/html", fs.readFileSync(path.join(ROOT, "index.html"), "utf8").replace(/<script[^>]*>/g, (tag) => tag.replace(/ integrity="[^"]*"| crossorigin="[^"]*"/g, "")));
           if (pathname === "/favicon.ico") return reply("image/x-icon", "");
           if (pathname === "/tools-smoke-reset") return reply("text/html", "<!doctype html><title>reset</title>");
-          return cdp.send("Fetch.continueRequest", { requestId: p.requestId });
+          return answer("Fetch.continueRequest", { requestId: p.requestId });
         }
         if (url.includes("supabase")) return reply("text/javascript", STUB);
         return reply("text/plain", ""); // anything else stays offline
