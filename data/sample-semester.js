@@ -368,12 +368,17 @@ window.SAMPLE_DATA = {
     {
       "id": "ops-team",
       "text": "לסגור צוות לפרויקט",
-      "courseId": "ops"
+      "courseId": "ops",
+      "question": "סגרת צוות לפרויקט?",
+      "answers": ["כן, יש צוות"]
     },
     {
       "id": "econ-topic",
       "text": "לבחור נושא לעבודה המסכמת",
-      "courseId": "econ"
+      "courseId": "econ",
+      "question": "בחרת נושא לעבודה המסכמת?",
+      "answers": ["כן, בחרתי"],
+      "urgentFrom": "2026-12-01"
     }
   ],
   "rules": [

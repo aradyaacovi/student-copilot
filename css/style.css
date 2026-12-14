@@ -298,6 +298,21 @@ code.uid { display: block; direction: ltr; text-align: left; padding: 8px 12px; 
 .warn { color: var(--now); font-weight: 600; }
 .empty { color: var(--muted); }
 
+/* a question about an open item: floats in a corner, the page stays usable around it */
+#ask {
+  position: fixed; bottom: 22px; inset-inline-start: 100px; width: min(340px, calc(100vw - 32px)); z-index: 25;
+  background: var(--card); color: var(--ink); border: 1px solid var(--accent); border-radius: 14px;
+  padding: 12px 14px; box-shadow: var(--shadow-lift); font-size: .9rem;
+}
+#ask p { margin: 0 0 8px; font-weight: 600; }
+#ask .row { flex-wrap: wrap; }
+body.asking .work { padding-bottom: 140px; }
+@media (max-width: 1080px) {
+  #ask { inset-inline: 16px; width: auto; bottom: calc(76px + env(safe-area-inset-bottom)); }
+  body.asking .work { padding-bottom: 210px; }
+}
+@media print { #ask { display: none; } }
+
 #toast {
   position: fixed; bottom: 26px; left: 50%; transform: translate(-50%, 20px); opacity: 0;
   background: var(--ink); color: var(--bg); padding: 11px 22px; border-radius: 99px; font-weight: 600;

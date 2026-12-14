@@ -495,3 +495,26 @@ test("assignSlots: אם ההרצאה לא שובצה, גם התרגול של א�
   const r = L.assignSlots([blk("lec", 1.5, { sessionType: "lecture" }), blk("tut", 0.5, { sessionType: "tutorial" })], { now, dayEnd: "19:30" });
   assert.deepEqual(r.map((x) => x.unscheduled), [true, true]);
 });
+
+test("שאלות על פערים: רק כשיש מפגש או הגשה ב-7 ימים, אחת ביום, ולא אחרי תשובה", () => {
+  const data = {
+    semester: { start: "2026-10-18", end: "2027-01-14" },
+    courses: [{ id: "a", sessions: [{ type: "lecture", day: 1, start: "10:00", end: "12:00", from: "2026-10-19" }] }, { id: "b", sessions: [] }, { id: "c", sessions: [] }],
+    deadlines: [{ date: "2026-11-20", courseId: "b", title: "תרגיל", kind: "submission" }],
+    openItems: [{ id: "none", text: "קורס בלי כלום", courseId: "c" }, { id: "x", text: "צוות", courseId: "a" }, { id: "y", text: "נושא", courseId: "b", question: "בחרת?", answers: ["כן"] }],
+  };
+  const today = "2026-11-17";
+  assert.equal(L.pickQuestion(data, today).id, "x");
+  assert.equal(L.pickQuestion(data, today, {}, { "open|x": true }).id, "y");
+  assert.equal(L.pickQuestion(data, "2026-11-21", {}, { "open|x": true }), null, "ההגשה עברה");
+  assert.equal(L.pickQuestion({ ...data, openItems: [{ ...data.openItems[1], urgentFrom: "2026-11-18" }] }, today), null);
+  const answered = L.answerQuestion({}, "x", "טופל", today);
+  assert.equal(L.pickQuestion(data, today, answered), null, "פעם אחת ביום");
+  assert.equal(L.pickQuestion(data, "2026-11-18", answered).id, "y", "למחרת, ולא את זו שנענתה");
+  const later = L.postponeQuestion({}, "x", today);
+  assert.equal(later.later.x, "2026-11-24");
+  assert.equal(L.pickQuestion(data, "2026-11-23", later), null, "ההגשה של b עברה, ו-x עדיין נדחה");
+  assert.equal(L.pickQuestion(data, "2026-11-24", later).id, "x", "חוזר אחרי שבוע");
+  assert.deepEqual(L.questionOf(data.openItems[1]), { text: "צוות", answers: ["טופל"] });
+  assert.deepEqual(L.questionOf(data.openItems[2]), { text: "בחרת?", answers: ["כן"] });
+});

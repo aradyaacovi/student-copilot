@@ -792,6 +792,51 @@
     return out;
   }
 
+  // ---------- questions about open items ----------
+  const QUESTION_LATER_DAYS = 7;
+
+  /**
+   * The open item to ask about today, or null. At most one a day: once one was answered or put off, nothing
+   * else is asked until tomorrow. An item is asked about only when its course has a session or an open
+   * deadline within the next 7 days. No ranking here: the first such item in the file.
+   * @param {Object} data semester data (openItems, courses, semester, deadlines)
+   * @param {{answers?:Object, later?:Object, day?:string}} [q] what was answered or put off
+   * @param {Object} [done] her done marks
+   */
+  function pickQuestion(data, todayIso, q, done) {
+    q = q || {};
+    done = done || {};
+    if (q.day === todayIso) return null;
+    const end = iso(addDays(parseDate(todayIso), 7));
+    const soon = new Set((data.deadlines || [])
+      .filter((d) => d.date >= todayIso && d.date <= end && !done[deadlineId(d)])
+      .map((d) => d.courseId));
+    for (let i = 0; i <= 7; i++) {
+      for (const s of sessionsOnDate(data.courses || [], data.semester, iso(addDays(parseDate(todayIso), i)))) soon.add(s.course.id);
+    }
+    return (data.openItems || []).find((o) => o && o.id && soon.has(o.courseId)
+      && !done["open|" + o.id]
+      && !(q.answers || {})[o.id]
+      && !(((q.later || {})[o.id] || "") > todayIso)
+      && !(o.urgentFrom && o.urgentFrom > todayIso)) || null;
+  }
+
+  /** The wording and answer buttons of a question (both optional on the item). */
+  function questionOf(o) {
+    const answers = (Array.isArray(o.answers) ? o.answers : []).filter((a) => typeof a === "string" && a.trim()).slice(0, 4);
+    return { text: o.question || o.text || "", answers: answers.length ? answers : ["טופל"] };
+  }
+
+  function answerQuestion(q, id, answer, todayIso) {
+    q = q || {};
+    return { ...q, day: todayIso, answers: { ...q.answers, [id]: { answer, date: todayIso } } };
+  }
+
+  function postponeQuestion(q, id, todayIso) {
+    q = q || {};
+    return { ...q, day: todayIso, later: { ...q.later, [id]: iso(addDays(parseDate(todayIso), QUESTION_LATER_DAYS)) } };
+  }
+
   // ---------- calendar export ----------
   function buildIcs(deadlines, courses) {
     const byId = Object.fromEntries(courses.map((c) => [c.id, c]));
@@ -1036,7 +1081,7 @@
     weekLoad, semesterWeek, REVIEW_STEPS, dueReviews, layoutLanes,
     deadlineId, nextSessionAfter, applyRemote,
     estimateEffort, buildPlan, freeHoursToday, busyMinutes, catchupItems,
-    syncHealth, activeHoursBetween, calendarAgeText, SYNC_LABEL, calendarBusyForDay, dropSessionEchoes, assignSlots, freeWindows, adherence, dueBadge,
+    syncHealth, activeHoursBetween, calendarAgeText, SYNC_LABEL, calendarBusyForDay, dropSessionEchoes, pickQuestion, questionOf, answerQuestion, postponeQuestion, assignSlots, freeWindows, adherence, dueBadge,
     exportRows, toCsv, semesterWeekOf,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

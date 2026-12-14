@@ -6,7 +6,7 @@
 
   // ---------- state ----------
   const state = Object.assign(
-    { seen: {}, done: {}, reviewed: {}, grades: {}, tasks: [], notes: {}, moodle: { at: null, grades: {} }, previous: null, dataOverride: null, target: 85, assume: 85, tab: "today", theme: "auto", reviews: true, courseId: null, snooze: {}, dailyHours: 4 },
+    { seen: {}, done: {}, reviewed: {}, grades: {}, tasks: [], notes: {}, moodle: { at: null, grades: {} }, previous: null, dataOverride: null, target: 85, assume: 85, tab: "today", theme: "auto", reviews: true, courseId: null, snooze: {}, dailyHours: 4, questions: {} },
     new URLSearchParams(location.search).has("demo") ? {} : JSON.parse(localStorage.getItem(STORE) || "{}")
   );
   if (new URLSearchParams(location.search).has("demo") && window.SAMPLE_DATA.demoState) Object.assign(state, JSON.parse(JSON.stringify(window.SAMPLE_DATA.demoState)));
@@ -71,7 +71,7 @@
     el.classList.toggle("act", !!snap); el.classList.add("show");
     clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("show"), snap ? 5000 : 1600);
   };
-  const snapState = () => JSON.stringify({ seen: state.seen, reviewed: state.reviewed, snooze: state.snooze, done: state.done });
+  const snapState = () => JSON.stringify({ seen: state.seen, reviewed: state.reviewed, snooze: state.snooze, done: state.done, questions: state.questions });
   const applyTheme = () => {
     const dark = state.theme === "dark" || (state.theme === "auto" && window.matchMedia("(prefers-color-scheme: dark)").matches);
     document.documentElement.dataset.theme = dark ? "dark" : "light";
@@ -119,7 +119,7 @@
   // ---------- cloud (Supabase) ----------
   const cfg = window.COPILOT_CONFIG || {};
   const cloud = { client: null, user: null, status: "off", error: "" };
-  const STATE_KEYS = ["snooze", "dailyHours", "seen", "done", "reviewed", "grades", "tasks", "notes", "moodle", "previous", "target", "assume", "reviews", "log"];
+  const STATE_KEYS = ["snooze", "dailyHours", "seen", "done", "reviewed", "grades", "tasks", "notes", "moodle", "previous", "target", "assume", "reviews", "log", "questions"];
 
   async function cloudInit() {
     if (DEMO || !cfg.supabaseUrl || !cfg.supabaseAnonKey) return;
@@ -488,7 +488,7 @@
     const mgAvg = mgW ? mg.reduce((a, c) => a + state.moodle.grades[c.id] * (c.credits || 1), 0) / mgW : null;
     return `<div class="grid">${cards}</div>
       ${mgAvg !== null ? `<div class="card" style="margin-top:16px"><b>ממוצע לפי Moodle: ${r1(mgAvg)}</b> <span class="muted small">(${mg.length} קורסים, משוקלל בנקודות זכות · עודכן ${L.fmt(state.moodle.at)}). זה סכום ה-Moodle ולא הציון הרשמי.</span></div>` : ""}
-      ${open.length ? `<div class="card" style="margin-top:16px"><h3>❓ פתוח לבירור</h3>${open.map((o) => `<label class="row"><input type="checkbox" data-done="open|${esc(o.id)}"> ${chip(o.courseId)} ${esc(o.text)}</label>`).join("")}</div>` : ""}
+      ${open.length ? `<div class="card" style="margin-top:16px"><h3>❓ פתוח לבירור</h3>${open.map((o) => `<label class="row"><input type="checkbox" data-done="open|${esc(o.id)}"> ${chip(o.courseId)} ${esc(o.text)}${answerOf(o) ? ` <span class="muted small">· ${esc(answerOf(o))}</span>` : ""}</label>`).join("")}</div>` : ""}
       <div class="row small" style="margin-top:14px"><button class="link" data-tab="reqs">טבלת הדרישות המלאה</button> · <button class="link" data-tab="summaries">כל הסיכומים</button></div>`;
   }
 
@@ -852,6 +852,27 @@
   }
 
   // ---------- render & events ----------
+  const answerOf = (o) => (((state.questions || {}).answers || {})[o.id] || {}).answer || "";
+
+  // one question at a time about something only she knows; a small popup that never blocks the screen
+  let asked = null;
+  function renderQuestion() {
+    let el = document.getElementById("ask");
+    // not in the demo, and only on "today"
+    asked = DEMO || state.tab !== "today" ? null : L.pickQuestion({ ...data, courses }, todayIso, state.questions, state.done);
+    document.body.classList.toggle("asking", !!asked);
+    if (!asked) { if (el) el.remove(); return; }
+    if (!el) {
+      el = document.createElement("div"); el.id = "ask";
+      el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "שאלה קצרה");
+      document.body.appendChild(el);
+    }
+    const q = L.questionOf(asked);
+    el.innerHTML = `<p>${chip(asked.courseId)} ${esc(q.text)}</p>
+      <div class="row">${q.answers.map((a, i) => `<button class="btn sm" data-answer="${i}">${esc(a)}</button>`).join("")}
+        <button class="link small" data-later="1">לא עכשיו</button></div>`;
+  }
+
   function render() {
     if (!VIEWS[state.tab]) state.tab = "today";
     applyTheme();
@@ -871,6 +892,7 @@
     banner.hidden = source !== "sample";
     banner.textContent = DEMO ? "מצב הדגמה · נתונים לדוגמה, שום דבר לא נשמר" : "מצב הדגמה: מוצגים נתונים לדוגמה. כדי לראות את שלך – ליצור data/my-semester.js (ראי README) או לטעון אותו בהגדרות.";
     renderFocus();
+    renderQuestion();
     const v = VIEWS[state.tab];
     document.getElementById("view").innerHTML = `<h2 class="sr-only">${v.title}</h2>` + (v.parent ? `<button class="link back" data-tab="${v.parent}">→ חזרה ל${VIEWS[v.parent].title}</button>` : "") + v.render();
   }
@@ -882,6 +904,15 @@
     }
     const cb = e.target.closest("[data-cloud]");
     if (cb) return cloudAction(cb.dataset.cloud, cb);
+    const reply = e.target.closest("[data-answer],[data-later]");
+    if (reply && asked) {
+      const snap = snapState();
+      state.questions = reply.dataset.later
+        ? L.postponeQuestion(state.questions, asked.id, todayIso)
+        : L.answerQuestion(state.questions, asked.id, L.questionOf(asked).answers[reply.dataset.answer], todayIso);
+      save(); toast(reply.dataset.later ? "אשאל שוב בעוד שבוע" : "נשמר ✓", snap);
+      return render();
+    }
     const t = e.target.closest("[data-plandone],[data-snooze],[data-seenall],[data-course],[data-tab],[data-week],[data-action],[data-deltask],[data-sumcourse],[data-delnote]");
     if (!t) return;
     if (t.dataset.plandone) {
