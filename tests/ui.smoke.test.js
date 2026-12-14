@@ -193,6 +193,10 @@ async function scenarios() {
 
   await test("demo never writes to localStorage", async () => {
     await open(`demo=1&${PIN}`);
+    // "not today" takes the task out of the focus panel, urgent or not
+    const first = await focusTitle();
+    await click("#focus .focus-actions [data-snooze]");
+    await until(async () => (await focusTitle()) !== first, "not today did not change the focus task: " + first);
     await click("#focus .focus-actions [data-plandone]");
     await wait(200);
     ok((await stored()) === null, "demo mode saved state");
