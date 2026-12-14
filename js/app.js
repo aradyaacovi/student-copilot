@@ -309,7 +309,7 @@
       const moved = remote.blocks.filter((r) => r.state === "moved");
       const gone = remote.blocks.filter((r) => r.state === "removed");
       body += `<div class="small" style="margin-top:8px"><b>יכתבו ליומן אם תאשרי:</b></div>${prop.length
-        ? `<ul class="small">${prop.map((b) => `<li>${esc(b.start)}–${esc(b.end)} · ${esc(b.title)}</li>`).join("")}</ul>`
+        ? `<ul class="small">${prop.map((b) => `<li><bdi dir="ltr">${esc(b.start)}–${esc(b.end)}</bdi> · ${esc(b.title)}</li>`).join("")}</ul>`
         : `<p class="small muted">אין עכשיו בלוקים עם שעה בתוכנית של היום. אישור יסיר מהיומן את מה שנכתב קודם.</p>`}
         ${moved.length ? `<p class="small muted">הוזזו ב-Google ונשארים במקומם (התוכנית מתחשבת בהם): ${moved.map((r) => esc(r.start_time + "–" + r.end_time)).join(", ")}</p>` : ""}
         ${gone.length ? `<p class="small muted">נמחקו ב-Google ולא ייכתבו שוב: ${gone.length}</p>` : ""}

@@ -97,7 +97,7 @@ for (const k of ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_WRITE_REFRE
 if (!$env.GOOGLE_WRITE_CALENDAR_ID) {
   if ($env.GOOGLE_WRITE_CREATE !== "1") throw new Error("חסר GOOGLE_WRITE_CALENDAR_ID. ליצירת היומן פעם אחת: להגדיר GOOGLE_WRITE_CREATE=1 (ראי docs/CALENDAR_WRITE_SETUP.he.md)");
   const tok = await Gcal.accessToken(http, { ...$env, GOOGLE_REFRESH_TOKEN: $env.GOOGLE_WRITE_REFRESH_TOKEN });
-  return [{ json: { created_calendar: await Gcal.createCalendar(http, tok, $env.GOOGLE_WRITE_CALENDAR_NAME || "Student Copilot – תוכנית") } }];
+  return [{ json: { created_calendar: await Gcal.createCalendar(http, tok, $env.GOOGLE_WRITE_CALENDAR_NAME || "Student Copilot – בדיקה") } }];
 }
 const ctx = await Common.loadContext(supa, ENV.user, L);
 const sync = await supa.select("sync_state", \`user_id=eq.\${ENV.user}&select=*\`);

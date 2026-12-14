@@ -18,6 +18,7 @@ async function run(d) {
   const can = L.canWriteBlocks(d.sync, now);
   if (!can.ok) return { skipped: "stale", reason: can.reason };
   if (!env.GOOGLE_WRITE_CALENDAR_ID) throw new Error("חסר GOOGLE_WRITE_CALENDAR_ID (ראי docs/CALENDAR_WRITE_SETUP.he.md)");
+  Gcal.assertWriteCalendar(env.GOOGLE_WRITE_CALENDAR_ID, env.GOOGLE_CALENDAR_ID);
 
   // כבוי עם בלוקים קיימים: מנקים את מה שנכתב. דלוק: מה שאושר, בלי שיעורים שבוטלו.
   const accepted = enabled ? acceptedAll.map((r) => ({
