@@ -52,6 +52,11 @@ function googleAuthMode(args) {
     : { key: "GOOGLE_REFRESH_TOKEN", scope: "https://www.googleapis.com/auth/calendar.readonly" };
 }
 
+/** כתיבה ליומן בלי אף סוד כתיבה: אין מה לעשות, ולא נכשלים. */
+function writeNotConfigured(what, env) {
+  return what === "6-calendar-write" && !env.GOOGLE_WRITE_REFRESH_TOKEN && !env.GOOGLE_WRITE_CALENDAR_ID;
+}
+
 function loadEnv(fileText, processEnv) {
   const env = parseEnvFile(fileText);
   for (const k of KEYS) {
@@ -76,4 +81,4 @@ function missingKeys(env, what) {
   return (REQUIRED[what] || []).filter((k) => !env[k]);
 }
 
-module.exports = { loadEnv, parseEnvFile, cleanValue, invalidKeys, missingKeys, setEnvLine, redactCalendarIds, googleAuthMode, KEYS, REQUIRED };
+module.exports = { loadEnv, parseEnvFile, cleanValue, invalidKeys, missingKeys, setEnvLine, redactCalendarIds, googleAuthMode, writeNotConfigured, KEYS, REQUIRED };

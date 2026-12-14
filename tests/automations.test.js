@@ -109,13 +109,15 @@ test("תדריכים ותזכורות", () => {
 });
 
 // ---------- הרצת ה-workflows עצמם בסביבת n8n מדומה ----------
-function runWorkflow(file, { inputs = [], claude, noKey, extraEnv = {}, google } = {}) {
+function runWorkflow(file, { inputs = [], claude, noKey, extraEnv = {}, google, no0005 } = {}) {
   const wf = JSON.parse(fs.readFileSync(path.join(__dirname, "../automations/workflows", file), "utf8"));
   const node = wf.nodes.find((n) => n.type === "n8n-nodes-base.code");
   const db = { inbox: [], events: [], schedule_changes: [], calendar_busy: [] };
   const calls = [];
   const http = async (o) => {
     calls.push(o);
+    // מסד נתונים שלא הורצה בו מיגרציה 0005
+    if (no0005 && /\/rest\/v1\/(accepted_blocks|block_events)/.test(o.url)) throw new Error("HTTP 404: relation does not exist");
     if (o.url.startsWith("https://api.anthropic.com")) return claude;
     if (o.url === "https://moodle.example/ics") return ICS;
     if (o.url.startsWith("https://oauth2.googleapis.com")) return google.token;
@@ -435,6 +437,24 @@ test("דופק: הצלחה מאפסת כשלונות, כשל מעלה אותם �
   assert.equal(alert.body[0].dedupe_key, "syncfail|1-moodle-sync|2026-11-26");
   assert.equal(alert.body[0].kind, "alert");
 });
+test("דופק: אישור Google שפג מגיע לאפליקציה כאזהרה וכהתראה", async () => {
+  const { makeSupa, recordRun } = require("../automations/lib/common.js");
+  const Gcal = require("../automations/lib/gcal.js");
+  const L = require("../js/logic.js");
+  const error = await Gcal.accessToken(async () => { throw new Error("HTTP 400: invalid_grant"); }, {}).catch((e) => e.message);
+  const saved = {};
+  const supa = makeSupa(async (o) => {
+    if (o.method === "POST") saved[o.url.includes("sync_state") ? "sync" : "inbox"] = o.body[0];
+    return [];
+  }, "https://x.supabase.co/", "k");
+  const t = new Date("2026-12-14T08:00:00Z");
+  await recordRun(supa, "u1", "5-calendar-sync", error, t, L.SYNC_LABEL);
+  const health = L.syncHealth([saved.sync], t);
+  assert.equal(health.status, "failing");
+  assert.ok(health.text.includes("סנכרון יומן"), health.text);
+  assert.equal(saved.inbox.title, "האוטומציה נכשלה: סנכרון יומן");
+  assert.ok(saved.inbox.body.includes("google-auth.js"), saved.inbox.body);
+});
 test("דופק: כשל ברישום עצמו לא זורק ולא מסתיר את השגיאה המקורית", async () => {
   const { recordRun } = require("../automations/lib/common.js");
   const supa = { select: async () => { throw new Error("down"); }, upsert: async () => { throw new Error("down"); } };
@@ -732,6 +752,25 @@ test("מזהה היומן לא מגיע ללוג, ואסימון הכתיבה ל
   assert.ok(googleAuthMode(["--write"]).scope.endsWith("/calendar.app.created"));
   const env = setEnvLine("GOOGLE_REFRESH_TOKEN=read\n", googleAuthMode(["--write"]).key, "write");
   assert.equal(env, "GOOGLE_REFRESH_TOKEN=read\nGOOGLE_WRITE_REFRESH_TOKEN=write\n");
+});
+test("בלי מיגרציה 0005 שאר האוטומציות רצות כרגיל", async () => {
+  const claude = { stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({ relevant: false, summary: "", items: [] }) }] };
+  const google = { token: { access_token: "t" }, events: { items: [] } };
+  for (const file of ["1-moodle-sync", "2-email-changes", "3-briefs", "4-reminders", "5-calendar-sync"]) {
+    const { calls } = await runWorkflow(file + ".json", { no0005: true, claude, google, extraEnv: GENV, inputs: [] });
+    assert.ok(!calls.some((c) => /accepted_blocks|block_events/.test(c.url)), file);
+  }
+});
+test("בלי סודות כתיבה, הרצת 6-calendar-write לא פונה לשום מקום ולא נכשלת", () => {
+  const { writeNotConfigured } = require("../automations/env.js");
+  assert.equal(writeNotConfigured("6-calendar-write", {}), true);
+  assert.equal(writeNotConfigured("6-calendar-write", { GOOGLE_WRITE_REFRESH_TOKEN: "x" }), false, "הגדרה חלקית ממשיכה ונכשלת בהודעה");
+  assert.equal(writeNotConfigured("5-calendar-sync", {}), false);
+  if (fs.existsSync(path.join(__dirname, "../automations/.env"))) return; // במחשב עם קובץ אישי לא מריצים תהליך אמיתי
+  const clean = { ...process.env, SUPABASE_URL: "https://x.invalid", SUPABASE_SERVICE_KEY: "k", USER_ID: "u1", GOOGLE_WRITE_REFRESH_TOKEN: "", GOOGLE_WRITE_CALENDAR_ID: "" };
+  const r = require("child_process").spawnSync(process.execPath, [path.join(__dirname, "../automations/run-local.js"), "6-calendar-write"], { env: clean, encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(r.stdout.includes("לא עושה כלום"), r.stdout);
 });
 test("GcalW.createCalendar: יוצר יומן משני עם אזור זמן ישראל", async () => {
   let req;
