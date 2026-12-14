@@ -7,7 +7,9 @@
 
 **A semester command center that answers one question: _what should I work on right now?_**
 
-Live demo: **[aradyaacovi.github.io/student-copilot](https://aradyaacovi.github.io/student-copilot/?demo=1)** — the real app on bundled demo data, nothing saved.
+Live demo: **[aradyaacovi.github.io/student-copilot](https://aradyaacovi.github.io/student-copilot/?demo=1&today=2026-11-17&now=09:40)** — the real app on bundled demo data, pinned to a mid-semester Tuesday, nothing saved.
+
+Short read: [case study](docs/portfolio/CASE_STUDY.en.md) (problem, decisions, what is and is not measured).
 
 Student Copilot pulls a student's whole semester into one place: course requirements, deadlines, the weekly schedule, lecture progress, grades and cumulative summaries. It turns all of that into a single prioritized daily plan. Background automations keep it current by syncing Moodle and reading schedule-change emails.
 
@@ -18,8 +20,8 @@ Built for Hebrew (RTL) first. No framework, no build step.
 | **Problem** | A semester's obligations are scattered across syllabi, Moodle, email and the calendar, and long task lists do not say what to do next. |
 | **Approach** | One prioritization function ranks every task by effort and slack, so the app shows one "now" task and a plan sized to today's free hours. |
 | **Stack** | Vanilla JavaScript, Supabase (Postgres, row-level security), n8n, Claude API for email interpretation, GitHub Actions |
-| **My part** | Designed and directed the product and its rules, used it daily across a seven-course semester; Claude Code implemented. See [How it was built](#how-it-was-built). |
-| **Proof** | 78 tests in CI, a live demo, and a documented security model. The demo interface is in Hebrew (right to left). |
+| **My part** | Designed and directed the product and its rules, built it around my own seven-course semester; Claude Code implemented. See [How it was built](#how-it-was-built). |
+| **Proof** | 100 tests in CI, a live demo, and a documented security model. The demo interface is in Hebrew (right to left). |
 
 ![Today view](docs/screenshots/today.png)
 
@@ -58,6 +60,14 @@ A semester's obligations are scattered: syllabi, Moodle, the calendar, lecturer 
 - **Automations.** Moodle sync, email-driven schedule changes, a morning brief and deadline reminders.
 - **Installable.** A progressive web app: installs to the home screen, runs full-screen, and works offline from a cached app shell.
 
+## What is measured, and what is not
+
+| Measured | Not measured yet |
+| --- | --- |
+| 100 automated tests pass (14 Dec 2026) | Time until the student knows what to do (target: under 10 s) |
+| Lighthouse on the demo, 28 Nov: performance 57 mobile, 88 desktop; accessibility 93 ([details](docs/QUALITY.md)) | Share of days the plan was completed (the data is collected) |
+| Line coverage of logic and automations ([details](docs/QUALITY.md)) | Whether other students have the same problem: no interviews recorded |
+
 ## How prioritization works
 
 Every kind of work (submissions, exams, catching up on lectures, spaced reviews, custom tasks) goes through one function, [`buildPlan`](js/logic.js):
@@ -83,7 +93,7 @@ flowchart LR
     DB[(Postgres + RLS)]
     Auth[Auth<br/>magic link]
   end
-  subgraph GH[GitHub Actions, hourly schedule]
+  subgraph GH[GitHub Actions, scheduled]
     W1[Moodle sync]
     W2[Email changes]
     W3[Morning brief]
@@ -134,7 +144,7 @@ Safety rules for the email workflow: email content is treated as data, never as 
 npm test
 ```
 
-78 tests (28 logic, 38 automations, 12 UI smoke), zero dependencies, run in CI on every push. They cover session counting against a known timetable, grade rules, the planner, iCal parsing in the real Moodle format, email interpretation rules, and end-to-end execution of all four generated workflows in a simulated n8n runtime.
+100 tests (39 logic, 45 automations, 4 migrations, 12 UI smoke), zero dependencies, run in CI on every push. They cover session counting against a known timetable, grade rules, the planner, iCal parsing in the real Moodle format, email interpretation rules, and end-to-end execution of all four generated workflows in a simulated n8n runtime.
 
 The UI smoke tests (`npm run test:ui`, about 10 seconds) open the demo in a headless Chrome or Edge over the DevTools protocol, with the date and time pinned (`?today=` and `?now=`). They check: no console errors, one task plus today's plan, tab switching, that "done" and "seen" are saved in localStorage and never reach the cloud, that an empty semester does not break the page, that grades and settings are saved, and that nothing scrolls sideways at 375px. A failed test saves a screenshot to `test-results/` (CI uploads it as an artifact). Personal data, cloud settings and the network are mocked, so the result is the same on every machine. Set `CHROME_PATH` if no browser is found; locally the test skips without one, in CI it fails.
 
@@ -183,7 +193,7 @@ Vanilla JavaScript, HTML and CSS · Supabase (Postgres, Auth, RLS) · n8n · Cla
 
 ## How it was built
 
-Designed and directed by me, with Claude Code as a pair programmer for implementation. Product decisions (the one-question focus, the prioritization rules, the approval step for uncertain email changes) came from using it daily during a seven-course semester.
+Designed and directed by me, with Claude Code as a pair programmer for implementation. Product decisions (the one-question focus, the prioritization rules, the approval step for uncertain email changes) came from using it on my own seven-course semester.
 
 ## License
 
