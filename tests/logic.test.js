@@ -302,13 +302,38 @@ test("calendarAgeText: גיל נתוני היומן", () => {
   assert.equal(L.calendarAgeText([{ source: "5-calendar-sync", last_success: null }], now), "");
   assert.equal(L.calendarAgeText([{ source: "1-moodle-sync", last_success: now.toISOString() }], now), "");
 });
-test("syncHealth: סנכרון יומן נחשב ישן אחרי 3 שעות", () => {
-  const now = new Date("2026-11-26T12:00:00Z");
+test("syncHealth: סנכרון יומן נחשב ישן אחרי 3 שעות פעילות", () => {
+  const now = new Date("2026-11-26T12:00:00Z"); // 14:00 בישראל
   const row = (h) => ({ source: "5-calendar-sync", last_success: new Date(now - h * 3600000).toISOString(), failures: 0 });
   assert.equal(L.syncHealth([row(2)], now).status, "ok");
   const r = L.syncHealth([row(5)], now);
   assert.equal(r.status, "stale");
   assert.ok(r.text.includes("סנכרון יומן"));
+});
+test("activeHoursBetween: הלילה (23:00-07:00 בישראל) לא נספר, גם במעבר שעון", () => {
+  const h = (a, b) => L.activeHoursBetween(new Date(a).getTime(), new Date(b).getTime());
+  assert.equal(h("2026-11-26T10:00:00Z", "2026-11-26T12:00:00Z"), 2); // 12:00-14:00
+  assert.equal(h("2026-11-26T20:30:00Z", "2026-11-27T05:30:00Z"), 1); // 22:30 עד 07:30: חצי שעה בערב ועוד חצי שעה בבוקר
+  assert.equal(h("2026-11-26T12:00:00Z", "2026-11-26T12:00:00Z"), 0);
+  assert.equal(h("2026-11-26T12:00:00Z", "2026-11-20T12:00:00Z"), 0);
+  assert.equal(h("2026-11-01T00:00:00Z", "2026-11-10T00:00:00Z"), 216); // מעל 72 שעות: הגיל הרגיל
+  // 26.10.2026 בישראל מסתיים שעון קיץ: 22:30 (UTC+3) עד 07:30 (UTC+2)
+  assert.equal(h("2026-10-24T19:30:00Z", "2026-10-25T05:30:00Z"), 1);
+});
+test("syncHealth: הפער הלילי לא מדליק אזהרה, והפסקה אמיתית כן", () => {
+  const row = (src, last) => [{ source: src, last_success: last, failures: 0 }];
+  const night = new Date("2026-11-27T05:30:00Z"); // 07:30 בישראל, אחרי הפסקת הלילה
+  for (const src of ["1-moodle-sync", "2-email-changes", "5-calendar-sync"]) {
+    assert.equal(L.syncHealth(row(src, "2026-11-26T20:30:00Z"), night).status, "ok", src); // הצלחה אחרונה ב-22:30
+  }
+  // הפעלה שנתקעה: אין הצלחה מ-09:00 עד 13:30 בישראל = 4.5 שעות פעילות
+  const day = new Date("2026-11-27T11:30:00Z");
+  assert.equal(L.syncHealth(row("5-calendar-sync", "2026-11-27T07:00:00Z"), day).status, "stale");
+  // הגיבוי לבדו (ריצה כל 4 שעות) מדליק אזהרה, והפעלה כל 30 דקות לא
+  assert.equal(L.syncHealth(row("1-moodle-sync", "2026-11-27T07:15:00Z"), new Date("2026-11-27T11:15:00Z")).status, "stale");
+  assert.equal(L.syncHealth(row("1-moodle-sync", "2026-11-27T10:50:00Z"), day).status, "ok");
+  // הטקסט מציג את הגיל האמיתי, לא את הפעיל
+  assert.ok(L.syncHealth(row("1-moodle-sync", "2026-11-26T10:00:00Z"), day).text.includes("26"));
 });
 test("syncHealth: תקין, ישן, נכשל, וללא נתונים", () => {
   const now = new Date("2026-11-26T12:00:00Z");
@@ -316,9 +341,7 @@ test("syncHealth: תקין, ישן, נכשל, וללא נתונים", () => {
   assert.equal(L.syncHealth([], now).status, "none");
   assert.equal(L.syncHealth(null, now).status, "none");
   assert.equal(L.syncHealth([{ source: "1-moodle-sync", last_success: ago(3), failures: 0 }], now).status, "ok");
-  // הפער הלילי הרגיל של סנכרון מודל (9 שעות) לא נחשב תקלה
-  assert.equal(L.syncHealth([{ source: "1-moodle-sync", last_success: ago(10), failures: 0 }], now).status, "ok");
-  const stale = L.syncHealth([{ source: "1-moodle-sync", last_success: ago(14), failures: 0 }], now);
+  const stale = L.syncHealth([{ source: "1-moodle-sync", last_success: ago(14), failures: 0 }], now); // 00:00 עד 14:00: 7 שעות פעילות
   assert.equal(stale.status, "stale");
   assert.ok(stale.text.includes("סנכרון מודל") && stale.text.includes("14"));
   const failing = L.syncHealth([{ source: "3-briefs", last_success: ago(2), failures: 2, last_error: "x" }, { source: "1-moodle-sync", last_success: ago(30), failures: 0 }], now);

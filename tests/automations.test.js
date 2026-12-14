@@ -533,7 +533,7 @@ function world({ state = { calWrite: true }, accepted = [], rows = [], syncOk = 
     const table = rest.split("?")[0];
     if (o.method === "GET") {
       if (table === "semester_data") return [{ data: DATA }];
-      if (table === "sync_state") return syncOk ? [{ source: "5-calendar-sync", last_success: WNOW.toISOString(), failures: 0 }] : [{ source: "5-calendar-sync", last_success: new Date(WNOW.getTime() - 9 * 3600000).toISOString(), failures: 0 }];
+      if (table === "sync_state") return syncOk ? [{ source: "5-calendar-sync", last_success: WNOW.toISOString(), failures: 0 }] : [{ source: "5-calendar-sync", last_success: new Date(WNOW.getTime() - 30 * 3600000).toISOString(), failures: 0 }];
       const m = /date=gte\.([\d-]+)/.exec(rest);
       return (db[table] || []).filter((r) => !m || r.date >= m[1]);
     }
