@@ -393,3 +393,105 @@ test("matchSubmitted: שם מטלה עם תאריך מותאם לפי תאריך
   const two = [...one, { id: "r", courseId: "sad", title: "עוד משהו", date: "2026-11-26" }];
   assert.deepEqual(L.matchSubmitted(sub, courses, two), []); // שני תאריכים זהים: ספק, לא מתאים
 });
+
+// --- נעילת סדר המשימות הנוכחי (לפני שמוסיפים שיבוץ שעות) ---
+test("buildPlan (נעילה): סדר לפי רווח, ובשוויון לפי משקל; מילוי עד התקרית", () => {
+  const now = new Date(2026, 10, 16, 9);
+  const items = [
+    { id: "a", title: "א", kind: "submission", due: "2026-11-22", weight: 0 },
+    { id: "b", title: "ב", kind: "submission", due: "2026-11-22", weight: 15 },
+    { id: "c", title: "ג", kind: "quiz", due: "2026-11-19", weight: 5 },
+    { id: "d", title: "ד", kind: "custom", due: null, weight: 0 },
+  ];
+  const p = L.buildPlan(items, now, { capacity: 5, hoursPerDay: 3 });
+  assert.deepEqual(p.today.map((x) => x.id), ["c", "b", "a"]);
+  assert.deepEqual(p.today.map((x) => x.hours), [2, 2, 1]);
+});
+test("buildPlan (נעילה): הרצאה לפני תרגול בפיגור, אותו קורס, אותה הגשה", () => {
+  const sem = { start: "2026-10-18", end: "2026-12-31" };
+  const course = { id: "c", sessions: [{ type: "lecture", day: 0, start: "10:00", end: "12:00", from: "2026-10-18" }, { type: "tutorial", day: 0, start: "13:00", end: "14:00", from: "2026-10-18" }] };
+  const now = new Date(2026, 10, 3, 9);
+  const p = L.buildPlan(L.catchupItems([course], sem, now, {}, 2), now, { capacity: 6, hoursPerDay: 3 });
+  const seq = p.today.map((x) => x.sessionType);
+  assert.ok(seq.indexOf("lecture") < seq.indexOf("tutorial"));
+});
+
+// --- שיבוץ שעות (assignSlots) ---
+const blk = (id, hours, extra) => ({ id, courseId: "x", hours, kind: "custom", title: id, ...(extra || {}) });
+const cls = (start, end, session) => ({ start, end, session: session || { type: "lecture" } });
+const noOverlap = (placed, sessions, busy) => {
+  const taken = [...sessions.filter((s) => !(s.session && (s.session.recorded || s.session.online))).map((s) => [s.start, s.end]), ...busy.map((b) => [b.start, b.end])];
+  for (const p of placed.filter((x) => !x.unscheduled)) {
+    assert.ok(p.end <= "19:30", `${p.id} עובר 19:30`);
+    for (const [a, b] of taken) assert.ok(p.end <= a || p.start >= b, `${p.id} חופף ${a}-${b}`);
+  }
+  const ok = placed.filter((x) => !x.unscheduled).sort((a, b) => a.start.localeCompare(b.start));
+  for (let i = 1; i < ok.length; i++) assert.ok(ok[i].start >= ok[i - 1].end, "בלוקים חופפים");
+};
+test("assignSlots: שיעור מפצל את החלון, בלוק שלא נכנס לפניו עובר אחריו", () => {
+  const now = new Date(2026, 10, 16, 9, 2);
+  const sessions = [cls("11:00", "13:00")];
+  const r = L.assignSlots([blk("a", 1.5), blk("b", 1)], { now, dayEnd: "19:30", sessions });
+  assert.deepEqual(r.map((x) => [x.start, x.end]), [["09:05", "10:35"], ["13:00", "14:00"]]);
+  noOverlap(r, sessions, []);
+});
+test("assignSlots: יום מלא – פריט לא נדחס, מסומן unscheduled", () => {
+  const now = new Date(2026, 10, 16, 9);
+  const sessions = [cls("09:00", "19:30")];
+  const r = L.assignSlots([blk("a", 1)], { now, dayEnd: "19:30", sessions });
+  assert.equal(r[0].unscheduled, true);
+  assert.equal(r[0].start, undefined);
+  const part = L.assignSlots([blk("a", 2)], { now, dayEnd: "19:30", sessions: [cls("09:00", "18:30")] }); // נשארה שעה בלבד
+  assert.equal(part[0].unscheduled, true);
+});
+test("assignSlots: חפיפה עם אירוע יומן; שיעור מוקלט לא תופס", () => {
+  const now = new Date(2026, 10, 26, 8, 0);
+  const busy = L.calendarBusyForDay([{ start: { dateTime: "2026-11-26T08:00:00Z" }, end: { dateTime: "2026-11-26T10:00:00Z" } }], "2026-11-26"); // 10:00-12:00 בישראל
+  const sessions = [cls("09:00", "10:30", { type: "lecture", recorded: true })];
+  const r = L.assignSlots([blk("a", 2), blk("b", 1)], { now, dayEnd: "19:30", sessions, busy });
+  assert.deepEqual(r.map((x) => [x.start, x.end]), [["08:00", "10:00"], ["12:00", "13:00"]]);
+  noOverlap(r, sessions, busy);
+});
+test("assignSlots: אירוע שחוצה חצות חוסם את תחילת היום הבא", () => {
+  const ev = [{ start: { dateTime: "2026-11-26T20:00:00Z" }, end: { dateTime: "2026-11-27T07:00:00Z" } }]; // 22:00 עד 09:00 בישראל
+  const busy = L.calendarBusyForDay(ev, "2026-11-27");
+  const r = L.assignSlots([blk("a", 1)], { from: "08:00", dayEnd: "19:30", busy });
+  assert.deepEqual([r[0].start, r[0].end], ["09:00", "10:00"]);
+  assert.equal(L.assignSlots([blk("a", 1)], { from: "08:00", dayEnd: "19:30", busy: L.calendarBusyForDay(ev, "2026-11-26") })[0].start, "08:00");
+});
+test("assignSlots: יום מעבר לשעון חורף (25.10) נשאר בשעון קיר", () => {
+  const ev = [{ start: { dateTime: "2026-10-25T06:00:00Z" }, end: { dateTime: "2026-10-25T07:30:00Z" } }]; // אחרי המעבר: 08:00 עד 09:30
+  const busy = L.calendarBusyForDay(ev, "2026-10-25");
+  assert.deepEqual(busy, [{ start: "08:00", end: "09:30" }]);
+  const r = L.assignSlots([blk("a", 1)], { from: "08:00", dayEnd: "19:30", busy });
+  assert.deepEqual([r[0].start, r[0].end], ["09:30", "10:30"]);
+});
+test("assignSlots: לא עובר 19:30", () => {
+  const now = new Date(2026, 10, 16, 17, 40);
+  const r = L.assignSlots([blk("a", 1.5), blk("b", 0.5)], { now, dayEnd: "19:30" });
+  assert.deepEqual([r[0].start, r[0].end], ["17:40", "19:10"]);
+  assert.equal(r[1].unscheduled, true);
+  assert.equal(L.assignSlots([blk("a", 0.5)], { now: new Date(2026, 10, 16, 19, 25), dayEnd: "19:30" })[0].unscheduled, true);
+});
+test("סדר בקורס: הרצאה, תרגול, ודף עבודה מיד אחריו (גם אם buildPlan דירג אחרת)", () => {
+  const now = new Date(2026, 10, 16, 9);
+  const items = [
+    { id: "ws", courseId: "x", kind: "custom", title: "דף עבודה 3", due: "2026-11-16", effort: 1 },
+    { id: "other", courseId: "y", kind: "submission", title: "הגשה", due: "2026-11-16", effort: 1 },
+    { id: "tut", courseId: "x", kind: "catchup", sessionType: "tutorial", title: "תרגול", due: "2026-11-16" },
+    { id: "lec", courseId: "x", kind: "catchup", sessionType: "lecture", title: "הרצאה", due: "2026-11-17", effort: 1 },
+  ];
+  const p = L.buildPlan(items, now, { capacity: 6, hoursPerDay: 3 });
+  const seq = p.today.map((x) => x.id);
+  assert.ok(seq.indexOf("lec") < seq.indexOf("tut"));
+  assert.equal(seq.indexOf("ws"), seq.indexOf("tut") + 1);
+  const r = L.assignSlots(p.today, { now, dayEnd: "19:30" });
+  const at = (id) => r.find((x) => x.id === id);
+  assert.ok(at("lec").end <= at("tut").start && at("tut").end <= at("ws").start);
+  noOverlap(r, [], []);
+});
+test("assignSlots: אם ההרצאה לא שובצה, גם התרגול של אותו קורס לא", () => {
+  const now = new Date(2026, 10, 16, 18, 30);
+  const r = L.assignSlots([blk("lec", 1.5, { sessionType: "lecture" }), blk("tut", 0.5, { sessionType: "tutorial" })], { now, dayEnd: "19:30" });
+  assert.deepEqual(r.map((x) => x.unscheduled), [true, true]);
+});

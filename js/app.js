@@ -324,8 +324,11 @@
   }
   function currentPlan() {
     const todays = L.sessionsOnDate(courses, data.semester, todayIso);
-    const capacity = L.freeHoursToday(todays, now, data.semester.dayEnd, Number(state.dailyHours) || 4, calendarBusyToday(todays));
+    const busy = calendarBusyToday(todays);
+    const capacity = L.freeHoursToday(todays, now, data.semester.dayEnd, Number(state.dailyHours) || 4, busy);
     const plan = L.buildPlan(planItems(), now, { capacity, hoursPerDay: Math.max(1, (Number(state.dailyHours) || 4) - 1) });
+    // שעות בפועל: מוסיפות start/end לכל פריט, בלי לשנות את הסדר
+    plan.today = L.assignSlots(plan.today, { now, dayEnd: data.semester.dayEnd, sessions: todays, busy });
     logTodaysPlan(plan);
     return { todays, plan };
   }
@@ -351,6 +354,7 @@
   const planItemDone = (id) => id.startsWith("pace|") ? !!state.seen[id.slice(5)] : id.startsWith("rev|") ? !!state.reviewed[id.slice(4)] : !!state.done[id];
   const KIND_ICON = { submission: "📌", quiz: "✏️", exam: "📝", catchup: "▶️", review: "🔁", custom: "•", other: "•" };
   const hoursText = (h) => (h >= 1 ? `${h % 1 ? h.toFixed(1) : h} ש׳` : `${Math.round(h * 60)} דק׳`);
+  const slotText = (t) => (t.start ? `${t.start}–${t.end} · ${hoursText(t.hours)}` : hoursText(t.hours));
   const doneLabel = (it) => (it.kind === "exam" ? "למדתי היום" : it.kind === "catchup" ? "ראיתי" : "סיימתי");
 
   function planRow(it, withHours) {
@@ -360,7 +364,7 @@
       <span class="kind">${KIND_ICON[it.kind] || "•"}</span>
       <div style="flex:1"><div class="t">${chip(it.courseId)} ${esc(it.title)} ${badge ? `<span class="badge ${badge.cls}">${esc(badge.text)}</span>` : ""}</div>
         <div class="meta">${meta}</div></div>
-      ${withHours ? `<span class="hrs">${hoursText(it.hours)}</span>` : ""}
+      ${withHours ? `<span class="hrs">${it.start ? `${it.start}–${it.end}` : hoursText(it.hours)}</span>` : ""}
       <button class="btn ghost sm" data-plandone="${esc(it.id)}" title="${doneLabel(it)}">✓</button>
       ${withHours ? `<button class="link sm" data-snooze="${esc(it.id)}" title="לדחות למחר">⏭</button>` : ""}
     </div>`;
@@ -391,8 +395,8 @@
         note: s.extra ? s.note : s.session.location || "", color: s.course.color,
         live: toMin(s.start) <= nowMin,
       })),
-      ...plan.today.map((t) => ({ time: null, title: t.title, note: hoursText(t.hours), color: ccolor(t.courseId), task: true })),
-    ];
+      ...plan.today.map((t) => ({ time: t.start || null, title: t.title, note: t.unscheduled ? hoursText(t.hours) + " · אין חלון פנוי" : `עד ${t.end} · ${hoursText(t.hours)}`, color: ccolor(t.courseId), task: true })),
+    ].sort((a, b) => (a.time ? 0 : 1) - (b.time ? 0 : 1) || (a.time && b.time ? a.time.localeCompare(b.time) : 0));
     const behind = courses.reduce((s, x) => s + L.paceStatus(x, data.semester, now, state.seen).behind, 0);
     const nextDl = deadlineItems().find((d) => !d.moedB && !state.done[d.id] && L.daysUntil(d.date, now) >= 0);
 
