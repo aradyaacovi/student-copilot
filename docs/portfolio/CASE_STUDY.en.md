@@ -10,7 +10,7 @@ Draft. Accurate as of 14 December 2026. Anything that has not happened is marked
 | For whom | One student: me |
 | My role | Product definition, prioritization rules, safety boundaries, managing delivery |
 | How the code was written | With Claude Code as the implementation tool |
-| Status | Live demo on sample data. The interface is in Hebrew |
+| Status | Live demo on sample data, Hebrew interface. Not yet working well enough for my daily use |
 
 ## Problem
 
@@ -57,7 +57,7 @@ Talk to students before building, and measure from day one.
 
 ## Next step
 
-Three conversations and a short test: open the app and time how long it takes to answer "what do I do now?"
+First fix what keeps me from using it daily. Then three conversations and a short test: open the app and time how long it takes to answer "what do I do now?"
 
 ## Links
 
