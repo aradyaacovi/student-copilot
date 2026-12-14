@@ -3,7 +3,7 @@
 //   node automations/run-local.js 3-briefs   מריץ workflow (1-moodle-sync / 3-briefs / 4-reminders)
 const fs = require("fs");
 const path = require("path");
-const { loadEnv, missingKeys, invalidKeys } = require("./env.js");
+const { loadEnv, missingKeys, invalidKeys, setEnvLine, redactCalendarIds } = require("./env.js");
 const { makeSupa, recordRun } = require("./lib/common.js");
 const L = require("../js/logic.js");
 const envPath = path.join(__dirname, ".env");
@@ -14,7 +14,7 @@ const http = async (o) => {
   const body = o.body === undefined ? undefined : typeof o.body === "string" ? o.body : JSON.stringify(o.body);
   const res = await fetch(o.url, { method: o.method, headers: o.headers, body });
   const text = await res.text();
-  if (!res.ok) throw new Error(`${o.method} ${o.url.split("?")[0]} → HTTP ${res.status}: ${text.slice(0, 300)}`);
+  if (!res.ok) throw new Error(redactCalendarIds(`${o.method} ${o.url.split("?")[0]} → HTTP ${res.status}: ${text.slice(0, 300)}`));
   if (o.json === false) return text;
   return text ? JSON.parse(text) : [];
 };
@@ -64,6 +64,12 @@ const http = async (o) => {
   }
   if (mail) await mail.markDone();
   await heartbeat(null);
+  // מזהה היומן שנוצר נשמר בקובץ ולא מודפס
+  for (const o of out) if (o.json.created_calendar) {
+    const text = fs.existsSync(envPath) ? fs.readFileSync(envPath, "utf8") : "";
+    fs.writeFileSync(envPath, setEnvLine(text, "GOOGLE_WRITE_CALENDAR_ID", o.json.created_calendar));
+    o.json.created_calendar = "נשמר ב-automations/.env (GOOGLE_WRITE_CALENDAR_ID)";
+  }
   console.log(wf.name, "→", JSON.stringify(out.map((o) => o.json)));
 })().catch((e) => { const why = e.cause && (e.cause.code || e.cause.name); // קוד שגיאה בלבד (למשל ENOTFOUND), בלי כתובות וערכים
   console.error("נכשל:", e.message + (why ? " (" + why + ")" : "")); process.exit(1); });

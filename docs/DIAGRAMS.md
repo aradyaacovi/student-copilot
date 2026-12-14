@@ -156,7 +156,7 @@ Every run reports a heartbeat, so the app can tell the difference between "nothi
 ```mermaid
 sequenceDiagram
   autonumber
-  participant Cron as GitHub cron (hourly, UTC)
+  participant Cron as Scheduler (GitHub cron, or Supabase pg_cron)
   participant Dec as decide job
   participant Job as workflow job
   participant Src as Moodle / Gmail / Calendar
@@ -251,7 +251,7 @@ flowchart LR
   Rev --> Pg["pages workflow<br/>stub private files, default to demo"]
   Pg --> Prod[GitHub Pages<br/>public demo]
   Rev -. "schema changes: run supabase/schema.sql manually" .-> SBp[(Supabase project)]
-  Rev --> Auto["automations workflow<br/>runs the merged main code hourly"]
+  Rev --> Auto["automations workflow<br/>runs the merged main code on a schedule"]
   Auto --> SBp
   Dep[Dependabot] --> PR
 ```

@@ -5,9 +5,14 @@
 ## מה צריך לעשות (פעם אחת)
 
 1. **מיגרציה.** ב-Supabase, SQL Editor: להריץ את `supabase/migrations/0005_calendar_write.sql`.
-2. **הרשאה.** ב-Google Cloud, באותו OAuth client של הקריאה: להוסיף למסך ההסכמה את ההרשאה `calendar.app.created`. להתחבר פעם אחת ולהסכים (כמו ב-`docs/CALENDAR_SETUP.he.md`, אבל עם ההרשאה הזאת), ולקבל אסימון רענון **נפרד** מזה של הקריאה.
-3. **סודות ב-GitHub.** `GOOGLE_WRITE_REFRESH_TOKEN` עם האסימון החדש. בלי הסוד הזה ה-workflow לא רץ בכלל.
-4. **יצירת היומן הייעודי.** מהמחשב שלך, בקובץ `automations/.env` (לא נכנס לגיט) להוסיף `GOOGLE_WRITE_REFRESH_TOKEN`, `GOOGLE_WRITE_CREATE=1` ו-`GOOGLE_WRITE_CALENDAR_NAME` בשם ברור, למשל `בדיקה – Student Copilot`, ולהריץ `node automations/run-local.js 6-calendar-write`. הפלט מחזיר מזהה יומן: לשמור אותו כסוד `GOOGLE_WRITE_CALENDAR_ID` (ובקובץ ה-.env), ולמחוק את `GOOGLE_WRITE_CREATE`. היומן חייב להיווצר כך ולא ידנית: ההרשאה הצרה לא רואה יומנים אחרים.
+2. **הרשאה.** ב-Google Cloud, באותו OAuth client של הקריאה: להוסיף למסך ההסכמה את ההרשאה `calendar.app.created`. ואז להתחבר פעם אחת מהמחשב. הפקודה שומרת אסימון **נפרד** בשם `GOOGLE_WRITE_REFRESH_TOKEN`, ולא נוגעת באסימון הקריאה:
+
+```powershell
+node tools/google-auth.js --write
+```
+
+3. **סודות ב-GitHub.** להעתיק את `GOOGLE_WRITE_REFRESH_TOKEN` מהקובץ `automations/.env` לסוד באותו שם. בלי הסוד הזה ה-workflow לא רץ בכלל.
+4. **יצירת היומן הייעודי.** מהמחשב שלך, בקובץ `automations/.env` (לא נכנס לגיט) להוסיף `GOOGLE_WRITE_CREATE=1`, ולהריץ `node automations/run-local.js 6-calendar-write`. היומן נקרא `Student Copilot – בדיקה`. המזהה שלו נשמר ב-`automations/.env` ולא מודפס: להעתיק אותו משם לסוד `GOOGLE_WRITE_CALENDAR_ID`, ולמחוק את `GOOGLE_WRITE_CREATE`. היומן חייב להיווצר כך ולא ידנית: ההרשאה הצרה לא רואה יומנים אחרים.
 5. **בדיקה ראשונה על יומן בדיקה בלבד.** באפליקציה: הגדרות ← כתיבת התוכנית ליומן ← להדליק ← לבדוק שהרשימה נכונה ← אישור. להריץ את ה-workflow ולוודא שהאירועים הופיעו ביומן הבדיקה ורק בו.
 6. **מה לבדוק.** (א) להזיז אירוע ב-Google: הוא נשאר במקום, והתוכנית מתחשבת בו. (ב) למחוק אירוע: הוא לא חוזר. (ג) להריץ שוב: אין כפילויות. (ד) לכבות את המתג: האירועים נמחקים מהיומן הייעודי.
 7. רק אחרי שהכול תקין: לשנות את שם היומן ב-Google לשם קבוע.

@@ -644,10 +644,10 @@ test("learningStatus: בלי היסטוריה לא מחזירה כלום; עם �
   assert.equal(g.gradesEntered, 1); assert.equal(g.pct, null);
 });
 
-test("effortSample/addEffortSample: ברירת מחדל = מה שתוכנן, override, ולוג חסום", () => {
+test("effortSample/addEffortSample: בלי תשובה אין דגימה, ולוג חסום", () => {
   const it = { id: "x", courseId: "a", hours: 1.5 };
-  assert.deepEqual(L.effortSample(it, undefined, "2026-12-01"), { courseId: "a", estimated: 1.5, actual: 1.5, date: "2026-12-01" });
-  assert.equal(L.effortSample(it, "", "d").actual, 1.5);
+  assert.equal(L.effortSample(it, undefined, "2026-12-01"), null); // דילוג על השאלה
+  assert.equal(L.effortSample(it, "", "d"), null);
   assert.equal(L.effortSample(it, "2.5", "d").actual, 2.5);
   assert.equal(L.effortSample(it, "abc", "d"), null);
   assert.equal(L.effortSample(it, -1, "d"), null);
@@ -660,5 +660,14 @@ test("effortSample/addEffortSample: ברירת מחדל = מה שתוכנן, ove
   assert.deepEqual(L.addEffortSample(undefined, null), []);
   // והמכפיל באמת מתעורר מהדגימות
   const s = [1, 2, 3].reduce((lg) => L.addEffortSample(lg, L.effortSample(it, 3, "d")), []);
-  assert.equal(L.paceMultipliers(s).a, 2 > 1.8 ? 1.8 : 2);
+  assert.equal(L.paceMultipliers(s).a, 1.8);
+  assert.equal(L.paceMultipliers(s.slice(0, 2)).a, undefined, "רק אחרי 3 דגימות");
+});
+
+test("effortChoices: תשובות בלחיצה סביב מה שתוכנן", () => {
+  assert.deepEqual(L.effortChoices(2), [1, 2, 3, 4]);
+  assert.deepEqual(L.effortChoices(1.5), [0.75, 1.5, 2.5, 3]);
+  assert.deepEqual(L.effortChoices(0.5), [0.25, 0.5, 0.75, 1]);
+  assert.deepEqual(L.effortChoices(0), []);
+  assert.deepEqual(L.effortChoices(undefined), []);
 });

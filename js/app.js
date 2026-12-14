@@ -62,16 +62,27 @@
   let toastTimer;
   // a reversible action says so: the toast carries an undo button (no confirm dialogs)
   let undoSnap = null;
-  const toast = (msg, snap) => {
+  // ask: the planned item whose real duration we ask about, one tap, ignoring it saves nothing
+  let pendingTook = null;
+  const toast = (msg, snap, ask) => {
     let el = document.getElementById("toast");
     if (!el) { el = document.createElement("div"); el.id = "toast"; document.body.appendChild(el); }
     undoSnap = snap || null;
     el.textContent = msg;
     if (snap) { const b = document.createElement("button"); b.className = "undo"; b.dataset.undo = "1"; b.textContent = "ביטול"; el.append(" ", b); }
+    const choices = ask && ask.courseId ? L.effortChoices(ask.hours) : [];
+    pendingTook = choices.length ? { item: ask, snap } : null;
+    if (pendingTook) {
+      const box = document.createElement("div");
+      box.className = "took";
+      box.innerHTML = `<span>כמה זמן לקח?</span> ${choices.map((h) => `<button data-took="${h}">${hoursText(h)}</button>`).join("")}`;
+      el.append(box);
+    }
+    el.classList.toggle("ask", !!pendingTook);
     el.classList.toggle("act", !!snap); el.classList.add("show");
-    clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("show"), snap ? 5000 : 1600);
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("show"), pendingTook ? 8000 : snap ? 5000 : 1600);
   };
-  const snapState = () => JSON.stringify({ seen: state.seen, reviewed: state.reviewed, snooze: state.snooze, done: state.done });
+  const snapState = () => JSON.stringify({ seen: state.seen, reviewed: state.reviewed, snooze: state.snooze, done: state.done, effortLog: state.effortLog || [] });
   const applyTheme = () => {
     const dark = state.theme === "dark" || (state.theme === "auto" && window.matchMedia("(prefers-color-scheme: dark)").matches);
     document.documentElement.dataset.theme = dark ? "dark" : "light";
@@ -309,7 +320,7 @@
       const moved = remote.blocks.filter((r) => r.state === "moved");
       const gone = remote.blocks.filter((r) => r.state === "removed");
       body += `<div class="small" style="margin-top:8px"><b>יכתבו ליומן אם תאשרי:</b></div>${prop.length
-        ? `<ul class="small">${prop.map((b) => `<li>${esc(b.start)}–${esc(b.end)} · ${esc(b.title)}</li>`).join("")}</ul>`
+        ? `<ul class="small">${prop.map((b) => `<li><bdi dir="ltr">${esc(b.start)}–${esc(b.end)}</bdi> · ${esc(b.title)}</li>`).join("")}</ul>`
         : `<p class="small muted">אין עכשיו בלוקים עם שעה בתוכנית של היום. אישור יסיר מהיומן את מה שנכתב קודם.</p>`}
         ${moved.length ? `<p class="small muted">הוזזו ב-Google ונשארים במקומם (התוכנית מתחשבת בהם): ${moved.map((r) => esc(r.start_time + "–" + r.end_time)).join(", ")}</p>` : ""}
         ${gone.length ? `<p class="small muted">נמחקו ב-Google ולא ייכתבו שוב: ${gone.length}</p>` : ""}
@@ -414,7 +425,6 @@
       <div style="flex:1"><div class="t">${chip(it.courseId)} ${esc(it.title)} ${badge ? `<span class="badge ${badge.cls}">${esc(badge.text)}</span>` : ""}</div>
         <div class="meta">${meta}</div></div>
       ${withHours ? `<span class="hrs">${it.start ? `${it.start}–${it.end}` : hoursText(it.hours)}</span>` : ""}
-      ${withHours && it.courseId ? `<details class="took small"><summary class="muted">לקח לי</summary><input type="number" data-took min="0.25" max="24" step="0.25" placeholder="${it.hours}" aria-label="שעות בפועל" style="width:64px"></details>` : ""}
       <button class="btn ghost sm" data-plandone="${esc(it.id)}" title="${doneLabel(it)}">✓</button>
       ${withHours ? `<button class="link sm" data-snooze="${esc(it.id)}" title="לדחות למחר">⏭</button>` : ""}
     </div>`;
@@ -950,20 +960,23 @@
     }
     const cb = e.target.closest("[data-cloud]");
     if (cb) return cloudAction(cb.dataset.cloud, cb);
-    if (e.target.closest(".took")) return;
+    const tk = e.target.closest("[data-took]");
+    if (tk && pendingTook) {
+      const { item, snap } = pendingTook;
+      state.effortLog = L.addEffortSample(state.effortLog, L.effortSample(item, tk.dataset.took, todayIso));
+      save(); toast("נשמר ✓", snap);
+      return render();
+    }
     const t = e.target.closest("[data-plandone],[data-snooze],[data-seenall],[data-course],[data-tab],[data-week],[data-action],[data-deltask],[data-sumcourse],[data-delnote]");
     if (!t) return;
     if (t.dataset.plandone) {
       const id = t.dataset.plandone, snap = snapState();
-      // מקליטים כמה זמן זה לקח (ברירת מחדל: מה שתוכנן). לא משנה את סימון הביצוע עצמו.
-      const planned = currentPlan().plan.today.find((i) => i.id === id);
-      const took = t.closest(".task") && t.closest(".task").querySelector("[data-took]");
-      state.effortLog = L.addEffortSample(state.effortLog, L.effortSample(planned, took && took.value, todayIso));
+      const planned = currentPlan().plan.today.find((i) => i.id === id); // לפני הסימון, כדי לדעת כמה תוכנן
       if (id.startsWith("pace|")) state.seen[id.slice(5)] = todayIso;
       else if (id.startsWith("rev|")) state.reviewed[id.slice(4)] = true;
       else if ((planItems().find((i) => i.id === id) || {}).kind === "exam") state.snooze[id] = L.iso(L.addDays(now, 1));
       else state.done[id] = true;
-      save(); toast("יפה! ✓", snap);
+      save(); toast("יפה! ✓", snap, planned);
     }
     else if (t.dataset.snooze) { const snap = snapState(); state.snooze[t.dataset.snooze] = L.iso(L.addDays(now, 1)); save(); toast("נדחה למחר", snap); }
     else if (t.dataset.seenall) {

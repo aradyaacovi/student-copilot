@@ -59,7 +59,22 @@ function busyRows(events, fromIso, days, L) {
 // ההרשאה היחידה: calendar.app.created. היא נותנת גישה רק ליומנים שהאפליקציה עצמה יצרה (ראי ADR 0005),
 // ולכן אי אפשר בכלל לגעת ביומן הראשי. בנוסף, כל אירוע שנכתב מסומן ב-copilot=1, ואנחנו נוגעים רק באירועים כאלה.
 const TZ = "Asia/Jerusalem";
-const calUrl = (calendarId, tail) => `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}${tail || ""}`;
+/**
+ * כותבים רק ליומן משני (ייעודי). primary, כתובת מייל (היומן הראשי) ויומן הקריאה נדחים, גם אם ההרשאה בטעות רחבה.
+ * ההודעה לא כוללת את המזהה, כדי שלא יגיע ללוג.
+ */
+function assertWriteCalendar(calendarId, readCalendarId) {
+  const id = String(calendarId || "").trim().toLowerCase();
+  const read = String(readCalendarId || "").trim().toLowerCase();
+  if (!/^[^@\s/]+@group\.calendar\.google\.com$/.test(id) || id === read) {
+    throw new Error("GOOGLE_WRITE_CALENDAR_ID חייב להיות היומן הייעודי שהאפליקציה יצרה, ולא היומן הראשי או יומן הקריאה");
+  }
+}
+// כל קריאה שנוגעת באירועים ביומן הכתיבה עוברת כאן
+function calUrl(calendarId, tail) {
+  assertWriteCalendar(calendarId);
+  return `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}${tail || ""}`;
+}
 const GET_FIELDS = "id,status,start,end,extendedProperties/private";
 const httpStatus = (e) => { const m = /HTTP (\d{3})/.exec((e && e.message) || ""); return m ? Number(m[1]) : 0; };
 
@@ -127,4 +142,4 @@ async function deleteBlockEvent(http, token, calendarId, eventId) {
   }
 }
 
-module.exports = { accessToken, fetchEvents, busyRows, TOKEN_URL, createCalendar, eventBody, getBlockEvent, upsertBlockEvent, patchBlockEvent, deleteBlockEvent };
+module.exports = { accessToken, fetchEvents, busyRows, TOKEN_URL, createCalendar, assertWriteCalendar, eventBody, getBlockEvent, upsertBlockEvent, patchBlockEvent, deleteBlockEvent };

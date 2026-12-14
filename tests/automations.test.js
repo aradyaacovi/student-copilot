@@ -503,9 +503,10 @@ test("workflow מתוזמן: כל job מקבל רק את הסודות שהוא �
 const GcalW = require("../automations/lib/gcal.js");
 const GcalWrite = require("../automations/lib/gcal-write.js");
 const { makeSupa: makeSupaW } = require("../automations/lib/common.js");
+const DED = "ded@group.calendar.google.com";
 const WNOW = new Date(2026, 10, 19, 9, 0); // 19.11.2026, שעון חורף (+02:00)
 const WTODAY = "2026-11-19";
-const WENV = { ...GENV, GOOGLE_WRITE_REFRESH_TOKEN: "wrt", GOOGLE_WRITE_CALENDAR_ID: "ded" };
+const WENV = { ...GENV, GOOGLE_WRITE_REFRESH_TOKEN: "wrt", GOOGLE_WRITE_CALENDAR_ID: DED };
 const acc = (id, date, start, end, extra) => ({ block_key: L.blockKey(date, id), date, start_time: start, end_time: end, title: "קורס · " + id, course_id: null, session_type: null, session_date: null, ...(extra || {}) });
 
 function world({ state = { calWrite: true }, accepted = [], rows = [], syncOk = true } = {}) {
@@ -518,7 +519,7 @@ function world({ state = { calWrite: true }, accepted = [], rows = [], syncOk = 
     const g = /^https:\/\/www\.googleapis\.com\/calendar\/v3\/calendars\/([^/]+)\/events(?:\/([^/?]+))?/.exec(o.url);
     if (g) {
       const [, cal, id] = [...g];
-      if (cal !== "ded") throw new Error(`${o.method} → HTTP 404`); // רק היומן הייעודי קיים בעולם המדומה
+      if (decodeURIComponent(cal) !== DED) throw new Error(`${o.method} → HTTP 404`); // רק היומן הייעודי קיים בעולם המדומה
       const ev = id && google.get(id);
       if (o.method === "POST") { if (google.has(o.body.id)) throw new Error("POST → HTTP 409"); google.set(o.body.id, { ...o.body, status: "confirmed" }); return o.body; }
       if (!ev) throw new Error(`${o.method} → HTTP 404`);
@@ -568,7 +569,7 @@ test("כתיבה ליומן: יוצר אירועים ביומן הייעודי �
   const ev = w.google.get(idOf("a"));
   assert.deepEqual([ev.summary, ev.start.dateTime, ev.end.dateTime, ev.start.timeZone], ["קורס · a", "2026-11-19T10:00:00", "2026-11-19T11:30:00", "Asia/Jerusalem"]);
   assert.equal(ev.extendedProperties.private.copilot, "1");
-  assert.ok(w.calls.filter((c) => c.url.includes("googleapis.com/calendar")).every((c) => c.url.includes("/calendars/ded/")), "רק היומן הייעודי");
+  assert.ok(w.calls.filter((c) => c.url.includes("googleapis.com/calendar")).every((c) => c.url.includes("/calendars/" + encodeURIComponent(DED) + "/")), "רק היומן הייעודי");
   assert.ok(!w.calls.some((c) => c.url.includes("/calendars/primary")));
   assert.deepEqual(w.db.block_events.map((r) => [r.block_key, r.event_id, r.state, r.user_id]).sort(), [[L.blockKey(WTODAY, "a"), idOf("a"), "ok", "u1"], [L.blockKey("2026-11-20", "b"), idOf("b", "2026-11-20"), "ok", "u1"]].sort());
   // האסימון שנשלח הוא של הכתיבה, לא של הקריאה
@@ -704,6 +705,33 @@ test("כתיבה ליומן: בלי מזהה יומן ייעודי נכשל בה
   const w = world({ accepted: [acc("a", WTODAY, "10:00", "11:00")] });
   await assert.rejects(w.run({ ...WENV, GOOGLE_WRITE_CALENDAR_ID: "" }), /GOOGLE_WRITE_CALENDAR_ID/);
   assert.ok(!w.calls.some((c) => c.url.includes("calendars/primary")));
+});
+test("כתיבה ליומן: primary, מייל, יומן הקריאה וכל מזהה שאינו יומן משני נדחים בלי שום פנייה ל-Google", async () => {
+  const read = "work@group.calendar.google.com";
+  for (const bad of ["primary", "PRIMARY", "someone@gmail.com", "ded", "x@group.calendar.google.com.evil.com", read]) {
+    const w = world({ accepted: [acc("a", WTODAY, "10:00", "11:00")] });
+    await assert.rejects(w.run({ ...WENV, GOOGLE_CALENDAR_ID: read, GOOGLE_WRITE_CALENDAR_ID: bad }), (e) => /היומן הייעודי/.test(e.message) && !e.message.includes("@"), bad);
+    assert.equal(w.calls.filter((c) => c.url.includes("google")).length, 0, bad);
+  }
+  // גם קריאה ישירה לפונקציות הכתיבה לא עוקפת את הבדיקה
+  let calls = 0;
+  const http = async () => { calls++; return {}; };
+  const block = { key: "k", title: "t", date: WTODAY, start: "10:00", end: "11:00" };
+  await assert.rejects(GcalW.upsertBlockEvent(http, "t", "primary", block, "e", L));
+  await assert.rejects(GcalW.patchBlockEvent(http, "t", "primary", block, "e"));
+  await assert.rejects(GcalW.deleteBlockEvent(http, "t", "primary", "e"));
+  await assert.rejects(GcalW.getBlockEvent(http, "t", "primary", "e", L));
+  assert.equal(calls, 0);
+});
+test("מזהה היומן לא מגיע ללוג, ואסימון הכתיבה לא דורס את אסימון הקריאה", () => {
+  const { redactCalendarIds, googleAuthMode, setEnvLine } = require("../automations/env.js");
+  const msg = redactCalendarIds(`POST https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(DED)}/events → HTTP 403: ${DED}`);
+  assert.ok(!msg.includes("ded") && msg.includes("HTTP 403"), msg);
+  assert.equal(googleAuthMode([]).key, "GOOGLE_REFRESH_TOKEN");
+  assert.equal(googleAuthMode(["--write"]).key, "GOOGLE_WRITE_REFRESH_TOKEN");
+  assert.ok(googleAuthMode(["--write"]).scope.endsWith("/calendar.app.created"));
+  const env = setEnvLine("GOOGLE_REFRESH_TOKEN=read\n", googleAuthMode(["--write"]).key, "write");
+  assert.equal(env, "GOOGLE_REFRESH_TOKEN=read\nGOOGLE_WRITE_REFRESH_TOKEN=write\n");
 });
 test("GcalW.createCalendar: יוצר יומן משני עם אזור זמן ישראל", async () => {
   let req;

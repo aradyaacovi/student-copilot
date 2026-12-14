@@ -407,4 +407,10 @@ button.chip::after, button.link.sm::after { content: ""; position: absolute; ins
 .focus .btn { color: #17151f; }
 .focus .btn.ghost { color: #fff; }
 #toast.act { pointer-events: auto; }
+/* the "how long did it take" question: a second line inside the toast, never a new card */
+#toast.ask { width: max-content; max-width: calc(100vw - 32px); border-radius: 18px; text-align: center; }
+#toast .took { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; font-weight: 500; font-size: .86rem; }
+#toast .took span { flex-basis: 100%; }
+#toast .took button { border: 1px solid currentColor; background: none; color: inherit; font: inherit; border-radius: 99px; padding: 4px 12px; min-height: 44px; cursor: pointer; }
+@media (max-width: 1080px) { #toast.ask { bottom: calc(76px + env(safe-area-inset-bottom)); } }
 #toast .undo { background: none; border: 0; color: var(--accent); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; padding: 6px 4px; min-height: 44px; }

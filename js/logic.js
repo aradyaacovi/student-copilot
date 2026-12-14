@@ -388,9 +388,16 @@
    */
   function effortSample(planItem, actual, date) {
     const estimated = Number(planItem && planItem.hours);
-    const a = actual === undefined || actual === null || actual === "" ? estimated : Number(actual);
+    const a = Number(actual); // בלי תשובה (ריק) אין דגימה: לא מניחים שלקח בדיוק כמו שתוכנן
     if (!planItem || !planItem.courseId || !(estimated > 0) || !(a > 0) || a > 24) return null;
     return { courseId: planItem.courseId, estimated, actual: a, date };
+  }
+
+  /** ארבע תשובות בלחיצה לשאלה "כמה זמן לקח", סביב מה שתוכנן: חצי, כמו שתוכנן, פי 1.5 ופי 2. */
+  function effortChoices(hours) {
+    if (!(hours > 0)) return [];
+    const round = (x) => (x < 1 ? Math.max(0.25, Math.round(x * 4) / 4) : Math.round(x * 2) / 2);
+    return [...new Set([0.5, 1, 1.5, 2].map((m) => round(hours * m)).filter((h) => h <= 24))];
   }
 
   /** מוסיף דגימה ללוג ושומר רק את ה-cap האחרונות. לא משנה את המקור. */
@@ -1258,7 +1265,7 @@
     courseGrade, neededExam, averages, prioritize, examPrepDays, buildIcs,
     weekLoad, semesterWeek, REVIEW_STEPS, dueReviews, layoutLanes,
     deadlineId, nextSessionAfter, applyRemote,
-    estimateEffort, paceMultiplier, paceMultipliers, effortSample, addEffortSample, PACE_LIMITS, missingWeights, withMissingWeightItems, learningStatus, buildPlan, freeHoursToday, busyMinutes, catchupItems,
+    estimateEffort, paceMultiplier, paceMultipliers, effortSample, effortChoices, addEffortSample, PACE_LIMITS, missingWeights, withMissingWeightItems, learningStatus, buildPlan, freeHoursToday, busyMinutes, catchupItems,
     syncHealth, activeHoursBetween, calendarAgeText, SYNC_LABEL, calendarBusyForDay, dropSessionEchoes, assignSlots, freeWindows, blockKey, blockEventId, writeWindow, plannedBlocks, dropCancelledBlocks, desiredBlocks, canWriteBlocks, diffBlockEvents, movedReserved, wallClock, hhmm, adherence, dueBadge,
     exportRows, toCsv, semesterWeekOf,
   };
