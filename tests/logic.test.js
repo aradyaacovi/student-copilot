@@ -671,3 +671,17 @@ test("effortChoices: תשובות בלחיצה סביב מה שתוכנן", () =
   assert.deepEqual(L.effortChoices(0), []);
   assert.deepEqual(L.effortChoices(undefined), []);
 });
+
+test("buildPlan: ״לא היום״ מוציא גם משימה דחופה או באיחור, והיא נשארת ברשימת השבוע", () => {
+  const now = new Date(2026, 10, 17, 9, 40);
+  for (const due of ["2026-11-16", "2026-11-17", "2026-11-18"]) {
+    const items = [{ id: "u", kind: "submission", due, weight: 10, snoozeUntil: "2026-11-18" }];
+    for (const capacity of [4, 0]) {
+      const p = L.buildPlan(items, now, { capacity });
+      assert.equal(p.today.length, 0, due);
+      assert.equal(p.overload, 0);
+      assert.deepEqual(p.week.map((x) => [x.id, x.snoozed]), [["u", true]]);
+    }
+    assert.equal(L.buildPlan(items, new Date(2026, 10, 18, 9, 0), { capacity: 4 }).today.length, 1, "חוזרת למחרת");
+  }
+});
