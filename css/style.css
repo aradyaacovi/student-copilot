@@ -227,6 +227,8 @@ button.btn:hover { transform: translateY(-1px); filter: brightness(1.1); }
 button.btn.ghost { background: transparent; color: var(--ink); border-color: var(--line); }
 button.btn.danger { background: var(--now); color: #fff; }
 button.btn.sm { padding: 5px 14px; font-size: .84rem; }
+a.btn { display: inline-block; font-weight: 600; border-radius: 99px; padding: 9px 20px; background: var(--ink); color: var(--bg); border: 1.5px solid transparent; text-decoration: none; }
+a.btn.ghost { background: transparent; color: var(--ink); border-color: var(--line); }
 label.btn { display: inline-block; font-weight: 600; border-radius: 99px; padding: 9px 20px; background: transparent; color: var(--ink); border: 1.5px solid var(--line); }
 button.link { background: none; border: 0; color: var(--accent); cursor: pointer; font: inherit; font-weight: 600; padding: 0; }
 button.link:hover { text-decoration: underline; text-underline-offset: 3px; }
@@ -252,31 +254,8 @@ tr:last-child td { border-bottom: 0; }
 .seen-item input { margin: 0; width: 15px; height: 15px; }
 
 /* schedule */
-.week { display: grid; grid-template-columns: 50px repeat(6, 1fr); background: var(--card); border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); }
-.week .head { padding: 12px 6px; text-align: center; font-weight: 700; font-size: .85rem; }
-.week .head.today { color: #fff; background: var(--ink); }
-.week .hours { position: relative; }
-.week .hours div { position: absolute; inset-inline: 0; font: 500 .68rem var(--num); color: var(--muted); text-align: center; transform: translateY(4px); }
-.week .col { position: relative; border-inline-start: 1px solid var(--line); background-image: repeating-linear-gradient(to bottom, transparent 0, transparent 47px, var(--line) 47px, var(--line) 48px); }
-.week .col.today { background-color: color-mix(in srgb, var(--accent) 5%, var(--card)); }
-.ev {
-  position: absolute; border-radius: 9px; padding: 6px 9px; font-size: .72rem; overflow: hidden; line-height: 1.3;
-  background: var(--c); color: #fff;
-}
-.ev b { display: block; font-size: .78rem; font-weight: 700; }
-.ev .muted { color: rgba(255, 255, 255, .82); }
-.ev.cancelled { opacity: .4; text-decoration: line-through; }
-.ev.deadline { inset-inline: 3px; background: var(--ink); border-radius: 7px; padding: 3px 8px; font-weight: 600; }
-.now-line { position: absolute; inset-inline: 0; height: 3px; background: var(--accent); z-index: 2; border-radius: 3px; }
 
 /* semester load */
-.heat { display: grid; grid-template-columns: repeat(auto-fill, minmax(34px, 1fr)); gap: 6px; margin: 8px 0; }
-.hw {
-  aspect-ratio: 1; border-radius: 9px; display: grid; place-items: center; font: 600 .74rem var(--num);
-  background: color-mix(in srgb, var(--accent) calc(var(--a) * 92%), var(--bg)); color: var(--ink);
-}
-.hw.exam { outline: 2px dashed var(--line); outline-offset: -2px; }
-.hw.cur { box-shadow: 0 0 0 3px var(--ink); }
 
 /* summaries, inbox, course page */
 .summary-entry { border-inline-start: 4px solid var(--c, var(--accent)); padding: 8px 14px; margin-bottom: 10px; background: var(--bg); border-radius: 10px; }
@@ -347,7 +326,6 @@ body.asking .work { padding-bottom: 140px; }
   .foot { padding: 0 16px 20px; }
   .grid, .grid.wide { grid-template-columns: 1fr; }
   .kpis { grid-template-columns: 1fr 1fr; }
-  .week { grid-template-columns: 38px repeat(6, minmax(74px, 1fr)); overflow-x: auto; }
   /* above the bottom navigation, not on top of it */
   #toast { bottom: calc(76px + env(safe-area-inset-bottom)); }
 }
@@ -372,20 +350,11 @@ body.asking .work { padding-bottom: 140px; }
 [data-theme=dark][data-look=berry] { --bg: #241521; --card: #30202c; --ink: #f6e9f0; --muted: #b095a4; --line: #412c3a; --accent: #d98bb0; --accent-soft: #3d2634; --rail: #1a0d15; }
 
 /* all-day band: submissions and exams sit above the time grid, never clipped by it */
-.week .allday { border-block-end: 1px solid var(--line); padding: 5px 4px; display: flex; flex-direction: column; gap: 3px; min-height: 26px; }
-.week .allday.today { background: color-mix(in srgb, var(--accent) 5%, var(--card)); }
-.week .allday.corner { border-inline-end: 0; }
-.week .pin {
-  display: block; background: var(--c); color: #fff; border-radius: 6px; padding: 2px 7px;
-  font-size: .66rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
 /* an hour-long slot has room for the course and the time, not the room number */
-.ev.short { font-size: .68rem; padding: 4px 7px; }
-.ev.short .muted { display: none; }
 
 /* ---------- UX review fixes (docs/UX_REVIEW.he.md) ---------- */
 /* AA contrast: text sits on a slightly deepened course hue; the hue itself stays the same family */
-.chip, .ev, .pin { background: color-mix(in srgb, var(--c, var(--accent)) 70%, #000); }
+.chip { background: color-mix(in srgb, var(--c, var(--accent)) 70%, #000); }
 .badge.week { background: #007a91; }
 .focus { background: color-mix(in srgb, var(--c, var(--accent)) 70%, #000); }
 .focus-nums b.hot { color: #ffd166; }
