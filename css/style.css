@@ -441,6 +441,18 @@ body.gated .app { display: none; }
 #calSide { margin-top: 12px; }
 a.btn.sm { padding: 6px 14px; font-size: .84rem; margin-inline-start: auto; min-height: 32px; }
 .week-plan .fc-timegrid-event-short .fc-event-time { display: none; }
-.new-task { margin-bottom: 16px; border: 2px solid var(--accent); }
-.new-task p { margin: 6px 0; }
+
+/* alerts: bell in the header, list on its own screen */
+header.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.bell { position: relative; flex: none; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); font-size: 1.2rem; cursor: pointer; }
+.bell.active { border-color: var(--accent); }
+.bell .dotn { position: absolute; top: -4px; inset-inline-start: -4px; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: #fff; font: 600 .7rem/18px var(--num); font-style: normal; }
+.alerts h3 { margin: 14px 0 6px; font-size: .9rem; color: var(--muted); }
+.new-task { border-bottom: 1px solid var(--line); padding: 10px 0; }
+.new-task p { margin: 4px 0; }
 .new-task a.btn.sm { margin-inline-start: 0; }
+.msg-group > summary { cursor: pointer; padding: 9px 0; border-bottom: 1px solid var(--line); }
+@media (max-width: 1080px) {
+  .bell { position: fixed; z-index: 20; top: 10px; inset-inline-end: 10px; }
+  body[data-view="alerts"] #focus { display: none; }
+}

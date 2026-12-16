@@ -774,7 +774,7 @@
         items.push({ ...it, start: hhmm(a), end: hhmm(a + len) });
       }
       const used = new Set(items.map((x) => x.id));
-      queue = queue.filter((x) => !used.has(x.id));
+      if (!o.repeat) queue = queue.filter((x) => !used.has(x.id)); // repeat: חלופות לאותו פריט, אחת בכל יום
       out.push({ date, sessions, busy, approved, items });
     }
     return out;

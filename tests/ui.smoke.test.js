@@ -324,16 +324,20 @@ async function scenarios() {
 
   await test("a new task raises an alert with a suggested slot, and it can be dismissed", async () => {
     await open(`demo=1&${PIN}&tab=tasks`);
-    ok(await evaluate(`!document.querySelector(".new-task")`), "alert shown before anything was added");
+    ok(await evaluate(`!document.querySelector("#bell .dotn")`), "badge shown before anything was added");
     await evaluate(`(() => { const f = document.getElementById("addTask"); f.title.value = "משימת בדיקה"; f.requestSubmit(); return true; })()`);
+    await until(() => evaluate(`!!document.querySelector("#bell .dotn")`), "bell badge");
+    await click("#bell");
     await until(() => evaluate(`(() => { const c = document.querySelector(".new-task"); return !!c && c.textContent.includes("משימת בדיקה") && !!c.querySelector("[data-planlink]"); })()`), "new task alert");
+    ok(await evaluate(`!!document.querySelector(".new-task [data-otherslot]")`), "no other-time button");
     await click(".new-task [data-known]");
     await until(() => evaluate(`!document.querySelector(".new-task")`), "alert dismissed");
+    ok(await evaluate(`!document.querySelector("#bell .dotn")`), "badge still shown");
     noErrors();
   });
 
   await test("no horizontal scroll at 375px on any tab", async () => {
-    for (const t of ["today", "schedule", "courses", "grades", "settings"]) {
+    for (const t of ["today", "schedule", "courses", "grades", "settings", "alerts"]) {
       await open(`demo=1&${PIN}&tab=${t}`, { width: 375, height: 812, mobile: true });
       await wait(150);
       const m = await evaluate(`({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth })`);

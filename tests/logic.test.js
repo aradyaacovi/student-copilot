@@ -541,6 +541,7 @@ test("suggestWeek: לא על זמן תפוס, לא אחרי המועד, בלי �
   assert.deepEqual(week[0].items.map((x) => [x.id, x.start, x.end]), [["a", "11:00", "13:00"], ["b", "13:00", "15:00"]]);
   assert.ok(week.every((d) => !d.items.some((x) => x.id === "c")));
   assert.equal(week[1].approved.length, 1);
+  assert.ok(L.suggestWeek([list[2]], { now, repeat: true }).filter((d) => d.items.length).length > 1, "חלופות בימים אחרים");
   assert.equal(L.busyFromRow({ start_time: "10:00", end_time: "11:00" }).study, false);
 });
 test("gcalLink: תאריך, שעות ואזור זמן", () => {

@@ -260,21 +260,36 @@
   }
 
   const inboxIcon = { brief: "☀️", weekly: "🗓️", reminder: "⏰", alert: "⚠️", review: "❓" };
-  function inboxCard() {
-    if (!cloud.user) return "";
-    const items = remote.inbox.slice(0, 8);
-    const unread = remote.inbox.filter((m) => !m.read).length;
-    const reviewIds = new Set((remote.review || []).map((r) => r.id));
-    const health = L.syncHealth(remote.sync, now);
-    return `<div class="card span inbox">
-      <div class="row"><h3>📬 עדכונים מהאוטומציות ${unread ? `<span class="badge now">${unread} חדשים</span>` : ""}</h3><span class="spacer"></span>
-        <button class="link small" data-cloud="refresh">רענון</button> ${unread ? `<button class="link small" data-cloud="readAll">סימון הכול כנקרא</button>` : ""}</div>
-      ${health.status === "stale" || health.status === "failing" ? `<div class="warn small">⚠️ ${esc(health.text)}</div>` : ""}
-      ${items.length ? items.map((m) => `<details class="msg ${m.read ? "" : "unread"}" ${!m.read && (m.kind === "brief" || m.kind === "review") ? "open" : ""}>
-        <summary>${inboxIcon[m.kind] || "•"} <b>${esc(m.title)}</b> <span class="muted small">${new Date(m.created_at).toLocaleString("he-IL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}</span></summary>
-        <div class="msg-body">${esc(m.body)}</div>
-        ${m.kind === "review" && reviewIds.has(m.ref_id) ? `<div class="row"><button class="btn" data-cloud="approve" data-id="${m.ref_id}">לאשר ולעדכן את הלו״ז</button><button class="btn ghost" data-cloud="reject" data-id="${m.ref_id}">לא נכון</button></div>` : ""}
-      </details>`).join("") : `<div class="empty">עוד אין עדכונים. כשהאוטומציות ירוצו, התדריכים וההתראות יופיעו כאן.</div>`}
+  const msgTime = (m) => new Date(m.created_at).toLocaleString("he-IL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
+  const KIND_LABEL = { brief: "תדריכים", weekly: "סיכומים שבועיים", reminder: "תזכורות", alert: "התראות מהמייל ומהמודל", review: "שינויים לבדיקה" };
+  const badSync = () => { const h = L.syncHealth(remote.sync, now); return cloud.user && (h.status === "stale" || h.status === "failing") ? h.text : ""; };
+  const reviewIds = () => new Set((remote.review || []).map((r) => r.id));
+  const alertCount = (fresh) => fresh.length + remote.inbox.filter((m) => !m.read).length + (badSync() ? 1 : 0);
+
+  const msgRow = (m, decide) => `<details class="msg ${m.read ? "" : "unread"}" data-msg="${esc(m.id)}">
+      <summary>${inboxIcon[m.kind] || "•"} <b>${esc(m.title)}</b> <span class="muted small">${msgTime(m)}</span></summary>
+      <div class="msg-body">${esc(m.body)}</div>
+      ${decide ? `<div class="row"><button class="btn" data-cloud="approve" data-id="${m.ref_id}">לאשר ולעדכן את הלו״ז</button><button class="btn ghost" data-cloud="reject" data-id="${m.ref_id}">לא נכון</button></div>` : ""}
+    </details>`;
+
+  // מרכז ההתראות: קודם מה שמחכה להחלטה, אחר כך עדכונים (שלושה ומעלה מאותו סוג מקובצים)
+  function viewAlerts() {
+    const fresh = freshItems(), pending = reviewIds();
+    const decide = remote.inbox.filter((m) => m.kind === "review" && pending.has(m.ref_id));
+    const rest = remote.inbox.filter((m) => !decide.includes(m)).slice(0, 20);
+    const groups = {};
+    for (const m of rest) (groups[m.kind] = groups[m.kind] || []).push(m);
+    const updates = Object.entries(groups).map(([kind, list]) => list.length < 3 ? list.map((m) => msgRow(m)).join("")
+      : `<details class="msg-group"><summary>${inboxIcon[kind] || "•"} <b>${list.length} ${KIND_LABEL[kind] || "עדכונים"}</b>${list.some((m) => !m.read) ? ` <span class="badge now">חדש</span>` : ""}</summary>${list.map((m) => msgRow(m)).join("")}</details>`).join("");
+    const warn = badSync();
+    const waiting = fresh.map(newTaskRow).join("") + decide.map((m) => msgRow(m, true)).join("") + (warn ? `<div class="warn small">⚠️ ${esc(warn)}</div>` : "");
+    const askPermission = !DEMO && "Notification" in window && Notification.permission === "default";
+    return `<div class="card alerts">
+      <div class="row" style="gap:10px">${cloud.user ? `<button class="link small" data-cloud="refresh">רענון</button>` : ""}<span class="spacer"></span>${remote.inbox.some((m) => !m.read) ? `<button class="link small" data-cloud="readAll">סימון הכול כנקרא</button>` : ""}</div>
+      ${waiting ? `<h3>מחכה להחלטה שלך</h3>${waiting}` : ""}
+      ${updates ? `<h3>עדכונים</h3>${updates}` : ""}
+      ${waiting || updates ? "" : `<div class="empty">אין התראות. משימה או עדכון חדשים יופיעו כאן.</div>`}
+      ${askPermission ? `<button class="link small" data-notify>להפעיל התראות במכשיר</button>` : ""}
     </div>`;
   }
 
@@ -380,6 +395,7 @@
 
   // ---------- views ----------
   const VIEWS = {
+    alerts: { title: "התראות", render: viewAlerts, hidden: true, parent: "today" },
     today: { title: "היום", render: viewToday },
     schedule: { title: "יומן", render: viewSchedule },
     courses: { title: "קורסים", render: viewCourses },
@@ -537,7 +553,6 @@
         ${restToday.map((i) => planRow(i, true)).join("")}
         ${plan.overload ? `<div class="warn small">⚠️ יש היום יותר ממה שנכנס בזמן הפנוי (עוד ${hoursText(plan.overload)}). שווה לדחות משהו שאינו ליום-יומיים הקרובים.</div>` : ""}
       </div>` : ""}
-      ${inboxCard()}
       ${fold("בהמשך השבוע", plan.week, false)}
       ${fold("יכול לחכות", plan.later, false)}
       <div class="row small" style="margin-top:14px"><button class="link" data-tab="tasks">+ משימה חדשה / כל המשימות</button>
@@ -628,13 +643,13 @@
 
   // ---------- הצעות שיבוץ: האפליקציה מציעה, את מאשרת במסך של Google ----------
   const studyTitle = (it) => (byId[it.courseId] ? byId[it.courseId].short + " – " : "") + (it.kind === "exam" ? "לימוד" : it.title);
-  function weekSuggestions(items, everything) {
+  function weekSuggestions(items, everything, repeat) {
     for (const [id, p] of Object.entries(state.planned)) if (p.date < todayIso) delete state.planned[id];
     const plan = L.buildPlan(items, now, { capacity: 0, paceMult: L.paceMultipliers(state.effortLog) });
     const cal = L.syncHealth(remote.sync, now).items.find((i) => i.source === "5-calendar-sync");
     const list = [...plan.today, ...plan.week, ...plan.later.filter((x) => everything || x.slack <= 10)].filter((x) => x.kind !== "review");
     return L.suggestWeek(list, {
-      now, dayEnd: data.semester.dayEnd, perDay: Number(state.dailyHours) || 4, planned: state.planned,
+      now, dayEnd: data.semester.dayEnd, perDay: Number(state.dailyHours) || 4, planned: state.planned, repeat,
       sessionsOn: (d) => L.sessionsOnDate(courses, data.semester, d),
       busyOn: (d) => (cal && cal.status === "ok" ? remote.busy.filter((r) => r.date === d).map(L.busyFromRow) : []),
     });
@@ -739,22 +754,27 @@
   }
   const markKnown = (id) => { if (state.known && !state.known.includes(id)) state.known = [...state.known, id].slice(-600); };
 
-  let slotPick = 0; // "זמן אחר": חלון ביום אחר. אין כפתור דחייה: המשימה נשארת עד שמשבצים או מסמנים שאינה רלוונטית
-  function newTaskAlert(fresh) {
-    const item = fresh[0];
-    if (!item) return "";
-    const days = weekSuggestions([item], true).filter((d) => d.items.length);
-    const day = days[slotPick % (days.length || 1)];
+  const slotPick = {}; // "זמן אחר": חלון ביום אחר. אין כפתור דחייה: המשימה נשארת עד שמשבצים או מסמנים שאינה רלוונטית
+  function newTaskRow(item) {
+    const days = weekSuggestions([item], true, true).filter((d) => d.items.length);
+    const day = days[(slotPick[item.id] || 0) % (days.length || 1)];
     const slot = day && day.items[0];
-    const askPermission = !DEMO && "Notification" in window && Notification.permission === "default";
-    return `<div class="card new-task" role="status"><h3>🔔 משימה חדשה${fresh.length > 1 ? ` <span class="muted small">(ועוד ${fresh.length - 1})</span>` : ""}</h3>
-      <p>${chip(item.courseId)} <b>${esc(item.title)}</b>${item.due ? ` <span class="muted small">· עד ${L.fmtLong(item.due)}</span>` : ""}</p>
-      <p>${slot ? `הצעה לשיבוץ: ${L.fmtLong(day.date)} <bdi dir="ltr">${slot.start}–${slot.end}</bdi>` : `<span class="muted">לא נמצא חלון פנוי השבוע.</span>`}</p>
-      <div class="row" style="gap:8px;flex-wrap:wrap">${slot ? planButton(slot, day.date, "לשבץ ביומן") : ""}
-        ${days.length > 1 ? `<button class="btn sm ghost" data-otherslot>זמן אחר</button>` : ""}
-        <button class="link small" data-known="${esc(item.id)}">לא רלוונטי</button>
-        ${askPermission ? `<button class="link small" data-notify>להפעיל התראות במכשיר</button>` : ""}</div></div>`;
+    return `<div class="new-task">
+      <p>${chip(item.courseId)} <b>משימה חדשה: ${esc(item.title)}</b>${item.due ? ` <span class="muted small">· עד ${L.fmtLong(item.due)}</span>` : ""}</p>
+      <p class="small">${slot ? `מוצע: ${L.fmtLong(day.date)} <bdi dir="ltr">${slot.start}–${slot.end}</bdi>` : `<span class="muted">לא נמצא חלון פנוי השבוע.</span>`}</p>
+      <div class="row" style="gap:8px;flex-wrap:wrap">${slot ? planButton(slot, day.date, "לשבץ") : ""}
+        ${days.length > 1 ? `<button class="btn sm ghost" data-otherslot="${esc(item.id)}">זמן אחר</button>` : ""}
+        <button class="link small" data-known="${esc(item.id)}">לא רלוונטי</button></div></div>`;
   }
+
+  document.addEventListener("toggle", (e) => {
+    const d = e.target;
+    if (!d.open || !d.dataset || !d.dataset.msg) return;
+    const m = remote.inbox.find((x) => String(x.id) === d.dataset.msg);
+    if (!m || m.read) return;
+    m.read = true; d.classList.remove("unread");
+    if (cloud.client) cloud.client.from("inbox").update({ read: true }).eq("id", m.id).then(() => {});
+  }, true);
 
   // התראה של המכשיר, פעם אחת לכל משימה. עובדת כשהאפליקציה פתוחה או ברקע
   async function notifyNew(fresh) {
@@ -769,8 +789,9 @@
 
   document.addEventListener("click", (e) => {
     const k = e.target.closest("[data-known]");
-    if (k) { slotPick = 0; markKnown(k.dataset.known); save(); return render(); }
-    if (e.target.closest("[data-otherslot]")) { slotPick++; return render(); }
+    if (k) { markKnown(k.dataset.known); save(); return render(); }
+    const o = e.target.closest("[data-otherslot]");
+    if (o) { slotPick[o.dataset.otherslot] = (slotPick[o.dataset.otherslot] || 0) + 1; return render(); }
     if (e.target.closest("[data-notify]")) Notification.requestPermission().then(() => render());
   });
 
@@ -1102,10 +1123,14 @@
     applyTheme();
     if (renderLogin()) { document.getElementById("view").innerHTML = ""; return; }
     document.body.dataset.view = state.tab;
-    const unread = remote.inbox.filter((m) => !m.read).length;
+    const fresh = freshItems(), count = alertCount(fresh);
+    const bell = document.getElementById("bell");
+    bell.innerHTML = `🔔${count ? `<em class="dotn">${count > 9 ? "9+" : count}</em>` : ""}`;
+    bell.setAttribute("aria-label", count ? `התראות, ${count} חדשות` : "התראות");
+    bell.classList.toggle("active", state.tab === "alerts");
     document.getElementById("tabs").innerHTML = Object.entries(VIEWS).filter(([, v]) => !v.hidden)
       .map(([k, v]) => `<button data-tab="${k}" class="${k === state.tab || VIEWS[state.tab].parent === k ? "active" : ""}" title="${v.title}">
-        <i>${ICONS[k] || ""}</i><span>${v.title}</span>${k === "today" && unread ? `<em class="dotn">${unread}</em>` : ""}</button>`).join("");
+        <i>${ICONS[k] || ""}</i><span>${v.title}</span></button>`).join("");
     document.getElementById("railFoot").innerHTML =
       `<button data-tab="settings" class="${state.tab === "settings" ? "active" : ""}" title="הגדרות"><i>${ICONS.settings}</i><span>הגדרות</span></button>
        <button data-action="theme" title="מצב כהה / בהיר"><i>${document.documentElement.dataset.theme === "dark" ? "☀" : "☾"}</i><span>${document.documentElement.dataset.theme === "dark" ? "בהיר" : "כהה"}</span></button>`;
@@ -1120,9 +1145,8 @@
     renderFocus();
     renderQuestion();
     const v = VIEWS[state.tab];
-    const fresh = freshItems();
     notifyNew(fresh);
-    document.getElementById("view").innerHTML = `<h2 class="sr-only">${v.title}</h2>` + (state.tab === "settings" ? "" : newTaskAlert(fresh)) + (v.parent ? `<button class="link back" data-tab="${v.parent}">→ חזרה ל${VIEWS[v.parent].title}</button>` : "") + v.render();
+    document.getElementById("view").innerHTML = `<h2 class="sr-only">${v.title}</h2>` + (v.parent ? `<button class="link back" data-tab="${v.parent}">→ חזרה ל${VIEWS[v.parent].title}</button>` : "") + v.render();
     mountCalendar();
   }
 
@@ -1257,6 +1281,7 @@
         id: "t" + Date.now(), title: f.get("title"), courseId: f.get("courseId") || null,
         date: f.get("date") || null, time: f.get("time") || null, weight: Number(f.get("weight")) || 0, hours: Number(f.get("hours")) || 0,
       });
+      toast("נוספה ✓ הצעה לשיבוץ מחכה מאחורי הפעמון 🔔");
     } else if (e.target.id === "addNote") {
       (state.notes[summaryCourse] = state.notes[summaryCourse] || []).push({
         session: f.get("session"), title: f.get("title"), date: f.get("date"), link: f.get("link"),
