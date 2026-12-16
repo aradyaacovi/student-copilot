@@ -220,6 +220,7 @@ async function scenarios() {
   await test("ticking 'seen' on a course page is saved in localStorage", async () => {
     await open(`${PIN}&tab=courses`);
     ok(await click("#view [data-course]"), "no course link");
+    ok(await click(".dash-tabs [data-ctab='seen']"), "no sessions tab");
     await until(() => evaluate(`!!document.querySelector("#view input[data-seen]:not(:checked)")`), "course page");
     const key = await evaluate(`document.querySelector("#view input[data-seen]:not(:checked)").dataset.seen`);
     await evaluate(`document.querySelector("#view input[data-seen]:not(:checked)").click()`);
@@ -333,6 +334,30 @@ async function scenarios() {
     noErrors();
   });
 
+  await test("course page: dashboard tabs work and a group member is saved", async () => {
+    await open(`${PIN}&tab=course`);
+    ok(await evaluate(`document.querySelectorAll(".course-dash .ring").length === 3`), "rings missing");
+    ok(await click(".dash-tabs [data-ctab='grades']"), "no grades tab");
+    ok(await evaluate(`(() => { const r = document.querySelector("#exRange"); if (!r) return false; const read = () => document.querySelector("#exTotal").textContent; r.value = "0"; r.dispatchEvent(new Event("input", { bubbles: true })); const low = read(); r.value = "100"; r.dispatchEvent(new Event("input", { bubbles: true })); return Number(read()) > Number(low); })()`), "what-if slider does not change the grade");
+    ok(await click(".dash-tabs [data-ctab='subs']"), "no submissions tab");
+    ok(await evaluate(`(() => { const i = document.querySelector("[data-group^='course|']"); if (!i) return false; i.value = "דנה"; i.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`), "no group input");
+    await until(async () => { const v = await stored(); return v && Object.values(v.groups || {}).includes("דנה"); }, "group saved");
+    ok(await evaluate(`(() => { const f = document.querySelector("[data-fold^='group|']"); f.open = true; return true; })()`), "no group section");
+    await wait(100);
+    await evaluate(`(() => { const i = document.querySelector("[data-group^='course|']"); i.value = "יואב"; i.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+    ok(await evaluate(`document.querySelector("[data-fold^='group|']").open`), "group section closed after saving");
+    noErrors();
+  });
+
+  await test("a missing weight can be filled in on the course page", async () => {
+    const data = JSON.stringify({ dataOverride: { semester: { name: "בדיקה", start: "2026-10-01", end: "2027-01-31", dayEnd: "19:30" }, courses: [{ id: "x", name: "קורס", short: "קורס", code: "1", credits: 3, color: "#336699", components: [], sessions: [] }], deadlines: [{ id: "d1", courseId: "x", title: "עבודה", kind: "submission", date: "2026-11-30" }] }, tab: "course", courseId: "x" });
+    await open(PIN, { seed: data });
+    ok(await evaluate(`(() => { const i = document.querySelector("[data-weight$='|x|עבודה']"); if (!i) return false; i.value = "15"; i.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`), "no weight input");
+    await until(async () => { const v = await stored(); return v && v.weights && Object.values(v.weights)[0] === 15; }, "weight saved");
+    ok(await evaluate(`document.querySelector("[data-weight$='|x|עבודה']").value === "15"`), "weight not shown after render");
+    noErrors();
+  });
+
   await test("calendar list view does not widen the page on a phone", async () => {
     await open(`demo=1&${PIN}&tab=schedule`, { width: 375, height: 812, mobile: true });
     ok(await click(".fc-listWeek-button"), "no list button");
@@ -343,7 +368,7 @@ async function scenarios() {
   });
 
   await test("no horizontal scroll at 375px on any tab", async () => {
-    for (const t of ["today", "schedule", "courses", "grades", "settings", "alerts"]) {
+    for (const t of ["today", "schedule", "courses", "grades", "settings", "alerts", "course"]) {
       await open(`demo=1&${PIN}&tab=${t}`, { width: 375, height: 812, mobile: true });
       await wait(150);
       const m = await evaluate(`({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth })`);
