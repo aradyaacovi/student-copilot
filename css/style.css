@@ -426,6 +426,7 @@ body.gated .app { display: none; }
   --fc-button-bg-color: transparent; --fc-button-border-color: var(--line); --fc-button-text-color: var(--ink); --fc-button-hover-bg-color: var(--line); --fc-button-hover-border-color: var(--line);
   --fc-button-active-bg-color: var(--accent); --fc-button-active-border-color: var(--accent); }
 .week-plan .fc { font-size: .82rem; }
+#cal { position: relative; overflow: clip; } /* תצוגת הרשימה מסתירה כותרת הרחק מחוץ לדף */
 .week-plan .fc .fc-toolbar { flex-wrap: wrap; gap: 6px; }
 .week-plan .fc .fc-toolbar-title { font-size: 1rem; }
 .week-plan .fc .fc-timegrid-slot { height: 1.9em; }

@@ -680,7 +680,7 @@
     for (let d = new Date(range.start); d < range.end; d = L.addDays(d, 1)) {
       const date = dayOf(d);
       const sessions = L.sessionsOnDate(courses, data.semester, date).filter((x) => !x.cancelled);
-      sessions.forEach((x) => add(date, x, `${x.course.short} · ${L.SESSION_LABEL[x.session.type]}`, x.course.color, "class"));
+      sessions.forEach((x) => add(date, x, `${x.course.short} · ${L.SESSION_LABEL[x.session.type]}`, x.course.color, "class", { extendedProps: { movable: !!(x.session.recorded || x.session.online) } }));
       const busy = cal && cal.status === "ok" ? remote.busy.filter((r) => r.date === date).map(L.busyFromRow) : [];
       // אירוע ביומן שהוא בעצם השיעור עצמו לא מוצג פעמיים
       L.dropSessionEchoes(busy, sessions.map((x) => ({ ...x, session: { recorded: true } })))
@@ -719,6 +719,8 @@
       events: (range, done) => done(calendarEvents(range)),
       datesSet: (info) => { calView = info.view.type; calDate = dayOf(info.view.currentStart); calendarSide(info.view.currentStart, info.view.currentEnd); },
       eventDidMount: (info) => info.el.style.setProperty("--c", info.event.backgroundColor),
+      // אי אפשר לגרור הצעה על שיעור בקמפוס, על זמן תפוס או לעבר. הרצאה מוקלטת או בזום אפשר להזיז
+      eventOverlap: (still) => !!still.extendedProps.movable, eventAllow: (span) => span.start >= now,
       eventDrop: moveIdea, eventResize: moveIdea,
     });
     calendar.render();

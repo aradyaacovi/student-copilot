@@ -333,6 +333,15 @@ async function scenarios() {
     noErrors();
   });
 
+  await test("calendar list view does not widen the page on a phone", async () => {
+    await open(`demo=1&${PIN}&tab=schedule`, { width: 375, height: 812, mobile: true });
+    ok(await click(".fc-listWeek-button"), "no list button");
+    await wait(200);
+    const m = await evaluate(`({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth })`);
+    ok(m.sw <= m.cw, `list view: page is ${m.sw}px wide in ${m.cw}px`);
+    noErrors();
+  });
+
   await test("no horizontal scroll at 375px on any tab", async () => {
     for (const t of ["today", "schedule", "courses", "grades", "settings", "alerts"]) {
       await open(`demo=1&${PIN}&tab=${t}`, { width: 375, height: 812, mobile: true });
