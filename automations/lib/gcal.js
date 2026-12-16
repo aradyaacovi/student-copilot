@@ -3,7 +3,7 @@
 // פרטיות: מבקשים מ-Google רק שעות וסטטוס. כותרות, מיקומים ומשתתפים לא מגיעים לכאן בכלל.
 
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
-const EVENTS_FIELDS = "nextPageToken,items(status,transparency,start,end,extendedProperties/private)";
+const EVENTS_FIELDS = "nextPageToken,items(id,status,transparency,start,end,extendedProperties/private)";
 
 /** מחליף את אסימון הרענון (שנשמר כסוד) באסימון גישה קצר טווח. */
 async function accessToken(http, env) {
@@ -27,7 +27,7 @@ async function accessToken(http, env) {
 }
 
 /** שולף אירועים בטווח. singleEvents מפרק אירועים חוזרים למופעים בודדים. */
-async function fetchEvents(http, token, calendarId, timeMin, timeMax) {
+async function fetchEvents(http, token, calendarId, timeMin, timeMax, search) {
   const items = [];
   let pageToken = "";
   for (let page = 0; page < 5; page++) {
@@ -35,6 +35,7 @@ async function fetchEvents(http, token, calendarId, timeMin, timeMax) {
       singleEvents: "true", orderBy: "startTime", maxResults: "250", timeMin, timeMax, fields: EVENTS_FIELDS,
     });
     if (pageToken) q.set("pageToken", pageToken);
+    if (search) q.set("q", search);
     const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId || "primary")}/events?${q}`;
     const res = await http({ method: "GET", url, headers: { Authorization: "Bearer " + token }, json: true });
     items.push(...((res && res.items) || []));
@@ -42,6 +43,30 @@ async function fetchEvents(http, token, calendarId, timeMin, timeMax) {
     if (!pageToken) break;
   }
   return items;
+}
+
+const EXAM_TERMS = ["מבחן", "בוחן", "הגנה"];
+
+/** מילת החיפוש לכל קורס. כינוי עם ראשי תיבות ("ניתוח מ״מ") לא יופיע כך ביומן, ולכן מחפשים את המילה הראשונה. */
+const studyTerms = (courses) => [...new Set((courses || []).map((c) => String((c && c.short) || "").trim()).filter(Boolean)
+  .map((s) => (/["״]/.test(s) ? s.split(/\s+/)[0] : s)))];
+
+/**
+ * מסיר בלוקי לימוד (אירוע שמזכיר קורס) מרשימת האירועים: זה זמן ללמידה, לא זמן תפוס. שיעורים בקמפוס נספרים מקובץ הסמסטר.
+ * מבחנים והגנות נשארים תפוסים. החיפוש נעשה אצל Google ומחזיר רק מזהים ושעות, כך שכותרות לא מגיעות לכאן.
+ */
+async function dropStudyBlocks(http, token, calendarId, events, courses, timeMin, timeMax) {
+  const ids = async (terms) => {
+    const found = new Set();
+    for (const t of terms) for (const e of await fetchEvents(http, token, calendarId, timeMin, timeMax, t)) found.add(e.id);
+    return found;
+  };
+  const terms = studyTerms(courses);
+  if (!terms.length) return events;
+  const study = await ids(terms);
+  if (!study.size) return events;
+  const exams = await ids(EXAM_TERMS);
+  return events.filter((e) => !study.has(e.id) || exams.has(e.id));
 }
 
 /** שורות לטבלת calendar_busy: קטעי זמן תפוס לכל יום מ-fromIso ו-days ימים קדימה. */
@@ -142,4 +167,4 @@ async function deleteBlockEvent(http, token, calendarId, eventId) {
   }
 }
 
-module.exports = { accessToken, fetchEvents, busyRows, TOKEN_URL, createCalendar, assertWriteCalendar, eventBody, getBlockEvent, upsertBlockEvent, patchBlockEvent, deleteBlockEvent };
+module.exports = { accessToken, fetchEvents, busyRows, studyTerms, dropStudyBlocks, TOKEN_URL, createCalendar, assertWriteCalendar, eventBody, getBlockEvent, upsertBlockEvent, patchBlockEvent, deleteBlockEvent };

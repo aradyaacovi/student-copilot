@@ -85,7 +85,10 @@ const timeMin = new Date(now.getTime() - 24 * 3600 * 1000).toISOString();
 const timeMax = new Date(now.getTime() + (DAYS + 1) * 24 * 3600 * 1000).toISOString();
 const events = await Gcal.fetchEvents(http, token, $env.GOOGLE_CALENDAR_ID || "primary", timeMin, timeMax);
 const today = L.iso(now);
-const rows = Gcal.busyRows(events, today, DAYS, L);
+// בלוקי לימוד ביומן הם זמן פנוי. בלי נתוני סמסטר בענן ממשיכים כרגיל.
+const courses = await Common.loadContext(supa, ENV.user, L).then((c) => c.base.courses, () => []);
+const busy = await Gcal.dropStudyBlocks(http, token, $env.GOOGLE_CALENDAR_ID || "primary", events, courses, timeMin, timeMax);
+const rows = Gcal.busyRows(busy, today, DAYS, L);
 // מחליפים את הטווח כולו: קודם מוחקים מהיום והלאה, ואז כותבים את מה שנקרא עכשיו
 await supa.remove("calendar_busy", \`user_id=eq.\${ENV.user}&date=gte.\${today}\`);
 await supa.upsert("calendar_busy", withUser(rows), "user_id,date,start_time,end_time", "ignore");
