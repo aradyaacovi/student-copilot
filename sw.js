@@ -5,7 +5,7 @@
  * is never a reload behind. Images: cache first, since they do not change under the same name.
  * Supabase requests are never cached – a stale deadline is worse than an offline message.
  */
-const VERSION = "v39";
+const VERSION = "v40";
 const SHELL = "shell-" + VERSION;
 const RUNTIME = "runtime-" + VERSION;
 
@@ -42,6 +42,12 @@ const isShell = (url) =>
   url.origin === self.location.origin &&
   !url.pathname.includes("/docs/") &&
   (url.pathname.endsWith("/") || /\.(html|css|js|png|svg|webmanifest)$/.test(url.pathname));
+
+// לחיצה על התראה פותחת את האפליקציה
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: "window" }).then((list) => (list[0] ? list[0].focus() : self.clients.openWindow("./"))));
+});
 
 self.addEventListener("fetch", (e) => {
   const { request } = e;

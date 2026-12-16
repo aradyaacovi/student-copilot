@@ -322,6 +322,16 @@ async function scenarios() {
     noErrors();
   });
 
+  await test("a new task raises an alert with a suggested slot, and it can be dismissed", async () => {
+    await open(`demo=1&${PIN}&tab=tasks`);
+    ok(await evaluate(`!document.querySelector(".new-task")`), "alert shown before anything was added");
+    await evaluate(`(() => { const f = document.getElementById("addTask"); f.title.value = "משימת בדיקה"; f.requestSubmit(); return true; })()`);
+    await until(() => evaluate(`(() => { const c = document.querySelector(".new-task"); return !!c && c.textContent.includes("משימת בדיקה") && !!c.querySelector("[data-planlink]"); })()`), "new task alert");
+    await click(".new-task [data-known]");
+    await until(() => evaluate(`!document.querySelector(".new-task")`), "alert dismissed");
+    noErrors();
+  });
+
   await test("no horizontal scroll at 375px on any tab", async () => {
     for (const t of ["today", "schedule", "courses", "grades", "settings"]) {
       await open(`demo=1&${PIN}&tab=${t}`, { width: 375, height: 812, mobile: true });

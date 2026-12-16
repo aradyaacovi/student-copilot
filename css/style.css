@@ -441,3 +441,6 @@ body.gated .app { display: none; }
 #calSide { margin-top: 12px; }
 a.btn.sm { padding: 6px 14px; font-size: .84rem; margin-inline-start: auto; min-height: 32px; }
 .week-plan .fc-timegrid-event-short .fc-event-time { display: none; }
+.new-task { margin-bottom: 16px; border: 2px solid var(--accent); }
+.new-task p { margin: 6px 0; }
+.new-task a.btn.sm { margin-inline-start: 0; }

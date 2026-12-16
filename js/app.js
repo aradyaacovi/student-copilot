@@ -6,7 +6,7 @@
 
   // ---------- state ----------
   const state = Object.assign(
-    { seen: {}, done: {}, reviewed: {}, grades: {}, tasks: [], notes: {}, moodle: { at: null, grades: {} }, previous: null, dataOverride: null, target: 85, assume: 85, tab: "today", theme: "auto", reviews: true, courseId: null, snooze: {}, dailyHours: 4, questions: {}, planned: {} },
+    { seen: {}, done: {}, reviewed: {}, grades: {}, tasks: [], notes: {}, moodle: { at: null, grades: {} }, previous: null, dataOverride: null, target: 85, assume: 85, tab: "today", theme: "auto", reviews: true, courseId: null, snooze: {}, dailyHours: 4, questions: {}, planned: {}, known: null },
     new URLSearchParams(location.search).has("demo") ? {} : JSON.parse(localStorage.getItem(STORE) || "{}")
   );
   if (new URLSearchParams(location.search).has("demo") && window.SAMPLE_DATA.demoState) Object.assign(state, JSON.parse(JSON.stringify(window.SAMPLE_DATA.demoState)));
@@ -129,7 +129,7 @@
   // ---------- cloud (Supabase) ----------
   const cfg = window.COPILOT_CONFIG || {};
   const cloud = { client: null, user: null, status: "off", error: "" };
-  const STATE_KEYS = ["snooze", "dailyHours", "seen", "done", "reviewed", "grades", "tasks", "notes", "moodle", "previous", "target", "assume", "reviews", "log", "calWrite", "effortLog", "questions", "planned"];
+  const STATE_KEYS = ["snooze", "dailyHours", "seen", "done", "reviewed", "grades", "tasks", "notes", "moodle", "previous", "target", "assume", "reviews", "log", "calWrite", "effortLog", "questions", "planned", "known"];
 
   async function cloudInit() {
     if (DEMO || !cfg.supabaseUrl || !cfg.supabaseAnonKey) return;
@@ -607,7 +607,6 @@
     const tiers = L.prioritize(allTaskItems(), now);
     const icons = { now: "🔴", soon: "🟠", week: "🔵", later: "⚪" };
     return `
-      ${newTaskCard()}
       <div class="card" style="margin-bottom:16px">
         <h3>➕ משימה חדשה</h3>
         <form class="row" id="addTask">
@@ -628,7 +627,6 @@
   }
 
   // ---------- הצעות שיבוץ: האפליקציה מציעה, את מאשרת במסך של Google ----------
-  let lastAdded = null;
   const studyTitle = (it) => (byId[it.courseId] ? byId[it.courseId].short + " – " : "") + (it.kind === "exam" ? "לימוד" : it.title);
   function weekSuggestions(items, everything) {
     for (const [id, p] of Object.entries(state.planned)) if (p.date < todayIso) delete state.planned[id];
@@ -724,14 +722,53 @@
     if (b && calendar) calendar.changeView("timeGridDay", b.dataset.calday);
   });
 
-  // משימה שזה עתה נוספה: הצעה אחת, מיד
-  function newTaskCard() {
-    const item = lastAdded && planItems().find((i) => i.id === lastAdded);
-    if (!item || state.planned[item.id]) return "";
-    const day = weekSuggestions([item], true).find((d) => d.items.length);
-    return `<div class="card" style="margin-bottom:16px"><h3>🗓️ להכניס ליומן?</h3>
-      <div class="row">${day ? `<span><b>${esc(item.title)}</b> · ${L.fmtLong(day.date)} <bdi dir="ltr">${day.items[0].start}–${day.items[0].end}</bdi></span><span class="spacer"></span>${planButton(day.items[0], day.date, "לשבץ")}` : `<span class="muted">לא נמצא חלון פנוי השבוע.</span>`}</div></div>`;
+  // ---------- משימה חדשה: התראה והצעת שיבוץ, מכל מקור (ידני, מודל, מייל, קובץ) ----------
+  const incomingItems = () => {
+    const mine = new Set([...deadlineItems(), ...state.tasks].map((x) => x.id));
+    return planItems().filter((x) => x.kind !== "review" && mine.has(x.id));
+  };
+
+  function freshItems() {
+    // לפני שההתחברות לענן הסתיימה לא קובעים מה "כבר מוכר", כדי לא להציף בהתראות על כל מה שיש
+    if (!DEMO && cfg.supabaseUrl && !cloud.user) return [];
+    if (!DEMO && source === "sample") return [];
+    const items = incomingItems();
+    if (!state.known) { state.known = items.map((x) => x.id); save(); return []; }
+    const known = new Set(state.known);
+    return items.filter((x) => !known.has(x.id) && !state.planned[x.id]);
   }
+  const markKnown = (id) => { if (state.known && !state.known.includes(id)) state.known = [...state.known, id].slice(-600); };
+
+  function newTaskAlert(fresh) {
+    const item = fresh[0];
+    if (!item) return "";
+    const day = weekSuggestions([item], true).find((d) => d.items.length);
+    const slot = day && day.items[0];
+    const askPermission = !DEMO && "Notification" in window && Notification.permission === "default";
+    return `<div class="card new-task" role="status"><h3>🔔 משימה חדשה${fresh.length > 1 ? ` <span class="muted small">(ועוד ${fresh.length - 1})</span>` : ""}</h3>
+      <p>${chip(item.courseId)} <b>${esc(item.title)}</b>${item.due ? ` <span class="muted small">· עד ${L.fmtLong(item.due)}</span>` : ""}</p>
+      <p>${slot ? `הצעה לשיבוץ: ${L.fmtLong(day.date)} <bdi dir="ltr">${slot.start}–${slot.end}</bdi>` : `<span class="muted">לא נמצא חלון פנוי השבוע.</span>`}</p>
+      <div class="row" style="gap:8px;flex-wrap:wrap">${slot ? planButton(slot, day.date, "לשבץ ביומן") : ""}
+        <button class="btn sm ghost" data-known="${esc(item.id)}">לא עכשיו</button>
+        ${askPermission ? `<button class="link small" data-notify>להפעיל התראות במכשיר</button>` : ""}</div></div>`;
+  }
+
+  // התראה של המכשיר, פעם אחת לכל משימה. עובדת כשהאפליקציה פתוחה או ברקע
+  async function notifyNew(fresh) {
+    if (DEMO || !fresh.length || !("Notification" in window) || Notification.permission !== "granted" || !navigator.serviceWorker) return;
+    const key = "studentCopilot.notified", sent = JSON.parse(localStorage.getItem(key) || "[]");
+    const next = fresh.filter((x) => !sent.includes(x.id));
+    if (!next.length) return;
+    localStorage.setItem(key, JSON.stringify([...sent, ...next.map((x) => x.id)].slice(-300)));
+    const reg = await navigator.serviceWorker.ready;
+    reg.showNotification(next.length > 1 ? `${next.length} משימות חדשות` : "משימה חדשה", { body: next[0].title + " · יש הצעה לשיבוץ", tag: "new-task", dir: "rtl", lang: "he", icon: "icons/icon-192.png" });
+  }
+
+  document.addEventListener("click", (e) => {
+    const k = e.target.closest("[data-known]");
+    if (k) { markKnown(k.dataset.known); save(); return render(); }
+    if (e.target.closest("[data-notify]")) Notification.requestPermission().then(() => render());
+  });
 
   // היומן של Google הוא הלו״ז. כאן: הצעות שיבוץ, פתיחה שלו, מצב הסנכרון והמועדים הקרובים.
   function viewSchedule() {
@@ -1079,7 +1116,9 @@
     renderFocus();
     renderQuestion();
     const v = VIEWS[state.tab];
-    document.getElementById("view").innerHTML = `<h2 class="sr-only">${v.title}</h2>` + (v.parent ? `<button class="link back" data-tab="${v.parent}">→ חזרה ל${VIEWS[v.parent].title}</button>` : "") + v.render();
+    const fresh = freshItems();
+    notifyNew(fresh);
+    document.getElementById("view").innerHTML = `<h2 class="sr-only">${v.title}</h2>` + (state.tab === "settings" ? "" : newTaskAlert(fresh)) + (v.parent ? `<button class="link back" data-tab="${v.parent}">→ חזרה ל${VIEWS[v.parent].title}</button>` : "") + v.render();
     mountCalendar();
   }
 
@@ -1200,7 +1239,7 @@
   // שיבוץ: הקישור נפתח כרגיל, וכאן רק זוכרים מה שובץ
   document.addEventListener("click", (e) => {
     const a = e.target.closest("[data-planlink]"), un = e.target.closest("[data-unplan]");
-    if (a) state.planned[a.dataset.planlink] = { date: a.dataset.date, start: a.dataset.start, end: a.dataset.end };
+    if (a) { markKnown(a.dataset.planlink); state.planned[a.dataset.planlink] = { date: a.dataset.date, start: a.dataset.start, end: a.dataset.end }; }
     else if (un) delete state.planned[un.dataset.unplan];
     else return;
     setTimeout(() => { save(); render(); }, 0);
@@ -1214,7 +1253,6 @@
         id: "t" + Date.now(), title: f.get("title"), courseId: f.get("courseId") || null,
         date: f.get("date") || null, time: f.get("time") || null, weight: Number(f.get("weight")) || 0, hours: Number(f.get("hours")) || 0,
       });
-      lastAdded = state.tasks[state.tasks.length - 1].id;
     } else if (e.target.id === "addNote") {
       (state.notes[summaryCourse] = state.notes[summaryCourse] || []).push({
         session: f.get("session"), title: f.get("title"), date: f.get("date"), link: f.get("link"),
