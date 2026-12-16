@@ -319,6 +319,12 @@ window.SAMPLE_DATA = {
       "kind": "submission"
     },
     {
+      "date": "2026-12-08",
+      "courseId": "stats",
+      "title": "דוח מסכם (המשקל עוד לא פורסם)",
+      "kind": "submission"
+    },
+    {
       "date": "2026-12-15",
       "time": "23:55",
       "courseId": "ops",
@@ -368,12 +374,17 @@ window.SAMPLE_DATA = {
     {
       "id": "ops-team",
       "text": "לסגור צוות לפרויקט",
-      "courseId": "ops"
+      "courseId": "ops",
+      "question": "סגרת צוות לפרויקט?",
+      "answers": ["כן, יש צוות"]
     },
     {
       "id": "econ-topic",
       "text": "לבחור נושא לעבודה המסכמת",
-      "courseId": "econ"
+      "courseId": "econ",
+      "question": "בחרת נושא לעבודה המסכמת?",
+      "answers": ["כן, בחרתי"],
+      "urgentFrom": "2026-12-01"
     }
   ],
   "rules": [
