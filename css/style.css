@@ -461,7 +461,8 @@ header.top { display: flex; align-items: center; justify-content: space-between;
 .msg-group > summary { cursor: pointer; padding: 9px 0; border-bottom: 1px solid var(--line); }
 @media (max-width: 1080px) {
   .bell { position: absolute; z-index: 20; top: 10px; inset-inline-end: 10px; }
-  body[data-view="alerts"] #focus, body[data-view="course"] #focus, body[data-view="courses"] #focus { display: none; }
+  .bell.chat-btn { inset-inline-end: 62px; }
+  body[data-view="alerts"] #focus, body[data-view="course"] #focus, body[data-view="courses"] #focus, body[data-view="chat"] #focus { display: none; }
 }
 
 /* ---------- דף קורס: דשבורד ---------- */
@@ -541,3 +542,13 @@ input.round:checked::after { content: "✓"; color: #17151f; font-size: 14px; fo
   .today-hero { display: block; }
   body[data-view="today"] #focus { display: none; }
 }
+
+/* ---------- שאלה מהירה ---------- */
+.chat { max-width: 620px; margin-inline: auto; }
+.chat-log { display: grid; gap: 10px; margin-bottom: 14px; }
+.chat-q { justify-self: start; background: var(--accent-soft); border-radius: 16px; padding: 8px 14px; max-width: 85%; }
+.chat-a { justify-self: end; background: var(--card); border-inline-start: 5px solid var(--c); border-radius: 16px; padding: 10px 14px; max-width: 92%; box-shadow: var(--shadow); }
+.chat-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.chat-chips button { font: inherit; font-size: .85rem; color: var(--ink); background: none; border: 1px solid var(--line); border-radius: 99px; padding: 7px 14px; cursor: pointer; }
+.chat-form { display: flex; gap: 8px; }
+.chat-form input { flex: 1; min-width: 0; }
