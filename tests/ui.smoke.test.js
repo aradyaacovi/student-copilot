@@ -390,6 +390,19 @@ async function scenarios() {
     noErrors();
   });
 
+  await test("today: saying how much is left is saved and shows on the screen", async () => {
+    await open(`${PIN}&tab=today`, { width: 375, height: 812, mobile: true });
+    ok(await evaluate(`!!document.querySelector(".timeline .tl-ev")`), "no timeline");
+    const id = await evaluate(`document.querySelector(".today-hero [data-progress]").dataset.progress`);
+    ok(await click(".today-hero [data-progress]"), "no progress button");
+    ok(await click(".today-hero [data-need='0.5']"), "no stepper");
+    ok(await click(".today-hero [data-progress-save]"), "no save");
+    await until(async () => { const v = await stored(); return v && Object.keys(v.progress || {}).length === 1; }, "progress saved");
+    // מועד של היום נשאר על המסך עם מה שנשאר; מועד מאוחר יותר יוצא מהיום (נבדק גם בבדיקות הלוגיקה)
+    ok(await evaluate(`(() => { const b = document.querySelector(".today-hero [data-progress]"); return !b || b.dataset.progress !== ${JSON.stringify(id)} || !!document.querySelector(".today-hero .prog-bar"); })()`), "progress not reflected");
+    noErrors();
+  });
+
   await test("no horizontal scroll at 375px on any tab", async () => {
     for (const t of ["today", "schedule", "courses", "grades", "settings", "alerts", "course"]) {
       await open(`demo=1&${PIN}&tab=${t}`, { width: 375, height: 812, mobile: true });

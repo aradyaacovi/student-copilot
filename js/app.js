@@ -6,7 +6,7 @@
 
   // ---------- state ----------
   const state = Object.assign(
-    { seen: {}, done: {}, reviewed: {}, grades: {}, tasks: [], notes: {}, moodle: { at: null, grades: {} }, previous: null, dataOverride: null, target: 85, assume: 85, tab: "today", theme: "auto", reviews: true, courseId: null, snooze: {}, dailyHours: 4, questions: {}, planned: {}, known: null, groups: {}, weights: {} },
+    { seen: {}, done: {}, reviewed: {}, grades: {}, tasks: [], notes: {}, moodle: { at: null, grades: {} }, previous: null, dataOverride: null, target: 85, assume: 85, tab: "today", theme: "auto", reviews: true, courseId: null, snooze: {}, dailyHours: 4, questions: {}, planned: {}, known: null, groups: {}, weights: {}, progress: {} },
     new URLSearchParams(location.search).has("demo") ? {} : JSON.parse(localStorage.getItem(STORE) || "{}")
   );
   if (new URLSearchParams(location.search).has("demo") && window.SAMPLE_DATA.demoState) Object.assign(state, JSON.parse(JSON.stringify(window.SAMPLE_DATA.demoState)));
@@ -132,7 +132,7 @@
   // ---------- cloud (Supabase) ----------
   const cfg = window.COPILOT_CONFIG || {};
   const cloud = { client: null, user: null, status: "off", error: "" };
-  const STATE_KEYS = ["snooze", "dailyHours", "seen", "done", "reviewed", "grades", "tasks", "notes", "moodle", "previous", "target", "assume", "reviews", "log", "calWrite", "effortLog", "questions", "planned", "known", "groups", "weights"];
+  const STATE_KEYS = ["snooze", "dailyHours", "seen", "done", "reviewed", "grades", "tasks", "notes", "moodle", "previous", "target", "assume", "reviews", "log", "calWrite", "effortLog", "questions", "planned", "known", "groups", "weights", "progress"];
 
   async function cloudInit() {
     if (DEMO || !cfg.supabaseUrl || !cfg.supabaseAnonKey) return;
@@ -428,7 +428,12 @@
         items.push({ id: "rev|" + r.rKey, kind: "review", courseId: cid, title: `חזרה על ${label}`, due: todayIso, reason: `חזרה מרווחת · ${r.step}` });
       }
     }
-    for (const it of items) it.snoozeUntil = state.snooze[it.id];
+    for (const it of items) {
+      it.snoozeUntil = state.snooze[it.id];
+      // התקדמת ולא סיימת: נשאר לשבץ רק את מה שאמרת שנשאר
+      const p = state.progress[it.id];
+      if (p) { it.effort = p.remaining; it.workedToday = p.date === todayIso; }
+    }
     return items;
   }
   function currentPlan() {
@@ -517,7 +522,7 @@
           <h2 class="focus-title">${esc(first.title)}</h2>
           <p class="focus-why">${esc(first.reason)}</p>
           <div class="focus-actions">
-            <button class="btn" data-plandone="${esc(first.id)}">${doneLabel(first)}</button>
+            ${progressControls(first)}
           </div>
           <div class="focus-dur">${hoursText(first.hours)} <span>להיום</span></div>`
           : plan.week.length
@@ -541,19 +546,66 @@
       </div>`;
   }
 
+  // ---------- "התקדמתי, לא סיימתי" ----------
+  let progressFor = null, need = 0;
+  // ההערכה: מה שהוערך למשימה, פחות הבלוק של היום
+  const remainingGuess = (it) => Math.max(0.5, Math.round((it.effort - it.hours) * 2) / 2);
+  function progressControls(it) {
+    const p = state.progress[it.id];
+    const bar = p ? `<div class="prog-bar"><i style="width:${Math.round((p.spent / (p.spent + p.remaining)) * 100)}%"></i></div><div class="small">עשית ${hoursText(p.spent)} · נשאר ${hoursText(p.remaining)}</div>` : "";
+    if (progressFor !== it.id) return `${bar}<div class="prog-acts"><button class="pri" data-plandone="${esc(it.id)}">${doneLabel(it)}</button><button data-progress="${esc(it.id)}">התקדמתי, לא סיימתי</button></div>`;
+    return `${bar}<div class="prog-ask"><b>כמה זמן עוד נשאר לך?</b><div class="small">ההערכה שלי: ${hoursText(remainingGuess(it))}. אפשר לשנות.</div>
+      <div class="prog-acts step"><button data-need="-0.5" aria-label="פחות">−</button><b>${hoursText(need)}</b><button data-need="0.5" aria-label="יותר">+</button></div>
+      <div class="prog-acts"><button class="pri" data-progress-save="${esc(it.id)}">לשמור ולשבץ</button><button data-progress-cancel>ביטול</button></div></div>`;
+  }
+
+  // הראש של מסך היום בטלפון: דבר אחד, ולמה דווקא הוא
+  function todayHero(plan) {
+    const first = plan.today[0];
+    const c = first && byId[first.courseId];
+    const body = first
+      ? `<div class="small">הדבר לעשות עכשיו${first.start ? " · " + range(first.start, first.end) : ""}</div><h2>${esc(first.title)}</h2>
+         <div class="small">${[cname(first.courseId), first.reason].filter(Boolean).map(esc).join(" · ")}</div>${progressControls(first)}`
+      : plan.week.length ? `<h2>${plan.capacity ? "אין משימה מתוכננת להיום" : "אין זמן פנוי היום"}</h2><div class="small">משימות שמחכות בהמשך השבוע: ${plan.week.length}</div>`
+      : `<h2>הכול סגור 🎉</h2><div class="small">אין משימות דחופות לשבוע הקרוב</div>`;
+    return `<div class="today-hero" style="--c:${c ? c.color : "var(--accent)"}">${body}</div>`;
+  }
+
+  // הלו״ז של היום: שיעורים מלאים, זמן לעבודה מקווקו, וקו "עכשיו"
+  function dayTimeline(todays, plan) {
+    const min = (t) => { const [h, m] = t.split(":").map(Number); return h + m / 60; };
+    const blocks = [
+      ...todays.filter((x) => !x.cancelled).map((x) => ({ kind: "tl-class", start: x.start, end: x.end, title: x.course.short + " · " + L.SESSION_LABEL[x.session.type], note: x.session.location || "", color: x.course.color })),
+      ...calendarBusyToday(todays).map((x) => ({ kind: "tl-busy", start: x.start, end: x.end, title: "תפוס ביומן", note: "", color: "#8a8794" })),
+      ...plan.today.filter((t) => t.start).map((t) => ({ kind: "tl-work", start: t.start, end: t.end, title: t.title, note: cname(t.courseId), color: ccolor(t.courseId), id: t.id, done: doneLabel(t) })),
+    ];
+    if (!blocks.length) return "";
+    const nowH = now.getHours() + now.getMinutes() / 60;
+    const from = Math.floor(Math.min(...blocks.map((b) => min(b.start)), Math.max(8, nowH)));
+    const to = Math.ceil(Math.max(...blocks.map((b) => min(b.end)), from + 4));
+    const PX = 56;
+    let out = "";
+    for (let h = from; h <= to; h++) out += `<div class="tl-hour" style="top:${(h - from) * PX}px">${h}:00</div>`;
+    out += blocks.map((b) => `<div class="tl-ev ${b.kind}${min(b.end) - min(b.start) < 0.75 ? " short" : ""}" style="--c:${b.color};top:${(min(b.start) - from) * PX}px;height:${Math.max(30, (min(b.end) - min(b.start)) * PX - 3)}px">
+      <div class="tl-text"><b>${esc(b.title)}</b><small>${range(b.start, b.end)}${b.note ? " · " + esc(b.note) : ""}</small></div>
+      ${b.id ? `<button class="tl-check" data-plandone="${esc(b.id)}" aria-label="${b.done}: ${esc(b.title)}"></button>` : ""}</div>`).join("");
+    if (nowH >= from && nowH <= to) out += `<div class="tl-now" style="top:${(nowH - from) * PX}px"></div>`;
+    return `<div class="timeline" style="height:${(to - from) * PX + 20}px">${out}</div>`;
+  }
+
   function viewToday() {
-    const { plan } = currentPlan();
-    // the first item lives in the focus panel; everything else is the day's list
-    const restToday = plan.today.slice(1);
+    const { todays, plan } = currentPlan();
+    const unscheduled = plan.today.filter((t) => !t.start);
+    const timeline = dayTimeline(todays, plan);
     const fold = (title, items, open) => items.length
       ? `<details class="fold" ${open ? "open" : ""}><summary>${title} <span class="muted small">(${items.length})</span></summary>${items.map((i) => planRow(i, false)).join("")}</details>`
       : "";
     return `
-      ${restToday.length ? `<div class="card" style="margin-bottom:16px">
-        <div class="row"><h3>אחר כך היום</h3><span class="spacer"></span><span class="muted small">${hoursText(plan.planned)} מתוכננות · פנויות היום: ${hoursText(plan.capacity)}</span></div>
-        ${restToday.map((i) => planRow(i, true)).join("")}
-        ${plan.overload ? `<div class="warn small">⚠️ יש היום יותר ממה שנכנס בזמן הפנוי (עוד ${hoursText(plan.overload)}). להתחיל ממה שקרוב ליום-יומיים.</div>` : ""}
-      </div>` : ""}
+      ${todayHero(plan)}
+      ${timeline ? `<div class="card day-card"><div class="row"><h3>הלו״ז שלי</h3><span class="spacer"></span><span class="muted small">${hoursText(plan.planned)} מתוכננות · פנויות: ${hoursText(plan.capacity)}</span></div>${timeline}
+        <div class="small muted">מלא: שיעור קבוע · מקווקו: זמן לעבודה שלך</div></div>` : ""}
+      ${unscheduled.length ? `<div class="card" style="margin-bottom:16px"><h3>להיום, בלי חלון פנוי</h3>${unscheduled.map((i) => planRow(i, true)).join("")}</div>` : ""}
+      ${plan.overload ? `<div class="warn small">⚠️ יש היום יותר ממה שנכנס בזמן הפנוי (עוד ${hoursText(plan.overload)}). להתחיל ממה שקרוב ליום-יומיים.</div>` : ""}
       ${fold("בהמשך השבוע", plan.week, false)}
       ${fold("יכול לחכות", plan.later, false)}
       <div class="row small" style="margin-top:14px"><button class="link" data-tab="tasks">+ משימה חדשה / כל המשימות</button>
@@ -1266,7 +1318,7 @@
       save(); toast("נשמר ✓", snap);
       return render();
     }
-    const t = e.target.closest("[data-plandone],[data-seenall],[data-ctab],[data-cfilter],[data-slots],[data-course],[data-tab],[data-action],[data-deltask],[data-sumcourse],[data-delnote]");
+    const t = e.target.closest("[data-plandone],[data-seenall],[data-ctab],[data-cfilter],[data-progress],[data-need],[data-progress-save],[data-progress-cancel],[data-slots],[data-course],[data-tab],[data-action],[data-deltask],[data-sumcourse],[data-delnote]");
     if (!t) return;
     if (t.dataset.plandone) {
       const id = t.dataset.plandone, snap = snapState();
@@ -1281,6 +1333,14 @@
       const c = byId[t.dataset.seenall];
       for (const it of L.paceStatus(c, data.semester, now, state.seen).items) if (!it.seen) state.seen[it.key] = true;
       save(); toast("סומן: ראיתי הכול ✓");
+    }
+    else if (t.dataset.progress) { const it = currentPlan().plan.today.find((i) => i.id === t.dataset.progress); if (it) { progressFor = it.id; need = remainingGuess(it); } }
+    else if (t.dataset.need) need = Math.max(0.5, need + Number(t.dataset.need));
+    else if (t.dataset.progressCancel !== undefined) progressFor = null;
+    else if (t.dataset.progressSave) {
+      const id = t.dataset.progressSave, snap = snapState(), it = currentPlan().plan.today.find((i) => i.id === id);
+      if (it) state.progress[id] = { remaining: need, spent: ((state.progress[id] || {}).spent || 0) + it.hours, date: todayIso };
+      progressFor = null; save(); toast(`נשמר ✓ נשאר לשבץ ${hoursText(need)}`, snap);
     }
     else if (t.dataset.ctab) courseTab = t.dataset.ctab;
     else if (t.dataset.cfilter) courseFilter = t.dataset.cfilter;
@@ -1360,7 +1420,7 @@
           state.dataOverride = parsed;
         } else {
           const parsed = JSON.parse(txt);
-          for (const k of ["seen", "done", "reviewed", "grades", "tasks", "notes", "previous", "target", "assume", "groups", "weights"]) if (k in parsed) state[k] = parsed[k];
+          for (const k of ["seen", "done", "reviewed", "grades", "tasks", "notes", "previous", "target", "assume", "groups", "weights", "progress"]) if (k in parsed) state[k] = parsed[k];
         }
         save();
         location.reload();

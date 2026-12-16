@@ -35,6 +35,13 @@ testMine("ההרצאה הבאה בקבלת החלטות מדלגת על 3.11", (
 testMine("סדנה: 5 מפגשים בלבד", () =>
   assert.equal(L.sessionOccurrences(c("comm").sessions[0], data.semester, null).length, 5));
 
+test("buildPlan: מה שהתקדמת בו היום לא משובץ שוב היום, אלא אם המועד היום", () => {
+  const now = new Date("2026-11-17T09:00:00");
+  const item = (id, due) => ({ id, title: id, kind: "submission", courseId: "a", due, effort: 2, workedToday: true });
+  const plan = L.buildPlan([item("later", "2026-11-19"), item("today", "2026-11-17")], now, { capacity: 4 });
+  assert.deepEqual(plan.today.map((x) => x.id), ["today"]);
+  assert.ok(plan.week.some((x) => x.id === "later" && x.effort === 2));
+});
 test("ביטול ויום בלי לימודים לא נספרים, השלמה נספרת", () => {
   const sem = { end: "2026-12-31", noStudyDates: ["2026-10-27"] };
   const s = { day: 2, start: "10:00", end: "11:00", from: "2026-10-20", cancelled: ["2026-11-03"], extra: [{ date: "2026-10-30" }] };
