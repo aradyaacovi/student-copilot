@@ -219,7 +219,7 @@
       const email = document.getElementById("cloudEmail").value.trim(), password = document.getElementById("cloudPass").value;
       if (!email || !password) return toast("להקליד מייל וסיסמה");
       const { data: r, error } = await c.auth.signInWithPassword({ email, password });
-      if (error) return toast("מייל או סיסמה שגויים");
+      if (error) return toast(!navigator.onLine || /fetch|network/i.test(error.message || "") ? "אין חיבור לאינטרנט" : "מייל או סיסמה שגויים");
       cloud.user = r.user; cloud.status = "on"; cloud.loginError = "";
       localStorage.setItem("studentCopilot.email", email); // רק המייל נזכר, לא הסיסמה: ההתחברות עצמה נשמרת כאסימון
       await cloudPull(); render(); toast("מחוברת ✓");
@@ -643,32 +643,29 @@
   }
   const planButton = (it, date, label) => `<a class="btn sm" data-planlink="${esc(it.id)}" data-date="${date}" data-start="${it.start}" data-end="${it.end}" href="${esc(L.gcalLink(date, it.start, it.end, studyTitle(it)))}" target="_blank" rel="noopener">${label}</a>`;
 
-  function dayTrack(day) {
-    const from = 8 * 60, to = 20 * 60 + 30;
-    const min = (t) => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
-    const seg = (s, e, cls, color, title) => { const a = Math.max(min(s), from), b = Math.min(min(e), to); return b > a ? `<i class="${cls}" style="--c:${color};inset-inline-start:${((a - from) / (to - from)) * 100}%;width:${((b - a) / (to - from)) * 100}%" title="${esc(title)} ${s}–${e}"></i>` : ""; };
-    return `<div class="track" aria-hidden="true">
-      ${day.busy.map((b) => seg(b.start, b.end, b.study ? "study" : "busy", "var(--muted)", b.study ? "לימוד ביומן" : "תפוס")).join("")}
-      ${day.sessions.filter((s) => !(s.session.recorded || s.session.online)).map((s) => seg(s.start, s.end, "class", s.course.color, s.course.short)).join("")}
-      ${day.approved.map((p) => seg(p.start, p.end, "approved", "var(--accent)", "שובץ")).join("")}
-      ${day.items.map((it) => seg(it.start, it.end, "idea", ccolor(it.courseId), it.title)).join("")}
-    </div>`;
+  // יום אחד כרשימה לפי שעות: מה שכבר ביומן, ובתוכו איך ייראה כל שיבוץ מוצע
+  function dayAgenda(day, byItem) {
+    const row = (start, end, cls, color, body) => ({ start, html: `<li class="${cls}" style="--c:${color}"><bdi dir="ltr">${start}–${end}</bdi><div>${body}</div></li>` });
+    const rows = [
+      ...day.sessions.map((s) => row(s.start, s.end, "class", s.course.color, `<b>${esc(s.course.short)}</b> ${L.SESSION_LABEL[s.session.type]}`)),
+      // אירוע ביומן שהוא בעצם השיעור עצמו לא מוצג פעמיים
+      ...L.dropSessionEchoes(day.busy, day.sessions.map((s) => ({ ...s, session: { recorded: true } })))
+        .map((x) => row(x.start, x.end, x.study ? "study" : "busy", "var(--muted)", x.study ? "לימוד ביומן" : "תפוס ביומן")),
+      ...day.approved.map((p) => row(p.start, p.end, "approved", "var(--accent)", `✓ ${esc((byItem[p.id] || {}).title || "משימה")} <button class="link small" data-unplan="${esc(p.id)}">ביטול</button>`)),
+      ...day.items.map((it) => row(it.start, it.end, "idea", ccolor(it.courseId), `<span class="small muted">הצעה</span> ${chip(it.courseId)} ${esc(it.title)} ${planButton(it, day.date, "לשבץ")}`)),
+    ].sort((x, y) => x.start.localeCompare(y.start));
+    return rows.length ? `<ol class="agenda">${rows.map((r) => r.html).join("")}</ol>` : `<p class="small muted">היום פנוי.</p>`;
   }
 
   function suggestionsCard() {
     const items = planItems();
     const byItem = Object.fromEntries(items.map((i) => [i.id, i]));
-    const week = weekSuggestions(items);
-    return `<div class="card week-plan"><h3>🗓️ הצעות לשבוע</h3>
-      <p class="small muted">"לשבץ" פותח אירוע מוכן ביומן Google. שם אפשר לשנות שעה, ושמירה היא האישור.</p>
-      <div class="legend small muted"><span class="k class">שיעור</span><span class="k busy">תפוס</span><span class="k study">לימוד ביומן</span><span class="k idea">הצעה</span><span class="k approved">שובץ</span></div>
-      ${week.map((day) => `<div class="wday">
-        <div class="row"><b>${L.fmtLong(day.date).replace("יום ", "")}</b><span class="spacer"></span><span class="muted small">${range("08:00", "20:30")}</span></div>
-        ${dayTrack(day)}
-        ${day.approved.map((p) => `<div class="row slot"><bdi dir="ltr">${p.start}–${p.end}</bdi><span>✓ ${esc((byItem[p.id] || {}).title || p.title || "משימה")}</span><span class="spacer"></span><button class="link small" data-unplan="${esc(p.id)}">ביטול</button></div>`).join("")}
-        ${day.items.map((it) => `<div class="row slot"><bdi dir="ltr">${it.start}–${it.end}</bdi>${chip(it.courseId)} <span>${esc(it.title)}</span><span class="spacer"></span>${planButton(it, day.date, "לשבץ")}</div>`).join("")}
-      </div>`).join("")}
-      <p class="small muted">"ביטול" מוריד את הסימון כאן בלבד. את האירוע עצמו מוחקים ביומן.</p>
+    return `<div class="card week-plan"><h3>🗓️ השבוע שלך, עם ההצעות</h3>
+      <p class="small muted">המסגרות המקווקוות מראות איך ייראה היום אם תשבצי. "לשבץ" פותח אירוע מוכן ביומן Google, ושמירה שם היא האישור.</p>
+      ${weekSuggestions(items).map((day, i) => `<details class="wday" ${i < 2 ? "open" : ""}>
+        <summary><b>${L.fmtLong(day.date).replace("יום ", "")}</b> <span class="muted small">${day.items.length ? `· הצעות: ${day.items.length}` : ""}</span></summary>
+        ${dayAgenda(day, byItem)}
+      </details>`).join("")}
     </div>`;
   }
 
