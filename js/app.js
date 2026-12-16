@@ -739,17 +739,20 @@
   }
   const markKnown = (id) => { if (state.known && !state.known.includes(id)) state.known = [...state.known, id].slice(-600); };
 
+  let slotPick = 0; // "זמן אחר": חלון ביום אחר. אין כפתור דחייה: המשימה נשארת עד שמשבצים או מסמנים שאינה רלוונטית
   function newTaskAlert(fresh) {
     const item = fresh[0];
     if (!item) return "";
-    const day = weekSuggestions([item], true).find((d) => d.items.length);
+    const days = weekSuggestions([item], true).filter((d) => d.items.length);
+    const day = days[slotPick % (days.length || 1)];
     const slot = day && day.items[0];
     const askPermission = !DEMO && "Notification" in window && Notification.permission === "default";
     return `<div class="card new-task" role="status"><h3>🔔 משימה חדשה${fresh.length > 1 ? ` <span class="muted small">(ועוד ${fresh.length - 1})</span>` : ""}</h3>
       <p>${chip(item.courseId)} <b>${esc(item.title)}</b>${item.due ? ` <span class="muted small">· עד ${L.fmtLong(item.due)}</span>` : ""}</p>
       <p>${slot ? `הצעה לשיבוץ: ${L.fmtLong(day.date)} <bdi dir="ltr">${slot.start}–${slot.end}</bdi>` : `<span class="muted">לא נמצא חלון פנוי השבוע.</span>`}</p>
       <div class="row" style="gap:8px;flex-wrap:wrap">${slot ? planButton(slot, day.date, "לשבץ ביומן") : ""}
-        <button class="btn sm ghost" data-known="${esc(item.id)}">לא עכשיו</button>
+        ${days.length > 1 ? `<button class="btn sm ghost" data-otherslot>זמן אחר</button>` : ""}
+        <button class="link small" data-known="${esc(item.id)}">לא רלוונטי</button>
         ${askPermission ? `<button class="link small" data-notify>להפעיל התראות במכשיר</button>` : ""}</div></div>`;
   }
 
@@ -766,7 +769,8 @@
 
   document.addEventListener("click", (e) => {
     const k = e.target.closest("[data-known]");
-    if (k) { markKnown(k.dataset.known); save(); return render(); }
+    if (k) { slotPick = 0; markKnown(k.dataset.known); save(); return render(); }
+    if (e.target.closest("[data-otherslot]")) { slotPick++; return render(); }
     if (e.target.closest("[data-notify]")) Notification.requestPermission().then(() => render());
   });
 
