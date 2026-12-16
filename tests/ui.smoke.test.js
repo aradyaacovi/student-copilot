@@ -422,6 +422,25 @@ async function scenarios() {
     noErrors();
   });
 
+  await test("missed class: other groups from the catalog, scheduling one, and cancelling", async () => {
+    // קוד קורס אמיתי ומטמון מוכן מראש: בלי רשת
+    const course = { id: "x", name: "קורס", short: "קורס", code: "111-1-1111", credits: 3, color: "#336699", components: [], sessions: [{ type: "tutorial", day: 0, start: "08:00", end: "10:00", from: "2026-10-04" }] };
+    const seed = JSON.stringify({ dataOverride: { semester: { name: "בדיקה", start: "2026-10-01", end: "2027-01-31", dayEnd: "19:30" }, courses: [course], deadlines: [] }, tab: "course", courseId: "x" });
+    await open(PIN, { width: 375, height: 812, mobile: true, seed });
+    await evaluate(`(() => { const meetings = [0, 1, 2, 3, 4].map((day) => ({ type: "tutorial", group: 2, day, start: "17:00", end: "19:00", place: "<i>x</i>", lecturer: "מרצה" }));
+      localStorage.setItem("studentCopilot.catalog", JSON.stringify({ "2027-1/111-1-1111": { at: Date.now(), meetings } }));
+      window.__beforeReload = true; location.reload(); })()`);
+    await until(() => evaluate(`!window.__beforeReload && !!document.querySelector("#view .dash-tabs")`), "reload");
+    ok(await click('[data-ctab="seen"]'), "no tab");
+    ok(await click("[data-makeup]"), "no missed-class button");
+    ok(await evaluate(`document.querySelectorAll("[data-mkadd]").length > 0 && !document.querySelector(".makeup i")`), "no options, or catalog text rendered as HTML");
+    ok(await click("[data-mkadd]"), "nothing to schedule");
+    ok((await stored()).makeups.length === 1, "not saved");
+    ok(await click("[data-mkdel]"), "no cancel");
+    ok((await stored()).makeups.length === 0, "not removed");
+    noErrors();
+  });
+
   await test("no horizontal scroll at 375px on any tab", async () => {
     for (const t of ["today", "schedule", "courses", "grades", "settings", "alerts", "course", "chat"]) {
       await open(`demo=1&${PIN}&tab=${t}`, { width: 375, height: 812, mobile: true });

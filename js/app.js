@@ -6,7 +6,7 @@
 
   // ---------- state ----------
   const state = Object.assign(
-    { seen: {}, done: {}, reviewed: {}, grades: {}, tasks: [], notes: {}, moodle: { at: null, grades: {} }, previous: null, dataOverride: null, target: 85, assume: 85, tab: "today", theme: "auto", reviews: true, courseId: null, snooze: {}, dailyHours: 4, questions: {}, planned: {}, known: null, groups: {}, weights: {}, progress: {} },
+    { seen: {}, done: {}, reviewed: {}, grades: {}, tasks: [], notes: {}, moodle: { at: null, grades: {} }, previous: null, dataOverride: null, target: 85, assume: 85, tab: "today", theme: "auto", reviews: true, courseId: null, snooze: {}, dailyHours: 4, questions: {}, planned: {}, known: null, groups: {}, weights: {}, progress: {}, makeups: [], preferRec: {} },
     new URLSearchParams(location.search).has("demo") ? {} : JSON.parse(localStorage.getItem(STORE) || "{}")
   );
   if (new URLSearchParams(location.search).has("demo") && window.SAMPLE_DATA.demoState) Object.assign(state, JSON.parse(JSON.stringify(window.SAMPLE_DATA.demoState)));
@@ -132,7 +132,7 @@
   // ---------- cloud (Supabase) ----------
   const cfg = window.COPILOT_CONFIG || {};
   const cloud = { client: null, user: null, status: "off", error: "" };
-  const STATE_KEYS = ["snooze", "dailyHours", "seen", "done", "reviewed", "grades", "tasks", "notes", "moodle", "previous", "target", "assume", "reviews", "log", "calWrite", "effortLog", "questions", "planned", "known", "groups", "weights", "progress"];
+  const STATE_KEYS = ["snooze", "dailyHours", "seen", "done", "reviewed", "grades", "tasks", "notes", "moodle", "previous", "target", "assume", "reviews", "log", "calWrite", "effortLog", "questions", "planned", "known", "groups", "weights", "progress", "makeups", "preferRec"];
 
   async function cloudInit() {
     if (DEMO || !cfg.supabaseUrl || !cfg.supabaseAnonKey) return;
@@ -437,9 +437,73 @@
     }
     return items;
   }
+  const makeupsOn = (date) => (state.makeups || []).filter((m) => m.date === date);
+
+  // ---------- פספסת מפגש: קבוצות אחרות מהקטלוג, או הקלטה ----------
+  // הקטלוג: מתכנן המערכת של סטודנטים מבן-גוריון. נשלח אליו רק מספר הקורס, והתשובה נשמרת בדפדפן ליום
+  const CATALOG = "https://plan-schedule.github.io/bgu-schedule/";
+  const CATALOG_KEY = "studentCopilot.catalog";
+  let catalog = {}, makeup = null, offers = [];
+  try { catalog = JSON.parse(localStorage.getItem(CATALOG_KEY)) || {}; } catch (e) { catalog = {}; }
+  const catalogKey = (c) => L.catalogSemester(data.semester.start) + "/" + c.code;
+  const hasCatalog = (c) => /^\d{3}-\d-\d{4}$/.test(c.code || "");
+
+  async function loadCatalog(c) {
+    const key = catalogKey(c), have = catalog[key];
+    if (have && Date.now() - have.at < 864e5) return;
+    if (DEMO) return;
+    try {
+      const res = await fetch(CATALOG + "data/" + catalogKey(c).replace("/", "/c/") + ".json");
+      if (!res.ok) throw new Error(res.status);
+      catalog[key] = { at: Date.now(), meetings: L.catalogMeetings(await res.json()) };
+      try { localStorage.setItem(CATALOG_KEY, JSON.stringify(catalog)); } catch (e) { /* אין מקום: נשאר בזיכרון */ }
+    } catch (e) {
+      if (!have) catalog[key] = { at: 0, meetings: [], failed: true };
+    }
+    render();
+  }
+
+  function makeupBox(c) {
+    const types = [...new Set((c.sessions || []).map((s) => s.type))];
+    if (!hasCatalog(c) || !types.length) return "";
+    const mine = (state.makeups || []).filter((m) => m.courseId === c.id && m.date >= todayIso);
+    const open = makeup && makeup.courseId === c.id ? makeup.type : null;
+    let body = "";
+    offers = [];
+    if (open) {
+      const cat = catalog[catalogKey(c)];
+      const own = c.sessions.find((s) => s.type === open);
+      const minutes = L.hmMin(own.end) - L.hmMin(own.start);
+      const recs = L.freeSlots({ now, minutes, dayEnd: data.semester.dayEnd, takenOn: (d) => [...L.sessionsOnDate(courses, data.semester, d).filter((x) => !x.cancelled), ...makeupsOn(d), ...Object.values(state.planned).filter((p) => p.date === d)] }, 3);
+      const when = (x) => `${L.fmtLong(x.date).replace("יום ", "")} <bdi dir="ltr">${x.start}–${x.end}</bdi>`;
+      const offer = (x, kind, head, note) => `<div class="dash-row"><div><b>${head}</b><div class="small muted">${note}</div></div><span class="spacer"></span><button class="btn ghost" data-mkadd="${offers.push({ ...x, kind, courseId: c.id, type: open }) - 1}">לשבץ</button></div>`;
+      const groups = cat ? L.makeupOptions(cat.meetings, c.sessions, open, now, data.semester) : [];
+      const groupRows = !cat ? `<p class="small muted">${DEMO ? "בהדגמה אין קטלוג קורסים." : "טוען את הקבוצות…"}</p>`
+        : cat.failed ? `<p class="small warn">לא הצלחתי להביא את הקבוצות. אפשר לנסות שוב מאוחר יותר.</p>`
+        : groups.length ? groups.map((g) => offer(g, "group", when(g) + (g.thisWeek ? "" : " · בשבוע הבא"), `קבוצה ${g.group} · ${esc(g.lecturer)} · ${esc(g.place)}`)).join("")
+        : `<p class="small muted">אין קבוצה אחרת בשבעת הימים הקרובים.</p>`;
+      const recRows = `<h4>צפייה בהקלטה</h4>${recs.map((r) => offer(r, "rec", when(r), "חלון פנוי")).join("") || `<p class="small muted">לא נשאר חלון פנוי השבוע.</p>`}`;
+      const prefer = !!(state.preferRec || {})[c.id];
+      body = (prefer ? recRows + `<h4>קבוצות אחרות</h4>` + groupRows : `<h4>קבוצות אחרות</h4>` + groupRows + recRows)
+        + `<label class="small"><input type="checkbox" data-preferrec="${c.id}" ${prefer ? "checked" : ""}> בקורס הזה אני מעדיפה הקלטה</label>
+        <p class="small muted">הקבוצות לפי <a href="${CATALOG}" target="_blank" rel="noopener">מתכנן המערכת של סטודנטים מבן-גוריון</a>. כדאי לוודא לפני שמגיעים.</p>`;
+    }
+    return `<div class="makeup">${mine.map((m) => `<div class="dash-row"><span>✓ ${esc(m.title)} · ${L.fmt(m.date)} <bdi dir="ltr">${esc(m.start)}</bdi></span><span class="spacer"></span><button class="link small" data-mkdel="${esc(m.id)}">לבטל</button></div>`).join("")}
+      <p class="small"><b>פספסת מפגש?</b></p>
+      <div class="chips">${types.map((t) => `<button data-makeup="${t}" data-mkcourse="${c.id}" class="${open === t ? "active" : ""}" aria-expanded="${open === t}">${L.SESSION_LABEL[t]}</button>`).join("")}</div>${body}</div>`;
+  }
+
+  function addMakeup(o) {
+    const id = [o.courseId, o.type, o.date, o.start].join("|");
+    const title = (o.kind === "rec" ? "הקלטה: " : "השלמה: ") + byId[o.courseId].short + " · " + L.SESSION_LABEL[o.type];
+    state.makeups = (state.makeups || []).filter((m) => m.id !== id && m.date >= todayIso);
+    state.makeups.push({ id, courseId: o.courseId, date: o.date, start: o.start, end: o.end, title, place: o.place || "" });
+    makeup = null;
+  }
+
   function currentPlan() {
     const todays = L.sessionsOnDate(courses, data.semester, todayIso);
-    const busy = calendarBusyToday(todays);
+    const busy = [...calendarBusyToday(todays), ...makeupsOn(todayIso)];
     const capacity = L.freeHoursToday(todays, now, data.semester.dayEnd, Number(state.dailyHours) || 4, busy);
     const plan = L.buildPlan(planItems(), now, { capacity, hoursPerDay: Math.max(1, (Number(state.dailyHours) || 4) - 1), paceMult: L.paceMultipliers(state.effortLog) });
     // שעות בפועל: מוסיפות start/end לכל פריט, בלי לשנות את הסדר
@@ -578,6 +642,7 @@
     const blocks = [
       ...todays.filter((x) => !x.cancelled).map((x) => ({ kind: "tl-class", start: x.start, end: x.end, title: x.course.short + " · " + L.SESSION_LABEL[x.session.type], note: x.session.location || "", color: x.course.color })),
       ...calendarBusyToday(todays).map((x) => ({ kind: "tl-busy", start: x.start, end: x.end, title: "תפוס ביומן", note: "", color: "#8a8794" })),
+      ...makeupsOn(todayIso).map((m) => ({ kind: "tl-class", start: m.start, end: m.end, title: m.title, note: m.place, color: ccolor(m.courseId) })),
       ...plan.today.filter((t) => t.start).map((t) => ({ kind: "tl-work", start: t.start, end: t.end, title: t.title, note: cname(t.courseId), color: ccolor(t.courseId), id: t.id, done: doneLabel(t) })),
     ];
     if (!blocks.length) return "";
@@ -697,7 +762,7 @@
     return L.suggestWeek(list, {
       now, dayEnd: data.semester.dayEnd, perDay: Number(state.dailyHours) || 4, planned: state.planned, repeat,
       sessionsOn: (d) => L.sessionsOnDate(courses, data.semester, d),
-      busyOn: (d) => (cal && cal.status === "ok" ? remote.busy.filter((r) => r.date === d).map(L.busyFromRow) : []),
+      busyOn: (d) => [...(cal && cal.status === "ok" ? remote.busy.filter((r) => r.date === d).map(L.busyFromRow) : []), ...makeupsOn(d)],
     });
   }
   const planButton = (it, date, label) => `<a class="btn sm" data-planlink="${esc(it.id)}" data-date="${date}" data-start="${it.start}" data-end="${it.end}" href="${esc(L.gcalLink(date, it.start, it.end, studyTitle(it)))}" target="_blank" rel="noopener">${label}</a>`;
@@ -734,6 +799,7 @@
       L.dropSessionEchoes(busy, sessions.map((x) => ({ ...x, session: { recorded: true } })))
         .forEach((x) => add(date, x, x.study ? "לימוד ביומן" : "תפוס", "#8a8794", x.study ? "study" : "busy"));
       approvedOn(date).forEach((p) => add(date, p, "✓ " + p.title, "#e0457b", "approved"));
+      makeupsOn(date).forEach((m) => add(date, m, m.title, ccolor(m.courseId), "class"));
       ideasOn(date).forEach((it) => add(date, it, `הצעה: ${studyTitle(it)}`, ccolor(it.courseId), "idea", { editable: true, extendedProps: { item: it.id } }));
     }
     return out;
@@ -746,6 +812,7 @@
     const rows = [];
     for (let d = new Date(start); d < end; d = L.addDays(d, 1)) {
       const date = dayOf(d), day = L.fmtLong(date).replace("יום ", "");
+      makeupsOn(date).forEach((m) => rows.push(`<div class="row slot"><span class="muted small">${day} <bdi dir="ltr">${esc(m.start)}–${esc(m.end)}</bdi></span><span>${esc(m.title)}</span><span class="spacer"></span><button class="link small" data-mkdel="${esc(m.id)}">ביטול</button></div>`));
       approvedOn(date).forEach((p) => rows.push(`<div class="row slot"><span class="muted small">${day} <bdi dir="ltr">${p.start}–${p.end}</bdi></span><span>✓ ${esc(p.title)}</span><span class="spacer"></span><button class="link small" data-unplan="${esc(p.id)}">ביטול</button></div>`));
       ideasOn(date).forEach((it) => rows.push(`<div class="row slot"><span class="muted small">${day} <bdi dir="ltr">${it.start}–${it.end}</bdi></span>${chip(it.courseId)}<span>${esc(it.title)}</span><span class="spacer"></span>${planButton(it, date, "לשבץ")}</div>`));
     }
@@ -1124,7 +1191,7 @@
     const row = (i) => `<label class="dash-row ${i.seen ? "done" : ""}"><input type="checkbox" class="round" data-seen="${esc(i.key)}" ${i.seen ? "checked" : ""}><span class="title">${i.label}</span><span class="spacer"></span><span class="small ${i.urgent ? "warn" : "muted"}">${L.fmt(i.date)}</span></label>`;
     const open = p.items.filter((i) => !i.seen), done = p.items.filter((i) => i.seen);
     const next = Object.entries(p.pace).map(([type, x]) => (x.next ? `${L.SESSION_LABEL[type]} הבא: #${x.next.n} ${L.fmtLong(x.next.date)} ${x.next.start} · ${esc(x.session.location || "")}` : "")).filter(Boolean);
-    return `${open.map(row).join("") || `<p class="small muted">${p.items.length ? "ראית הכול 🎉" : "עוד לא התקיימו מפגשים"}</p>`}
+    return `${makeupBox(c)}${open.map(row).join("") || `<p class="small muted">${p.items.length ? "ראית הכול 🎉" : "עוד לא התקיימו מפגשים"}</p>`}
       ${open.length ? `<button class="link small" data-seenall="${c.id}">ראיתי הכול עד היום</button>` : ""}
       ${done.length ? `<details class="fold" ${foldAttr("seen|" + c.id)}><summary>נצפו (${done.length})</summary>${done.map(row).join("")}</details>` : ""}
       ${next.length ? `<p class="small muted">${next.join("<br>")}</p>` : ""}`;
@@ -1345,7 +1412,7 @@
       save(); toast("נשמר ✓", snap);
       return render();
     }
-    const t = e.target.closest("[data-plandone],[data-seenall],[data-ctab],[data-cfilter],[data-ask],[data-progress],[data-need],[data-progress-save],[data-progress-cancel],[data-slots],[data-course],[data-tab],[data-action],[data-deltask],[data-sumcourse],[data-delnote]");
+    const t = e.target.closest("[data-plandone],[data-seenall],[data-ctab],[data-cfilter],[data-ask],[data-makeup],[data-mkadd],[data-mkdel],[data-progress],[data-need],[data-progress-save],[data-progress-cancel],[data-slots],[data-course],[data-tab],[data-action],[data-deltask],[data-sumcourse],[data-delnote]");
     if (!t) return;
     if (t.dataset.plandone) {
       const id = t.dataset.plandone, snap = snapState();
@@ -1370,6 +1437,13 @@
       progressFor = null; save(); toast(`נשמר ✓ נשאר לשבץ ${hoursText(need)}`, snap);
     }
     else if (t.dataset.ask) askChat(t.dataset.ask);
+    else if (t.dataset.makeup) {
+      const same = makeup && makeup.courseId === t.dataset.mkcourse && makeup.type === t.dataset.makeup;
+      makeup = same ? null : { courseId: t.dataset.mkcourse, type: t.dataset.makeup };
+      if (makeup) loadCatalog(byId[makeup.courseId]);
+    }
+    else if (t.dataset.mkadd) { addMakeup(offers[Number(t.dataset.mkadd)]); save(); toast("שובץ ✓"); }
+    else if (t.dataset.mkdel) { state.makeups = state.makeups.filter((m) => m.id !== t.dataset.mkdel); save(); }
     else if (t.dataset.ctab) courseTab = t.dataset.ctab;
     else if (t.dataset.cfilter) courseFilter = t.dataset.cfilter;
     else if (t.dataset.slots) slotsFor = slotsFor === t.dataset.slots ? null : t.dataset.slots;
@@ -1416,6 +1490,7 @@
     if (d.done) { state.done[d.done] = t.checked; toast(t.checked ? "סומן כבוצע ✓" : "בוטל הסימון"); }
     else if (d.seen) { if (t.checked) state.seen[d.seen] = todayIso; else delete state.seen[d.seen]; toast(t.checked ? "סומן: ראיתי ✓" : "בוטל הסימון"); }
     else if (d.review) { state.reviewed[d.review] = true; toast("חזרה סומנה ✓"); }
+    else if (d.preferrec) { state.preferRec = state.preferRec || {}; state.preferRec[d.preferrec] = t.checked; }
     else if (d.weight) { if (t.value === "") delete state.weights[d.weight]; else state.weights[d.weight] = Math.max(0, Math.min(100, Number(t.value))); setData(); toast("נשמר ✓"); }
     else if (d.group) { const v = t.value.trim(); if (v) state.groups[d.group] = v; else delete state.groups[d.group]; toast("נשמר ✓"); }
     else if (d.settingStr) { state[d.settingStr] = t.value; }

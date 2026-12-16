@@ -552,3 +552,7 @@ input.round:checked::after { content: "✓"; color: #17151f; font-size: 14px; fo
 .chat-chips button { font: inherit; font-size: .85rem; color: var(--ink); background: none; border: 1px solid var(--line); border-radius: 99px; padding: 7px 14px; cursor: pointer; }
 .chat-form { display: flex; gap: 8px; }
 .chat-form input { flex: 1; min-width: 0; }
+
+/* ---------- פספסת מפגש ---------- */
+.makeup { border-bottom: 1px solid var(--line); padding-bottom: 12px; margin-bottom: 12px; }
+.makeup h4 { margin: 12px 0 4px; }

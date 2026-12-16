@@ -1382,6 +1382,59 @@
     return out;
   }
 
+  // ---------- חלופות למפגש שהוחמץ, לפי קטלוג הקורסים ----------
+  // הקטלוג מגיע מאתר חיצוני: בודקים כל שדה, ומה שלא תקין נזרק
+  const catalogSemester = (start) => { const d = parseDate(start); return d.getMonth() >= 7 ? d.getFullYear() + 1 + "-1" : d.getFullYear() + "-2"; };
+
+  function catalogMeetings(cat) {
+    const out = [], TIME = /^([01]?\d|2[0-3]):[0-5]\d$/;
+    const typeOf = (t) => (/^שעור|^שיעור|^הרצאה/.test(t) ? "lecture" : /^תרגיל|^תרגול/.test(t) ? "tutorial" : /^סדנה/.test(t) ? "workshop" : null);
+    const walk = (g) => {
+      const type = typeOf(String((g && g.type) || ""));
+      for (const m of (g && Array.isArray(g.meetings) ? g.meetings : [])) {
+        // בקטלוג 1 = יום ראשון, באפליקציה 0
+        const day = Number(m && m.day) - 1;
+        if (!type || !(day >= 0 && day <= 6) || !TIME.test(m.start) || !TIME.test(m.end)) continue;
+        out.push({ type, group: Number(g.n) || 0, day, start: m.start.padStart(5, "0"), end: m.end.padStart(5, "0"), place: String(m.place || ""), lecturer: String(g.lecturer || "") });
+      }
+      for (const s of (g && Array.isArray(g.subs) ? g.subs : [])) walk(s);
+    };
+    ((cat && Array.isArray(cat.groups)) ? cat.groups : []).forEach(walk);
+    return out;
+  }
+
+  // הקבוצות האחרות מאותו סוג בשבעת הימים הקרובים. שעה שזהה לשעה שלך לא מוצעת
+  function makeupOptions(meetings, own, type, now, semester) {
+    const nowMin = now.getHours() * 60 + now.getMinutes(), today = iso(now);
+    const mine = (own || []).filter((s) => s.type === type);
+    const skip = new Set((semester && semester.noStudyDates) || []);
+    const saturday = iso(addDays(now, 6 - now.getDay()));
+    const out = [];
+    for (const m of meetings) {
+      if (m.type !== type || mine.some((s) => s.day === m.day && s.start.padStart(5, "0") === m.start)) continue;
+      let date = iso(addDays(now, (m.day - now.getDay() + 7) % 7));
+      if (date === today && hmMin(m.start) <= nowMin) date = iso(addDays(now, 7));
+      if (skip.has(date) || (semester && semester.end && date > semester.end)) continue;
+      out.push({ ...m, date, thisWeek: date <= saturday });
+    }
+    return out.sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+  }
+
+  // חלונות פנויים לצפייה בהקלטה: אחד ביום, בימים א׳–ה׳
+  function freeSlots(o, count) {
+    const out = [], need = o.minutes, endOfDay = hmMin(o.dayEnd || "19:30");
+    const hm = (v) => String(Math.floor(v / 60)).padStart(2, "0") + ":" + String(v % 60).padStart(2, "0");
+    for (let i = 0; i < 7 && out.length < count; i++) {
+      const d = addDays(o.now, i), date = iso(d);
+      if (d.getDay() > 4) continue;
+      let from = i ? 8 * 60 : Math.max(8 * 60, Math.ceil((o.now.getHours() * 60 + o.now.getMinutes()) / 30) * 30);
+      const taken = o.takenOn(date).map((x) => [hmMin(x.start), hmMin(x.end)]).sort((a, b) => a[0] - b[0]);
+      for (const [s, e] of taken) { if (s - from >= need) break; from = Math.max(from, e); }
+      if (from + need <= endOfDay) out.push({ date, start: hm(from), end: hm(from + need) });
+    }
+    return out;
+  }
+
   // ---------- שליפה מהירה: תשובה לשאלה מתוך הנתונים בלבד ----------
   // בלי מודל שפה ובלי רשת. מה שלא ידוע – נאמר שלא ידוע, ולא מנחשים.
   const plainText = (t) => String(t || "").toLowerCase().replace(/['"׳״]/g, "").replace(/[^0-9a-zא-ת.]+/g, " ").trim();
@@ -1487,6 +1540,7 @@
     exportRows, toCsv, semesterWeekOf,
   };
   api.lookup = lookup;
+  Object.assign(api, { hmMin, catalogSemester, catalogMeetings, makeupOptions, freeSlots });
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Logic = api;
 })(typeof window !== "undefined" ? window : globalThis);

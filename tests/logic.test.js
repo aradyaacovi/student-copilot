@@ -39,6 +39,31 @@ const askCtx = () => ({ now: new Date("2026-11-17T09:00:00"), semester: { start:
   courses: [{ id: "a", name: "אלגוריתמים", short: "אלגו", components: [], sessions: [] }, { id: "b", name: "כלכלה הנדסית", short: "כלכלה", components: [], sessions: [] }],
   deadlines: [{ id: "1", courseId: "a", title: "תרגיל בית 3", kind: "submission", date: "2026-11-20" }, { id: "2", courseId: "a", title: "תרגיל בית 4", kind: "submission", date: "2026-11-27" }, { id: "3", courseId: "b", title: "מבחן מועד א", kind: "exam", date: "2027-01-20" }],
   done: {}, planned: {}, seen: {}, grades: {}, moodle: {}, target: 85, assume: 85 });
+const CAT = { groups: [{ n: 1, type: "שעור", lecturer: "א", meetings: [{ day: 2, start: "14:00", end: "17:00", place: "x" }, { day: 9, start: "14:00", end: "17:00" }],
+  subs: [{ n: 11, type: "תרגיל", meetings: [{ day: 3, start: "9:00", end: "10:00" }] }, { n: 12, type: "תרגיל", meetings: [{ day: 3, start: "14:00", end: "15:00" }] }] },
+  { n: 2, type: "שעור", meetings: [{ day: 3, start: "12:00", end: "15:00" }, { day: 3, start: "bad", end: "15:00" }] }] };
+test("makeup: ימים מהקטלוג מומרים, ורשומה לא תקינה נזרקת", () => {
+  const m = L.catalogMeetings(CAT);
+  assert.equal(m.length, 4);
+  assert.equal(m[0].day, 1);
+  assert.equal(m[1].start, "09:00");
+  assert.equal(L.catalogMeetings(null).length, 0);
+  assert.equal(L.catalogSemester("2026-10-18"), "2027-1");
+  assert.equal(L.catalogSemester("2027-03-07"), "2027-2");
+});
+test("makeup: רק קבוצות אחרות, ומה שכבר עבר השבוע נדחה לשבוע הבא", () => {
+  const own = [{ type: "tutorial", day: 2, start: "14:00" }];
+  const o = L.makeupOptions(L.catalogMeetings(CAT), own, "tutorial", new Date("2026-11-18T09:00:00"), { end: "2027-01-15" });
+  assert.equal(o.length, 1);
+  assert.equal(o[0].date, "2026-11-24");
+  assert.equal(o[0].thisWeek, false);
+});
+test("makeup: חלון להקלטה לא מתנגש", () => {
+  const s = L.freeSlots({ now: new Date("2026-11-17T09:10:00"), minutes: 120, dayEnd: "19:30", takenOn: () => [{ start: "10:00", end: "12:00" }] }, 2);
+  assert.equal(s[0].start, "12:00");
+  assert.equal(s[1].start, "08:00");
+});
+
 test("lookup: מתי ההגשה של תרגיל מסוים בקורס", () => {
   const a = L.lookup("מתי ההגשה של תרגיל 4 באלגו?", askCtx());
   assert.equal(a.lines.length, 1);
