@@ -33,6 +33,8 @@ test("יומן: בלוקי לימוד לא נספרים כתפוסים, מבחנ
   const out = await Gcal.dropStudyBlocks(http, "t", "primary", [ev("study"), ev("exam"), ev("doctor")], [{ short: "ניתוח מ״מ" }], "a", "b");
   assert.deepEqual(out.map((e) => e.id), ["exam", "doctor"]);
   assert.ok(urls.every((u) => !u.includes("summary")));
+  const searched = urls.map((u) => new URL(u).searchParams.get("q"));
+  for (const t of ["בחינה", "מועד", "exam"]) assert.ok(searched.includes(t), t);
 });
 
 test("מודל: מזהה קורס לפי מספר, מדלג על 'opens', ממיר UTC לשעון ישראל", () => {

@@ -45,7 +45,7 @@ async function fetchEvents(http, token, calendarId, timeMin, timeMax, search) {
   return items;
 }
 
-const EXAM_TERMS = ["מבחן", "בוחן", "הגנה"];
+const EXAM_TERMS = ["מבחן", "בוחן", "בחינה", "מועד", "exam", "הגנה"];
 
 /** מילת החיפוש לכל קורס. כינוי עם ראשי תיבות ("ניתוח מ״מ") לא יופיע כך ביומן, ולכן מחפשים את המילה הראשונה. */
 const studyTerms = (courses) => [...new Set((courses || []).map((c) => String((c && c.short) || "").trim()).filter(Boolean)
