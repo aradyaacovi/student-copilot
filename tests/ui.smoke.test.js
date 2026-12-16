@@ -377,6 +377,19 @@ async function scenarios() {
     noErrors();
   });
 
+  await test("courses screen: filters narrow the list and a card opens the course", async () => {
+    await open(`${PIN}&tab=courses`);
+    const count = () => evaluate(`document.querySelectorAll(".course-card").length`);
+    const all = await count();
+    ok(all > 0, "no course cards");
+    ok(await click(".course-list [data-cfilter='late']"), "no filter");
+    ok((await count()) <= all, "filter added cards");
+    ok(await click(".course-list [data-cfilter='all']"), "no all filter");
+    ok(await click(".course-card"), "no card");
+    await until(() => evaluate(`!!document.querySelector(".course-dash")`), "dashboard opened");
+    noErrors();
+  });
+
   await test("no horizontal scroll at 375px on any tab", async () => {
     for (const t of ["today", "schedule", "courses", "grades", "settings", "alerts", "course"]) {
       await open(`demo=1&${PIN}&tab=${t}`, { width: 375, height: 812, mobile: true });

@@ -566,40 +566,32 @@
       </div>`;
   }
 
+  let courseFilter = "all";
   function viewCourses() {
     const open = (data.openItems || []).filter((o) => !state.done["open|" + o.id]);
-    const cards = courses.map((c) => {
+    const rows = courses.map((c) => {
       const p = L.paceStatus(c, data.semester, now, state.seen);
-      const seenCount = p.items.filter((i) => i.seen).length;
-      const pct = p.items.length ? Math.round((seenCount / p.items.length) * 100) : 0;
-      const next = deadlineItems().find((d) => d.courseId === c.id && !d.moedB && L.daysUntil(d.date, now) >= 0 && !state.done[d.id]);
-      const unseen = p.items.filter((i) => !i.seen);
-      // שורת מצב אחת: כמה מטלות פתוחות, מתי הדחופה, וצפי ציון רק אם הוזנו ציונים
-      const openTasks = deadlineItems().filter((d) => d.courseId === c.id && !d.moedB && L.daysUntil(d.date, now) >= 0 && !state.done[d.id]);
-      const gr = state.grades[c.id] ? L.courseGrade(c, state.grades[c.id]) : null;
-      const status = [
-        openTasks.length ? `${openTasks.length} ${openTasks.length === 1 ? "מטלה פתוחה" : "מטלות פתוחות"} · הדחופה ${daysText(L.daysUntil(next.date, now))}` : "אין מטלות פתוחות",
-        gr && (gr.grade !== null || gr.projected !== null) ? `צפי ציון ${r1(gr.grade !== null ? gr.grade : gr.projected)}` : "",
-        state.moodle.grades[c.id] !== undefined ? `ב-Moodle ${r1(state.moodle.grades[c.id])}` : "",
-      ].filter(Boolean).join(" · ");
-      return `<div class="card course-bar" style="--c:${c.color}">
-        <h3><button class="link title" data-course="${c.id}">${esc(c.name)}</button><span class="spacer"></span>
-          ${p.behind ? `<span class="badge ${p.items.some((i) => i.urgent) ? "now" : "soon"}">מאחור ב-${p.behind}</span>` : p.items.length ? `<span class="badge ok">בקצב</span>` : ""}</h3>
-        <div class="small">${status}</div>
-        <div class="progress"><span style="width:${pct}%"></span></div>
-        ${unseen.length ? `<details><summary class="small">לסמן מה ראיתי (${unseen.length} לא מסומנים)</summary>
-          <div class="seen-list" style="margin-top:8px">${p.items.map((i) => `
-            <label class="seen-item ${i.seen ? "seen" : i.urgent ? "urgent" : ""}"><input type="checkbox" data-seen="${esc(i.key)}" ${i.seen ? "checked" : ""}> ${i.label} <span class="muted">${L.fmt(i.date)}</span></label>`).join("")}</div>
-          <button class="link small" data-seenall="${c.id}" style="margin-top:8px">ראיתי הכול עד היום</button></details>` : ""}
-      </div>`;
+      const next = deadlineItems().filter((d) => d.courseId === c.id && !d.moedB && !state.done[d.id] && L.daysUntil(d.date, now) >= 0).sort((x, y) => x.date.localeCompare(y.date))[0];
+      const seen = p.items.filter((i) => i.seen).length;
+      return { c, seen, all: p.items.length, missing: p.items.length - seen, urgent: p.items.some((i) => i.urgent), next, days: next ? L.daysUntil(next.date, now) : Infinity };
+    }).sort((x, y) => (x.days === y.days ? 0 : x.days - y.days));
+    const match = { all: () => true, late: (r) => r.missing > 0, due: (r) => r.days <= 7 };
+    const cards = rows.filter(match[courseFilter]).map((r) => {
+      const grade = state.moodle.grades[r.c.id];
+      return `<button class="course-card" data-course="${r.c.id}" style="--c:${r.c.color}">
+        <span class="mini-ring" style="--p:${r.all ? Math.round((r.seen / r.all) * 100) : 0}"><b>${r.seen}/${r.all}</b></span>
+        <span class="info"><b>${esc(r.c.name)}</b><span class="small muted">${r.next ? `${esc(r.next.title)} · ${daysText(r.days)}` : "אין הגשות פתוחות"}${grade !== undefined ? ` · ב-Moodle ${r1(grade)}` : ""}</span></span>
+        ${r.missing ? `<span class="badge ${r.urgent ? "now" : "soon"}">להשלים ${r.missing}</span>` : r.all ? `<span class="badge ok">בקצב</span>` : ""}</button>`;
     }).join("");
+    const filters = [["all", "הכול"], ["late", "להשלמה"], ["due", "הגשה השבוע"]];
     const mg = courses.filter((c) => state.moodle.grades[c.id] !== undefined);
     const mgW = mg.reduce((a, c) => a + (c.credits || 1), 0);
     const mgAvg = mgW ? mg.reduce((a, c) => a + state.moodle.grades[c.id] * (c.credits || 1), 0) / mgW : null;
-    return `<div class="grid">${cards}</div>
+    return `<div class="course-list"><div class="filters">${filters.map(([k, t]) => `<button data-cfilter="${k}" class="${courseFilter === k ? "active" : ""}" aria-pressed="${courseFilter === k}">${t}</button>`).join("")}</div>
+      ${cards || `<p class="empty">אין קורסים כאלה כרגע</p>`}
       ${mgAvg !== null ? `<div class="card" style="margin-top:16px"><b>ממוצע לפי Moodle: ${r1(mgAvg)}</b> <span class="muted small">(${mg.length} קורסים, משוקלל בנקודות זכות · עודכן ${L.fmt(state.moodle.at)}). זה סכום ה-Moodle ולא הציון הרשמי.</span></div>` : ""}
-      ${open.length ? `<div class="card" style="margin-top:16px"><h3>❓ פתוח לבירור</h3>${open.map((o) => `<label class="row"><input type="checkbox" data-done="open|${esc(o.id)}"> ${chip(o.courseId)} ${esc(o.text)}${answerOf(o) ? ` <span class="muted small">· ${esc(answerOf(o))}</span>` : ""}</label>`).join("")}</div>` : ""}
-      <div class="row small" style="margin-top:14px"><button class="link" data-tab="reqs">טבלת הדרישות המלאה</button></div>`;
+      ${open.length ? `<details class="fold" ${foldAttr("open-items")}><summary>❓ פתוח לבירור (${open.length})</summary>${open.map((o) => `<label class="row"><input type="checkbox" data-done="open|${esc(o.id)}"> ${chip(o.courseId)} ${esc(o.text)}${answerOf(o) ? ` <span class="muted small">· ${esc(answerOf(o))}</span>` : ""}</label>`).join("")}</details>` : ""}
+      <div class="row small" style="margin-top:14px"><button class="link" data-tab="reqs">טבלת הדרישות המלאה</button></div></div>`;
   }
 
   function taskRow(t) {
@@ -1274,7 +1266,7 @@
       save(); toast("נשמר ✓", snap);
       return render();
     }
-    const t = e.target.closest("[data-plandone],[data-seenall],[data-ctab],[data-slots],[data-course],[data-tab],[data-action],[data-deltask],[data-sumcourse],[data-delnote]");
+    const t = e.target.closest("[data-plandone],[data-seenall],[data-ctab],[data-cfilter],[data-slots],[data-course],[data-tab],[data-action],[data-deltask],[data-sumcourse],[data-delnote]");
     if (!t) return;
     if (t.dataset.plandone) {
       const id = t.dataset.plandone, snap = snapState();
@@ -1291,6 +1283,7 @@
       save(); toast("סומן: ראיתי הכול ✓");
     }
     else if (t.dataset.ctab) courseTab = t.dataset.ctab;
+    else if (t.dataset.cfilter) courseFilter = t.dataset.cfilter;
     else if (t.dataset.slots) slotsFor = slotsFor === t.dataset.slots ? null : t.dataset.slots;
     else if (t.dataset.course) { e.preventDefault(); courseTab = "subs"; slotsFor = null; examGuess = null; state.tab = "course"; state.courseId = t.dataset.course; save(); window.scrollTo(0, 0); }
     else if (t.dataset.tab) { if (t.dataset.sumcourse) summaryCourse = t.dataset.sumcourse; state.tab = t.dataset.tab; save(); window.scrollTo(0, 0); }
