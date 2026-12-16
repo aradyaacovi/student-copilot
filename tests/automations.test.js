@@ -30,8 +30,8 @@ test("יומן: בלוקי לימוד לא נספרים כתפוסים, מבחנ
   const byTerm = { "ניתוח": [ev("study"), ev("exam")], "מבחן": [ev("exam")] };
   const urls = [];
   const http = async (o) => { urls.push(o.url); return { items: byTerm[new URL(o.url).searchParams.get("q")] || [] }; };
-  const out = await Gcal.dropStudyBlocks(http, "t", "primary", [ev("study"), ev("exam"), ev("doctor")], [{ short: "ניתוח מ״מ" }], "a", "b");
-  assert.deepEqual(out.map((e) => e.id), ["exam", "doctor"]);
+  const out = await Gcal.markStudyBlocks(http, "t", "primary", [ev("study"), ev("exam"), ev("doctor")], [{ short: "ניתוח מ״מ" }], "a", "b");
+  assert.deepEqual(out.map((e) => [e.id, !!e.study]), [["study", true], ["exam", false], ["doctor", false]]);
   assert.ok(urls.every((u) => !u.includes("summary")));
   const searched = urls.map((u) => new URL(u).searchParams.get("q"));
   for (const t of ["בחינה", "מועד", "exam"]) assert.ok(searched.includes(t), t);

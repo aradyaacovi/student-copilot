@@ -6,7 +6,7 @@
 
   // ---------- state ----------
   const state = Object.assign(
-    { seen: {}, done: {}, reviewed: {}, grades: {}, tasks: [], notes: {}, moodle: { at: null, grades: {} }, previous: null, dataOverride: null, target: 85, assume: 85, tab: "today", theme: "auto", reviews: true, courseId: null, snooze: {}, dailyHours: 4, questions: {} },
+    { seen: {}, done: {}, reviewed: {}, grades: {}, tasks: [], notes: {}, moodle: { at: null, grades: {} }, previous: null, dataOverride: null, target: 85, assume: 85, tab: "today", theme: "auto", reviews: true, courseId: null, snooze: {}, dailyHours: 4, questions: {}, planned: {}, known: null, groups: {}, weights: {} },
     new URLSearchParams(location.search).has("demo") ? {} : JSON.parse(localStorage.getItem(STORE) || "{}")
   );
   if (new URLSearchParams(location.search).has("demo") && window.SAMPLE_DATA.demoState) Object.assign(state, JSON.parse(JSON.stringify(window.SAMPLE_DATA.demoState)));
@@ -32,7 +32,10 @@
   if (cached && cached.sd && !state.dataOverride) { baseData = cached.sd; source = "cloud"; }
   if (cached && cached.remote) Object.assign(remote, cached.remote);
   function setData() {
-    data = L.withMissingWeightItems(L.applyRemote(baseData, remote));
+    const merged = L.applyRemote(baseData, remote);
+    // משקל שהשלמת בעצמך משלים רק מה שחסר בנתונים, ולא דורס משקל שהגיע מהמקור
+    const filled = (merged.deadlines || []).map((d) => { const w = state.weights[`dl|${d.date}|${d.courseId}|${d.title}`]; return w !== undefined && !(Number(d.weight) > 0) ? { ...d, weight: w, userWeight: true } : d; });
+    data = L.withMissingWeightItems({ ...merged, deadlines: filled });
     courses = data.courses;
     byId = Object.fromEntries(courses.map((c) => [c.id, c]));
     previous = state.previous || data.previous || {};
@@ -129,7 +132,7 @@
   // ---------- cloud (Supabase) ----------
   const cfg = window.COPILOT_CONFIG || {};
   const cloud = { client: null, user: null, status: "off", error: "" };
-  const STATE_KEYS = ["snooze", "dailyHours", "seen", "done", "reviewed", "grades", "tasks", "notes", "moodle", "previous", "target", "assume", "reviews", "log", "calWrite", "effortLog", "questions"];
+  const STATE_KEYS = ["snooze", "dailyHours", "seen", "done", "reviewed", "grades", "tasks", "notes", "moodle", "previous", "target", "assume", "reviews", "log", "calWrite", "effortLog", "questions", "planned", "known", "groups", "weights"];
 
   async function cloudInit() {
     if (DEMO || !cfg.supabaseUrl || !cfg.supabaseAnonKey) return;
@@ -219,7 +222,7 @@
       const email = document.getElementById("cloudEmail").value.trim(), password = document.getElementById("cloudPass").value;
       if (!email || !password) return toast("להקליד מייל וסיסמה");
       const { data: r, error } = await c.auth.signInWithPassword({ email, password });
-      if (error) return toast("מייל או סיסמה שגויים");
+      if (error) return toast(!navigator.onLine || /fetch|network/i.test(error.message || "") ? "אין חיבור לאינטרנט" : "מייל או סיסמה שגויים");
       cloud.user = r.user; cloud.status = "on"; cloud.loginError = "";
       localStorage.setItem("studentCopilot.email", email); // רק המייל נזכר, לא הסיסמה: ההתחברות עצמה נשמרת כאסימון
       await cloudPull(); render(); toast("מחוברת ✓");
@@ -260,21 +263,36 @@
   }
 
   const inboxIcon = { brief: "☀️", weekly: "🗓️", reminder: "⏰", alert: "⚠️", review: "❓" };
-  function inboxCard() {
-    if (!cloud.user) return "";
-    const items = remote.inbox.slice(0, 8);
-    const unread = remote.inbox.filter((m) => !m.read).length;
-    const reviewIds = new Set((remote.review || []).map((r) => r.id));
-    const health = L.syncHealth(remote.sync, now);
-    return `<div class="card span inbox">
-      <div class="row"><h3>📬 עדכונים מהאוטומציות ${unread ? `<span class="badge now">${unread} חדשים</span>` : ""}</h3><span class="spacer"></span>
-        <button class="link small" data-cloud="refresh">רענון</button> ${unread ? `<button class="link small" data-cloud="readAll">סימון הכול כנקרא</button>` : ""}</div>
-      ${health.status === "stale" || health.status === "failing" ? `<div class="warn small">⚠️ ${esc(health.text)}</div>` : ""}
-      ${items.length ? items.map((m) => `<details class="msg ${m.read ? "" : "unread"}" ${!m.read && (m.kind === "brief" || m.kind === "review") ? "open" : ""}>
-        <summary>${inboxIcon[m.kind] || "•"} <b>${esc(m.title)}</b> <span class="muted small">${new Date(m.created_at).toLocaleString("he-IL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}</span></summary>
-        <div class="msg-body">${esc(m.body)}</div>
-        ${m.kind === "review" && reviewIds.has(m.ref_id) ? `<div class="row"><button class="btn" data-cloud="approve" data-id="${m.ref_id}">לאשר ולעדכן את הלו״ז</button><button class="btn ghost" data-cloud="reject" data-id="${m.ref_id}">לא נכון</button></div>` : ""}
-      </details>`).join("") : `<div class="empty">עוד אין עדכונים. כשהאוטומציות ירוצו, התדריכים וההתראות יופיעו כאן.</div>`}
+  const msgTime = (m) => new Date(m.created_at).toLocaleString("he-IL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
+  const KIND_LABEL = { brief: "תדריכים", weekly: "סיכומים שבועיים", reminder: "תזכורות", alert: "התראות מהמייל ומהמודל", review: "שינויים לבדיקה" };
+  const badSync = () => { const h = L.syncHealth(remote.sync, now); return cloud.user && (h.status === "stale" || h.status === "failing") ? h.text : ""; };
+  const reviewIds = () => new Set((remote.review || []).map((r) => r.id));
+  const alertCount = (fresh) => fresh.length + remote.inbox.filter((m) => !m.read).length + (badSync() ? 1 : 0);
+
+  const msgRow = (m, decide) => `<details class="msg ${m.read ? "" : "unread"}" data-msg="${esc(m.id)}">
+      <summary>${inboxIcon[m.kind] || "•"} <b>${esc(m.title)}</b> <span class="muted small">${msgTime(m)}</span></summary>
+      <div class="msg-body">${esc(m.body)}</div>
+      ${decide ? `<div class="row"><button class="btn" data-cloud="approve" data-id="${m.ref_id}">לאשר ולעדכן את הלו״ז</button><button class="btn ghost" data-cloud="reject" data-id="${m.ref_id}">לא נכון</button></div>` : ""}
+    </details>`;
+
+  // מרכז ההתראות: קודם מה שמחכה להחלטה, אחר כך עדכונים (שלושה ומעלה מאותו סוג מקובצים)
+  function viewAlerts() {
+    const fresh = freshItems(), pending = reviewIds();
+    const decide = remote.inbox.filter((m) => m.kind === "review" && pending.has(m.ref_id));
+    const rest = remote.inbox.filter((m) => !decide.includes(m)).slice(0, 20);
+    const groups = {};
+    for (const m of rest) (groups[m.kind] = groups[m.kind] || []).push(m);
+    const updates = Object.entries(groups).map(([kind, list]) => list.length < 3 ? list.map((m) => msgRow(m)).join("")
+      : `<details class="msg-group"><summary>${inboxIcon[kind] || "•"} <b>${list.length} ${KIND_LABEL[kind] || "עדכונים"}</b>${list.some((m) => !m.read) ? ` <span class="badge now">חדש</span>` : ""}</summary>${list.map((m) => msgRow(m)).join("")}</details>`).join("");
+    const warn = badSync();
+    const waiting = fresh.map(newTaskRow).join("") + decide.map((m) => msgRow(m, true)).join("") + (warn ? `<div class="warn small">⚠️ ${esc(warn)}</div>` : "");
+    const askPermission = !DEMO && "Notification" in window && Notification.permission === "default";
+    return `<div class="card alerts">
+      <div class="row" style="gap:10px">${cloud.user ? `<button class="link small" data-cloud="refresh">רענון</button>` : ""}<span class="spacer"></span>${remote.inbox.some((m) => !m.read) ? `<button class="link small" data-cloud="readAll">סימון הכול כנקרא</button>` : ""}</div>
+      ${waiting ? `<h3>מחכה להחלטה שלך</h3>${waiting}` : ""}
+      ${updates ? `<h3>עדכונים</h3>${updates}` : ""}
+      ${waiting || updates ? "" : `<div class="empty">אין התראות. משימה או עדכון חדשים יופיעו כאן.</div>`}
+      ${askPermission ? `<button class="link small" data-notify>להפעיל התראות במכשיר</button>` : ""}
     </div>`;
   }
 
@@ -380,6 +398,7 @@
 
   // ---------- views ----------
   const VIEWS = {
+    alerts: { title: "התראות", render: viewAlerts, hidden: true, parent: "today" },
     today: { title: "היום", render: viewToday },
     schedule: { title: "יומן", render: viewSchedule },
     courses: { title: "קורסים", render: viewCourses },
@@ -427,7 +446,7 @@
   function calendarBusyToday(todays) {
     const cal = L.syncHealth(remote.sync, now).items.find((i) => i.source === "5-calendar-sync");
     if (!cal || cal.status !== "ok") return [];
-    const busy = remote.busy.filter((r) => r.date === todayIso).map((r) => ({ start: r.start_time, end: r.end_time }));
+    const busy = remote.busy.filter((r) => r.date === todayIso).map(L.busyFromRow).filter((b) => !b.study);
     return L.dropSessionEchoes(busy, todays);
   }
   // מצלמים את תוכנית הבוקר פעם אחת ביום, כדי שאפשר יהיה למדוד כמה ממנה בוצע. לא בדמו ולא בתאריך מקובע.
@@ -457,7 +476,6 @@
         <div class="meta">${meta}</div></div>
       ${withHours ? `<span class="hrs">${it.start ? range(it.start, it.end) : hoursText(it.hours)}</span>` : ""}
       <button class="btn ghost sm" data-plandone="${esc(it.id)}" title="${doneLabel(it)}">✓</button>
-      ${withHours ? `<button class="link sm" data-snooze="${esc(it.id)}" title="לדחות למחר">⏭</button>` : ""}
     </div>`;
   }
 
@@ -500,7 +518,6 @@
           <p class="focus-why">${esc(first.reason)}</p>
           <div class="focus-actions">
             <button class="btn" data-plandone="${esc(first.id)}">${doneLabel(first)}</button>
-            <button class="btn ghost" data-snooze="${esc(first.id)}">לא היום</button>
           </div>
           <div class="focus-dur">${hoursText(first.hours)} <span>להיום</span></div>`
           : plan.week.length
@@ -535,9 +552,8 @@
       ${restToday.length ? `<div class="card" style="margin-bottom:16px">
         <div class="row"><h3>אחר כך היום</h3><span class="spacer"></span><span class="muted small">${hoursText(plan.planned)} מתוכננות · פנויות היום: ${hoursText(plan.capacity)}</span></div>
         ${restToday.map((i) => planRow(i, true)).join("")}
-        ${plan.overload ? `<div class="warn small">⚠️ יש היום יותר ממה שנכנס בזמן הפנוי (עוד ${hoursText(plan.overload)}). שווה לדחות משהו שאינו ליום-יומיים הקרובים.</div>` : ""}
+        ${plan.overload ? `<div class="warn small">⚠️ יש היום יותר ממה שנכנס בזמן הפנוי (עוד ${hoursText(plan.overload)}). להתחיל ממה שקרוב ליום-יומיים.</div>` : ""}
       </div>` : ""}
-      ${inboxCard()}
       ${fold("בהמשך השבוע", plan.week, false)}
       ${fold("יכול לחכות", plan.later, false)}
       <div class="row small" style="margin-top:14px"><button class="link" data-tab="tasks">+ משימה חדשה / כל המשימות</button>
@@ -583,7 +599,7 @@
     return `<div class="grid">${cards}</div>
       ${mgAvg !== null ? `<div class="card" style="margin-top:16px"><b>ממוצע לפי Moodle: ${r1(mgAvg)}</b> <span class="muted small">(${mg.length} קורסים, משוקלל בנקודות זכות · עודכן ${L.fmt(state.moodle.at)}). זה סכום ה-Moodle ולא הציון הרשמי.</span></div>` : ""}
       ${open.length ? `<div class="card" style="margin-top:16px"><h3>❓ פתוח לבירור</h3>${open.map((o) => `<label class="row"><input type="checkbox" data-done="open|${esc(o.id)}"> ${chip(o.courseId)} ${esc(o.text)}${answerOf(o) ? ` <span class="muted small">· ${esc(answerOf(o))}</span>` : ""}</label>`).join("")}</div>` : ""}
-      <div class="row small" style="margin-top:14px"><button class="link" data-tab="reqs">טבלת הדרישות המלאה</button> · <button class="link" data-tab="summaries">כל הסיכומים</button></div>`;
+      <div class="row small" style="margin-top:14px"><button class="link" data-tab="reqs">טבלת הדרישות המלאה</button></div>`;
   }
 
   function taskRow(t) {
@@ -626,24 +642,178 @@
       ${data.undated && data.undated.length ? `<div class="card"><h3>🗂️ עוד בלי תאריך</h3><ul>${data.undated.map((u) => `<li>${esc(u)}</li>`).join("")}</ul></div>` : ""}`;
   }
 
-  // אין לוח שבועי משלנו: היומן של Google הוא הלו״ז. כאן רק פתיחה שלו, מצב הסנכרון והמועדים הקרובים.
+  // ---------- הצעות שיבוץ: האפליקציה מציעה, את מאשרת במסך של Google ----------
+  const studyTitle = (it) => (byId[it.courseId] ? byId[it.courseId].short + " – " : "") + (it.kind === "exam" ? "לימוד" : it.title);
+  function weekSuggestions(items, everything, repeat) {
+    for (const [id, p] of Object.entries(state.planned)) if (p.date < todayIso) delete state.planned[id];
+    const plan = L.buildPlan(items, now, { capacity: 0, paceMult: L.paceMultipliers(state.effortLog) });
+    const cal = L.syncHealth(remote.sync, now).items.find((i) => i.source === "5-calendar-sync");
+    const list = [...plan.today, ...plan.week, ...plan.later.filter((x) => everything || x.slack <= 10)].filter((x) => x.kind !== "review");
+    return L.suggestWeek(list, {
+      now, dayEnd: data.semester.dayEnd, perDay: Number(state.dailyHours) || 4, planned: state.planned, repeat,
+      sessionsOn: (d) => L.sessionsOnDate(courses, data.semester, d),
+      busyOn: (d) => (cal && cal.status === "ok" ? remote.busy.filter((r) => r.date === d).map(L.busyFromRow) : []),
+    });
+  }
+  const planButton = (it, date, label) => `<a class="btn sm" data-planlink="${esc(it.id)}" data-date="${date}" data-start="${it.start}" data-end="${it.end}" href="${esc(L.gcalLink(date, it.start, it.end, studyTitle(it)))}" target="_blank" rel="noopener">${label}</a>`;
+
+  // ---------- יומן (FullCalendar): שיעורים וזמן תפוס, ובתוכם ההצעות ----------
+  let calendar = null, calView = null, calDate = null, calData = null;
+  const moved = {}; // הצעה שגררת לשעה אחרת, עד שתשבצי או תרענני
+  const hhmmOf = (d) => String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+  const dayOf = (d) => L.iso(d);
+  const ideasOn = (date) => calData.week.flatMap((day) => day.items.map((it) => ({ ...it, date: day.date, ...(moved[it.id] || {}) }))).filter((it) => it.date === date && !state.planned[it.id]);
+  const approvedOn = (date) => Object.entries(state.planned).filter(([, p]) => p.date === date).map(([id, p]) => ({ id, title: (calData.byItem[id] || {}).title || "משימה", ...p }));
+
+  function suggestionsCard() {
+    const items = planItems();
+    calData = { byItem: Object.fromEntries(items.map((i) => [i.id, i])), week: weekSuggestions(items) };
+    return `<div class="card week-plan"><h3>🗓️ היומן, עם ההצעות</h3>
+      <p class="small muted">המסגרות המקווקוות הן הצעות. אפשר לגרור אותן לשעה אחרת. "לשבץ" פותח אירוע מוכן ביומן Google, ושמירה שם היא האישור.</p>
+      <div class="chips">${calData.week.map((day) => `<button data-calday="${day.date}">${L.fmtLong(day.date).replace("יום ", "").split(" ")[0]}<small>${"•".repeat(ideasOn(day.date).length) || "–"}</small></button>`).join("")}</div>
+      <div id="cal"></div>
+      <div id="calSide"></div>
+    </div>`;
+  }
+
+  function calendarEvents(range) {
+    const out = [];
+    const add = (date, x, title, color, kind, extra) => out.push({ title, start: `${date}T${x.start}:00`, end: `${date}T${x.end}:00`, color, classNames: [kind], ...extra });
+    const cal = L.syncHealth(remote.sync, now).items.find((i) => i.source === "5-calendar-sync");
+    for (let d = new Date(range.start); d < range.end; d = L.addDays(d, 1)) {
+      const date = dayOf(d);
+      const sessions = L.sessionsOnDate(courses, data.semester, date).filter((x) => !x.cancelled);
+      sessions.forEach((x) => add(date, x, `${x.course.short} · ${L.SESSION_LABEL[x.session.type]}`, x.course.color, "class", { extendedProps: { movable: !!(x.session.recorded || x.session.online) } }));
+      const busy = cal && cal.status === "ok" ? remote.busy.filter((r) => r.date === date).map(L.busyFromRow) : [];
+      // אירוע ביומן שהוא בעצם השיעור עצמו לא מוצג פעמיים
+      L.dropSessionEchoes(busy, sessions.map((x) => ({ ...x, session: { recorded: true } })))
+        .forEach((x) => add(date, x, x.study ? "לימוד ביומן" : "תפוס", "#8a8794", x.study ? "study" : "busy"));
+      approvedOn(date).forEach((p) => add(date, p, "✓ " + p.title, "#e0457b", "approved"));
+      ideasOn(date).forEach((it) => add(date, it, `הצעה: ${studyTitle(it)}`, ccolor(it.courseId), "idea", { editable: true, extendedProps: { item: it.id } }));
+    }
+    return out;
+  }
+
+  // אותן הצעות גם כרשימה עם כפתורים: נוח יותר מלחיצה בתוך היומן, ועובד גם בלי הרכיב
+  function calendarSide(start, end) {
+    const box = document.getElementById("calSide");
+    if (!box) return;
+    const rows = [];
+    for (let d = new Date(start); d < end; d = L.addDays(d, 1)) {
+      const date = dayOf(d), day = L.fmtLong(date).replace("יום ", "");
+      approvedOn(date).forEach((p) => rows.push(`<div class="row slot"><span class="muted small">${day} <bdi dir="ltr">${p.start}–${p.end}</bdi></span><span>✓ ${esc(p.title)}</span><span class="spacer"></span><button class="link small" data-unplan="${esc(p.id)}">ביטול</button></div>`));
+      ideasOn(date).forEach((it) => rows.push(`<div class="row slot"><span class="muted small">${day} <bdi dir="ltr">${it.start}–${it.end}</bdi></span>${chip(it.courseId)}<span>${esc(it.title)}</span><span class="spacer"></span>${planButton(it, date, "לשבץ")}</div>`));
+    }
+    box.innerHTML = rows.join("") || `<p class="small muted">אין הצעות בתצוגה הזאת.</p>`;
+  }
+
+  function mountCalendar() {
+    if (calendar) { calendar.destroy(); calendar = null; }
+    const el = document.getElementById("cal");
+    if (!el) return;
+    const narrow = window.innerWidth < 700;
+    if (!window.FullCalendar) return calendarSide(now, L.addDays(now, 7));
+    calendar = new FullCalendar.Calendar(el, {
+      locale: "he", initialView: calView || (narrow ? "timeGridDay" : "timeGridWeek"), initialDate: calDate || todayIso, now: now,
+      headerToolbar: { start: "prev,next today", center: "title", end: "timeGridDay,timeGridWeek,listWeek" },
+      buttonText: { list: "רשימה" }, height: "auto", allDaySlot: false, hiddenDays: [6], nowIndicator: true,
+      slotMinTime: "08:00:00", slotMaxTime: "21:00:00", slotEventOverlap: false, eventDurationEditable: true, longPressDelay: 300,
+      titleFormat: { day: "numeric", month: "numeric" }, dayHeaderFormat: { weekday: "narrow", day: "numeric" },
+      events: (range, done) => done(calendarEvents(range)),
+      datesSet: (info) => { calView = info.view.type; calDate = dayOf(info.view.currentStart); calendarSide(info.view.currentStart, info.view.currentEnd); },
+      eventDidMount: (info) => info.el.style.setProperty("--c", info.event.backgroundColor),
+      // אי אפשר לגרור הצעה על שיעור בקמפוס, על זמן תפוס או לעבר. הרצאה מוקלטת או בזום אפשר להזיז
+      eventOverlap: (still) => !!still.extendedProps.movable, eventAllow: (span) => span.start >= now,
+      eventDrop: moveIdea, eventResize: moveIdea,
+    });
+    calendar.render();
+  }
+
+  function moveIdea(info) {
+    const { start, end } = info.event;
+    moved[info.event.extendedProps.item] = { date: dayOf(start), start: hhmmOf(start), end: hhmmOf(end) };
+    calendarSide(calendar.view.currentStart, calendar.view.currentEnd);
+  }
+
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-calday]");
+    if (b && calendar) calendar.changeView("timeGridDay", b.dataset.calday);
+  });
+
+  // ---------- משימה חדשה: התראה והצעת שיבוץ, מכל מקור (ידני, מודל, מייל, קובץ) ----------
+  const incomingItems = () => {
+    const mine = new Set([...deadlineItems(), ...state.tasks].map((x) => x.id));
+    return planItems().filter((x) => x.kind !== "review" && mine.has(x.id));
+  };
+
+  function freshItems() {
+    // לפני שההתחברות לענן הסתיימה לא קובעים מה "כבר מוכר", כדי לא להציף בהתראות על כל מה שיש
+    if (!DEMO && cfg.supabaseUrl && !cloud.user) return [];
+    if (!DEMO && source === "sample") return [];
+    const items = incomingItems();
+    if (!state.known) { state.known = items.map((x) => x.id); save(); return []; }
+    const known = new Set(state.known);
+    return items.filter((x) => !known.has(x.id) && !state.planned[x.id]);
+  }
+  const markKnown = (id) => { if (state.known && !state.known.includes(id)) state.known = [...state.known, id].slice(-600); };
+
+  const slotPick = {}; // "זמן אחר": חלון ביום אחר. אין כפתור דחייה: המשימה נשארת עד שמשבצים או מסמנים שאינה רלוונטית
+  function newTaskRow(item) {
+    const days = weekSuggestions([item], true, true).filter((d) => d.items.length);
+    const day = days[(slotPick[item.id] || 0) % (days.length || 1)];
+    const slot = day && day.items[0];
+    return `<div class="new-task">
+      <p>${chip(item.courseId)} <b>משימה חדשה: ${esc(item.title)}</b>${item.due ? ` <span class="muted small">· עד ${L.fmtLong(item.due)}</span>` : ""}</p>
+      <p class="small">${slot ? `מוצע: ${L.fmtLong(day.date)} <bdi dir="ltr">${slot.start}–${slot.end}</bdi>` : `<span class="muted">לא נמצא חלון פנוי השבוע.</span>`}</p>
+      <div class="row" style="gap:8px;flex-wrap:wrap">${slot ? planButton(slot, day.date, "לשבץ") : ""}
+        ${days.length > 1 ? `<button class="btn sm ghost" data-otherslot="${esc(item.id)}">זמן אחר</button>` : ""}
+        <button class="link small" data-known="${esc(item.id)}">לא רלוונטי</button></div></div>`;
+  }
+
+  document.addEventListener("toggle", (e) => {
+    const d = e.target;
+    if (!d.open || !d.dataset || !d.dataset.msg) return;
+    const m = remote.inbox.find((x) => String(x.id) === d.dataset.msg);
+    if (!m || m.read) return;
+    m.read = true; d.classList.remove("unread");
+    if (cloud.client) cloud.client.from("inbox").update({ read: true }).eq("id", m.id).then(() => {});
+  }, true);
+
+  // התראה של המכשיר, פעם אחת לכל משימה. עובדת כשהאפליקציה פתוחה או ברקע
+  async function notifyNew(fresh) {
+    if (DEMO || !fresh.length || !("Notification" in window) || Notification.permission !== "granted" || !navigator.serviceWorker) return;
+    const key = "studentCopilot.notified", sent = JSON.parse(localStorage.getItem(key) || "[]");
+    const next = fresh.filter((x) => !sent.includes(x.id));
+    if (!next.length) return;
+    localStorage.setItem(key, JSON.stringify([...sent, ...next.map((x) => x.id)].slice(-300)));
+    const reg = await navigator.serviceWorker.ready;
+    reg.showNotification(next.length > 1 ? `${next.length} משימות חדשות` : "משימה חדשה", { body: next[0].title + " · יש הצעה לשיבוץ", tag: "new-task", dir: "rtl", lang: "he", icon: "icons/icon-192.png" });
+  }
+
+  document.addEventListener("click", (e) => {
+    const k = e.target.closest("[data-known]");
+    if (k) { markKnown(k.dataset.known); save(); return render(); }
+    const o = e.target.closest("[data-otherslot]");
+    if (o) { slotPick[o.dataset.otherslot] = (slotPick[o.dataset.otherslot] || 0) + 1; return render(); }
+    if (e.target.closest("[data-notify]")) Notification.requestPermission().then(() => render());
+  });
+
+  // היומן של Google הוא הלו״ז. כאן: הצעות שיבוץ, פתיחה שלו, מצב הסנכרון והמועדים הקרובים.
   function viewSchedule() {
-    const upcoming = deadlineItems().filter((d) => { const x = L.daysUntil(d.date, now); return x >= 0 && x <= 45; });
     const cal = L.syncHealth(remote.sync, now).items.find((i) => i.source === "5-calendar-sync");
     const state_ = !cal ? "" : cal.status === "ok" ? "היומן מסתנכרן. שעות תפוסות נלקחות בחשבון בתוכנית היומית." : "סנכרון היומן לא עדכני. התוכנית היומית לא מתחשבת בו כרגע.";
     return `
-      <div class="card">
+      ${suggestionsCard()}
+      <div class="card" style="margin-top:16px">
         <h3>📅 היומן שלך</h3>
         <div class="row" style="gap:8px;flex-wrap:wrap">
           <a class="btn" href="https://calendar.google.com/calendar/r/week" target="_blank" rel="noopener">פתיחת השבוע ביומן Google</a>
           <a class="btn ghost" href="https://calendar.google.com/calendar/r/day" target="_blank" rel="noopener">היום</a>
+          <button class="btn ghost" data-action="ics">הוספת ההגשות והמבחנים ליומן (.ics)</button>
         </div>
         ${state_ ? `<p class="small muted">${state_}</p>` : ""}
       </div>
-      <div class="card" style="margin-top:16px"><h3>📌 45 הימים הקרובים</h3>
-        <ul class="clean">${upcoming.map((d) => `<li class="row">${chip(d.courseId)} ${esc(d.title)}<span class="spacer"></span><span class="muted small">${L.fmt(d.date)} · ${daysText(L.daysUntil(d.date, now))}</span></li>`).join("") || `<li class="empty">אין</li>`}</ul>
-        <button class="btn ghost" data-action="ics">הוספת ההגשות והמבחנים ליומן (.ics)</button></div>
-      <details class="card" style="margin-top:16px"><summary>📏 כללי הלו״ז שלי</summary><ul>${(data.rules || []).map((r) => `<li>${esc(r)}</li>`).join("")}</ul></details>`;
+      `;
   }
 
   function viewPace() {
@@ -679,7 +849,7 @@
       const need = L.neededExam(c, g, Number(state.target), Number(state.assume));
       const inputs = c.components.length
         ? `<table><tr><th>רכיב</th><th>משקל</th><th>ציון</th></tr>${c.components.map((k) => `
-            <tr><td>${esc(k.name)}${k.min ? ` <span class="muted small">(מינ׳ ${k.min})</span>` : ""}</td><td>${k.weight}%</td>
+            <tr><td>${esc(k.name)}${k.min ? ` <span class="muted small">(מינ׳ ${k.min})</span>` : ""}</td><td>${Number(k.weight) > 0 ? k.weight + "%" : "?"}</td>
             <td><input type="number" min="0" max="100" step="0.5" data-grade="${c.id}|${k.key}" value="${esc(g.components && g.components[k.key] != null ? g.components[k.key] : "")}"></td></tr>`).join("")}
             <tr><td>בונוס / קנס (נק׳)</td><td></td><td><input type="number" step="0.5" data-grade="${c.id}|_bonus" value="${esc(g.bonus != null ? g.bonus : "")}"></td></tr></table>`
         : `<div class="row">ציון סופי: <input type="number" min="0" max="100" data-grade="${c.id}|_final" value="${esc(g.final != null ? g.final : "")}"></div>`;
@@ -719,7 +889,7 @@
         <table><tr><th>קורס</th><th>נק״ז</th><th>מרכיבי הציון</th><th>תנאים</th></tr>
         ${courses.map((c) => `<tr><td><span class="dot" style="--c:${c.color}"></span> <b>${esc(c.name)}</b><div class="muted small">${esc(c.code)}</div></td>
           <td>${c.credits}</td>
-          <td>${c.components.map((k) => `${esc(k.name)} ${k.weight}%`).join("<br>") || "לא ידוע"}</td>
+          <td>${c.components.map((k) => `${esc(k.name)} ${Number(k.weight) > 0 ? k.weight + "%" : "(משקל לא ידוע)"}`).join("<br>") || "לא ידוע"}</td>
           <td class="small">${(c.conditions || []).map(esc).join("<br>")}</td></tr>`).join("")}
         </table>
       </div>
@@ -782,47 +952,129 @@
     return parts.length ? `<div class="small muted" style="margin:8px 0">📈 ${parts.map(esc).join(" · ")}</div>` : "";
   }
 
+  // חברי הקבוצה: ברירת מחדל לקורס, ואפשר אחרת להגשה מסוימת. נשמר רק במצב האישי שלך
+  function groupBox(c, dls) {
+    const input = (key, label, hint) => `<label class="group-row"><span class="small">${label}</span><input type="text" data-group="${esc(key)}" value="${esc(state.groups[key] || "")}" placeholder="${esc(hint)}"></label>`;
+    const def = state.groups["course|" + c.id] || "";
+    const subs = dls.filter((d) => d.kind === "submission" && L.daysUntil(d.date, now) >= 0);
+    return `<details class="fold" ${foldAttr("group|" + c.id)}><summary>👥 הקבוצה שלי${def ? `: ${esc(def)}` : ""}</summary>
+      ${input("course|" + c.id, "בקורס", "שמות, מופרדים בפסיק")}
+      ${subs.map((d) => input(d.id, `${esc(d.title)} · ${L.fmt(d.date)}`, def || "כמו בקורס")).join("")}</details>`;
+  }
+  const groupOf = (d) => (d.kind === "submission" ? state.groups[d.id] || state.groups["course|" + d.courseId] || "" : "");
+
+  // ---------- דף קורס: דשבורד ----------
+  let courseTab = "subs", slotsFor = null, examGuess = null;
+  // קטע שפתחת נשאר פתוח גם אחרי שמירה, שבונה את המסך מחדש
+  const openFolds = new Set();
+  const foldAttr = (key) => `data-fold="${esc(key)}"${openFolds.has(key) ? " open" : ""}`;
+  document.addEventListener("toggle", (e) => {
+    const key = e.target.dataset && e.target.dataset.fold;
+    if (key) openFolds[e.target.open ? "add" : "delete"](key);
+  }, true);
+
+  const ring = (pct, text, label, tab) => `<${tab ? `button data-ctab="${tab}"` : "div"} class="ring-box"><span class="ring" style="--p:${pct}"><b>${text}</b></span>${label}</${tab ? "button" : "div"}>`;
+
+  // הציון בקורס אם במבחן יתקבל x. רכיבים שעוד לא הוזנו נלקחים לפי ההנחה מההגדרות
+  function whatIfGrade(c, x) {
+    const g = state.grades[c.id] || {};
+    const components = {};
+    for (const k of c.components) {
+      const v = g.components && g.components[k.key];
+      components[k.key] = k.type === "exam" ? x : v === undefined || v === null || v === "" ? Number(state.assume) : v;
+    }
+    return L.courseGrade(c, { ...g, components }).grade;
+  }
+
+  function nextCard(dls) {
+    const next = dls.filter((d) => !d.moedB && !state.done[d.id] && L.daysUntil(d.date, now) >= 0).sort((a, b) => a.date.localeCompare(b.date))[0];
+    if (!next) return `<div class="next-card"><div>אין כרגע מועדים פתוחים בקורס</div></div>`;
+    const planned = state.planned[next.id];
+    const item = !planned && planItems().find((i) => i.id === next.id);
+    const slots = item ? weekSuggestions([item], true, true).filter((d) => d.items.length).slice(0, 3) : [];
+    const open = slotsFor === next.id;
+    return `<div class="next-card"><div><div class="small muted">הדבר הבא</div><b>${esc(next.title)}</b>
+        <div class="small muted">${L.fmt(next.date)} · ${daysText(L.daysUntil(next.date, now))}${planned ? ` · בלוז: ${L.fmt(planned.date)} ${planned.start}` : ""}</div></div>
+      ${planned ? `<button class="link small" data-unplan="${esc(next.id)}">לבטל שיבוץ</button>` : slots.length ? `<button class="btn" data-slots="${esc(next.id)}" aria-expanded="${open}">לשבץ</button>` : ""}</div>
+      ${open && slots.length ? `<div class="slots">${slots.map((d) => planButton(d.items[0], d.date, `${L.fmtLong(d.date).replace("יום ", "")} · ${d.items[0].start}`)).join("")}</div>` : ""}`;
+  }
+
+  function subsPanel(c, dls) {
+    const row = (d) => {
+      const x = L.daysUntil(d.date, now), done = !!state.done[d.id];
+      const weight = d.userWeight || L.missingWeights({ deadlines: [d] }).length
+        ? ` <label class="small weight-fill">משקל <input type="number" min="0" max="100" step="0.5" inputmode="decimal" data-weight="${esc(d.id)}" value="${esc(state.weights[d.id] != null ? state.weights[d.id] : "")}">%</label>`
+        : d.weight ? ` <span class="muted small">${d.weight}%</span>` : "";
+      return `<li class="dash-row ${done ? "done" : ""}">${d.kind === "exam" ? `<span class="mark">📝</span>` : `<input type="checkbox" class="round" data-done="${esc(d.id)}" ${done ? "checked" : ""} aria-label="הגשתי: ${esc(d.title)}">`}
+        <div><span class="title">${esc(d.title)}</span>${weight}<div class="small muted">${L.fmt(d.date)}${x >= 0 && !done ? " · " + daysText(x) : ""}${groupOf(d) ? ` · 👥 ${esc(groupOf(d))}` : ""}</div></div></li>`;
+    };
+    return `<ul class="clean">${dls.map(row).join("") || `<li class="empty">אין הגשות או מבחנים</li>`}</ul>${groupBox(c, dls)}`;
+  }
+
+  function gradesPanel(c, s) {
+    const g = state.grades[c.id] || {};
+    const comps = c.components || [];
+    if (!comps.length) return `<p class="small muted">מרכיבי הציון לא ידועים.</p><button class="link" data-tab="grades">להזין ציון סופי ←</button>`;
+    // בלי כל המשקלים אי אפשר לחשב ציון צפוי, ולכן לא מציגים אותו
+    const unknown = comps.some((k) => !(Number(k.weight) > 0));
+    const exam = !unknown && comps.find((k) => k.type === "exam");
+    const need = unknown ? null : L.neededExam(c, g, Number(state.target), Number(state.assume));
+    if (examGuess === null) examGuess = 80;
+    const has = exam && g.components && g.components[exam.key] != null;
+    return `<ul class="clean">${comps.map((k) => `<li class="dash-row"><div>${esc(k.name)}<div class="small muted">${Number(k.weight) > 0 ? `${k.weight}% מהציון` : "משקל לא ידוע"}</div></div><input type="number" min="0" max="100" step="0.5" inputmode="decimal" data-grade="${c.id}|${k.key}" value="${esc(g.components && g.components[k.key] != null ? g.components[k.key] : "")}" placeholder="—" aria-label="ציון ב${esc(k.name)}"></li>`).join("")}</ul>
+      ${s.points === null ? "" : `<p class="small">צברת <b>${r1(s.points)}</b> נקודות מהציון</p>`}
+      ${exam && !has ? `<div class="whatif"><label>אם אקבל במבחן <b id="exGuess">${examGuess}</b><input type="range" id="exRange" data-course-id="${c.id}" min="0" max="100" value="${examGuess}"></label>
+        <div class="total"><b id="exTotal">${r1(whatIfGrade(c, examGuess))}</b><span class="small muted">בקורס</span></div></div>
+        <p class="small muted">${need && need.assumed.length ? `בהנחת ${esc(state.assume)} ב: ${esc(need.assumed.join(", "))}. ` : ""}${need ? `ל-${esc(state.target)} בקורס צריך ${need.possible ? r1(need.needed) : "יותר מ-100"} במבחן.` : ""}</p>` : ""}`;
+  }
+
+  function condPanel(c) {
+    const terms = (c.conditions || []).concat(c.notes || []);
+    const open = (data.openItems || []).filter((o) => o.courseId === c.id && !state.done["open|" + o.id]);
+    return `${terms.length ? `<ul class="clean">${terms.map((n) => `<li class="dash-row">${esc(n)}</li>`).join("")}</ul>` : `<p class="small muted">לא ידועים תנאים לקורס.</p>`}
+      ${open.length ? `<h4>❓ פתוח לבירור</h4>${open.map((o) => `<label class="dash-row"><input type="checkbox" data-done="open|${esc(o.id)}" aria-label="נסגר"><span>${esc(o.text)}</span></label>`).join("")}` : ""}`;
+  }
+
+  function seenPanel(c, p) {
+    const row = (i) => `<label class="dash-row ${i.seen ? "done" : ""}"><input type="checkbox" class="round" data-seen="${esc(i.key)}" ${i.seen ? "checked" : ""}><span class="title">${i.label}</span><span class="spacer"></span><span class="small ${i.urgent ? "warn" : "muted"}">${L.fmt(i.date)}</span></label>`;
+    const open = p.items.filter((i) => !i.seen), done = p.items.filter((i) => i.seen);
+    const next = Object.entries(p.pace).map(([type, x]) => (x.next ? `${L.SESSION_LABEL[type]} הבא: #${x.next.n} ${L.fmtLong(x.next.date)} ${x.next.start} · ${esc(x.session.location || "")}` : "")).filter(Boolean);
+    return `${open.map(row).join("") || `<p class="small muted">${p.items.length ? "ראית הכול 🎉" : "עוד לא התקיימו מפגשים"}</p>`}
+      ${open.length ? `<button class="link small" data-seenall="${c.id}">ראיתי הכול עד היום</button>` : ""}
+      ${done.length ? `<details class="fold" ${foldAttr("seen|" + c.id)}><summary>נצפו (${done.length})</summary>${done.map(row).join("")}</details>` : ""}
+      ${next.length ? `<p class="small muted">${next.join("<br>")}</p>` : ""}`;
+  }
+
   function viewCourse() {
     const c = byId[state.courseId] || courses[0];
     const p = L.paceStatus(c, data.semester, now, state.seen);
-    const r = L.courseGrade(c, state.grades[c.id]);
-    const dls = deadlineItems().filter((d) => d.courseId === c.id);
-    const upcoming = dls.filter((d) => L.daysUntil(d.date, now) >= 0);
-    const notes = [...(c.summaries || []), ...(state.notes[c.id] || [])];
-    const open = (data.openItems || []).filter((o) => o.courseId === c.id && !state.done["open|" + o.id]);
-    return `
-      <div class="course-hero" style="--c:${c.color}">
+    const g = state.grades[c.id] || {};
+    const s = L.courseStatus(c, g, p.items);
+    const dls = deadlineItems().filter((d) => d.courseId === c.id).sort((a, b) => a.date.localeCompare(b.date));
+    const subs = dls.filter((d) => d.kind === "submission" && !d.moedB);
+    const span = L.parseDate(data.semester.end) - L.parseDate(data.semester.start);
+    const passed = Math.max(0, Math.min(100, Math.round(((now - L.parseDate(data.semester.start)) / span) * 100))) || 0;
+    const terms = (c.conditions || []).concat(c.notes || []).length;
+    const tiles = [["subs", subs.length ? `${subs.filter((d) => state.done[d.id]).length}/${subs.length}` : "—", "הגשות"],
+      ["grades", r1(s.average), "ציונים"], ["cond", terms || "—", "תנאים"], ["seen", p.items.length - s.seen, "להשלים"]];
+    const panel = { subs: () => subsPanel(c, dls), grades: () => gradesPanel(c, s), cond: () => condPanel(c), seen: () => seenPanel(c, p) }[courseTab]();
+    return `<div class="course-dash" style="--c:${c.color}">
+      <div class="course-hero">
         <h2>${esc(c.name)}</h2>
-        <div class="muted">${esc(c.code)} · ${c.credits} נק״ז ${(c.staff || []).length ? "· " + c.staff.map(esc).join(" · ") : ""}</div>
-        <div class="tabs-inline" style="margin-top:10px">${courses.map((x) => `<button data-course="${x.id}" class="${x.id === c.id ? "active" : ""}" style="--c:${x.color}">${esc(x.short)}</button>`).join("")}</div>
+        <div class="small">${esc(c.code)} · ${c.credits} נק״ז${(c.staff || []).length ? " · " + c.staff.map(esc).join(" · ") : ""}</div>
+        <div class="rings">
+          ${ring(passed, passed + "%", "מהסמסטר עבר")}
+          ${ring(s.determined || 0, s.determined === null ? "?" : s.determined + "%", "מהציון נקבע", "grades")}
+          ${ring(s.sessions ? Math.round((s.seen / s.sessions) * 100) : 0, `${s.seen}/${s.sessions}`, "מפגשים שראית", "seen")}
+        </div>
       </div>
-      <div class="kpis">
-        <div class="kpi"><div class="v" style="color:${p.behind ? "var(--now)" : "var(--ok)"}">${p.behind}</div><div class="l">מפגשים שעוד לא ראית</div></div>
-        <div class="kpi"><div class="v">${upcoming[0] ? L.daysUntil(upcoming[0].date, now) : "—"}</div><div class="l">ימים ל: ${upcoming[0] ? esc(upcoming[0].title) : "אין"}</div></div>
-        <div class="kpi"><div class="v">${r1(r.grade !== null ? r.grade : r.projected)}</div><div class="l">${r.complete ? "ציון סופי" : "צפי ציון"}</div></div>
-      </div>
+      ${nextCard(dls)}
+      <div class="dash-tabs">${tiles.map(([k, n, label]) => `<button data-ctab="${k}" class="${courseTab === k ? "active" : ""}" aria-pressed="${courseTab === k}"><b>${n}</b>${label}</button>`).join("")}</div>
+      <div class="dash-panel">${panel}</div>
+      ${(c.links || []).length ? `<p class="small">🔗 ${c.links.map((l) => `<a href="${esc(L.safeUrl(l.url))}" target="_blank" rel="noopener">${esc(l.title)}</a>`).join(" · ")}</p>` : ""}
       ${learnLine(c)}
-      <div class="grid wide">
-        <div class="card"><h3>⏱️ מה ראיתי</h3>
-          <div class="seen-list">${p.items.map((i) => `
-            <label class="seen-item ${i.seen ? "seen" : i.urgent ? "urgent" : ""}"><input type="checkbox" data-seen="${esc(i.key)}" ${i.seen ? "checked" : ""}> ${i.label} <span class="muted">${L.fmt(i.date)}</span></label>`).join("") || `<span class="empty">עוד לא התקיימו מפגשים</span>`}</div>
-          <div class="small" style="margin-top:8px">${Object.entries(p.pace).map(([type, x]) => x.next ? `${L.SESSION_LABEL[type]} הבא: #${x.next.n} ${L.fmtLong(x.next.date)} ${x.next.start} · ${esc(x.session.location || "")}` : "").filter(Boolean).join("<br>")}</div>
-        </div>
-        <div class="card"><h3>📌 הגשות ומבחנים</h3>
-          <ul class="clean">${dls.map((d) => { const x = L.daysUntil(d.date, now); return `<li class="row ${x < 0 ? "muted" : ""}">${d.kind === "exam" ? "📝" : "📌"} ${esc(d.title)}${d.weight ? ` <span class="muted small">${d.weight}%</span>` : L.missingWeights({ deadlines: [d] }).length ? ` <span class="badge week">חסר משקל</span>` : ""}<span class="spacer"></span><span class="small">${L.fmt(d.date)}${x >= 0 ? " · " + daysText(x) : ""}</span></li>`; }).join("") || `<li class="empty">אין</li>`}</ul>
-        </div>
-        <div class="card"><h3>📋 דרישות</h3>
-          <div class="small">${c.components.map((k) => `${esc(k.name)} <b>${k.weight}%</b>`).join(" · ") || "מרכיבי הציון לא ידועים"}</div>
-          <ul class="small">${(c.conditions || []).concat(c.notes || []).map((n) => `<li>${esc(n)}</li>`).join("")}</ul>
-          ${open.length ? `<div class="small warn">❓ ${open.map((o) => esc(o.text)).join(" · ")}</div>` : ""}
-          ${(c.links || []).length ? `<div class="row small">🔗 ${c.links.map((l) => `<a href="${esc(L.safeUrl(l.url))}" target="_blank" rel="noopener">${esc(l.title)}</a>`).join(" · ")}</div>` : ""}
-        </div>
-        <div class="card"><h3>📖 הסיכום המצטבר</h3>
-          ${notes.length ? notes.map((s) => `<div class="summary-entry" style="--c:${c.color}"><b>${esc(s.session || "")}${s.title ? " – " + esc(s.title) : ""}</b>
-            ${s.link && L.safeUrl(s.link) ? ` <a class="small" href="${esc(L.safeUrl(s.link))}" target="_blank" rel="noopener">לסיכום</a>` : ""}<ul>${(s.points || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>`).join("") : `<div class="empty">עוד אין סיכומים.</div>`}
-          <button class="link" data-sumcourse="${c.id}" data-tab="summaries">להוסיף סיכום ←</button>
-        </div>
-      </div>`;
+      <div class="chips other-courses">${courses.map((x) => `<button data-course="${x.id}" class="${x.id === c.id ? "active" : ""}">${esc(x.short)}</button>`).join("")}</div>
+    </div>`;
   }
 
   function appCard() {
@@ -953,10 +1205,14 @@
     applyTheme();
     if (renderLogin()) { document.getElementById("view").innerHTML = ""; return; }
     document.body.dataset.view = state.tab;
-    const unread = remote.inbox.filter((m) => !m.read).length;
+    const fresh = freshItems(), count = alertCount(fresh);
+    const bell = document.getElementById("bell");
+    bell.innerHTML = `🔔${count ? `<em class="dotn">${count > 9 ? "9+" : count}</em>` : ""}`;
+    bell.setAttribute("aria-label", count ? `התראות, ${count} חדשות` : "התראות");
+    bell.classList.toggle("active", state.tab === "alerts");
     document.getElementById("tabs").innerHTML = Object.entries(VIEWS).filter(([, v]) => !v.hidden)
       .map(([k, v]) => `<button data-tab="${k}" class="${k === state.tab || VIEWS[state.tab].parent === k ? "active" : ""}" title="${v.title}">
-        <i>${ICONS[k] || ""}</i><span>${v.title}</span>${k === "today" && unread ? `<em class="dotn">${unread}</em>` : ""}</button>`).join("");
+        <i>${ICONS[k] || ""}</i><span>${v.title}</span></button>`).join("");
     document.getElementById("railFoot").innerHTML =
       `<button data-tab="settings" class="${state.tab === "settings" ? "active" : ""}" title="הגדרות"><i>${ICONS.settings}</i><span>הגדרות</span></button>
        <button data-action="theme" title="מצב כהה / בהיר"><i>${document.documentElement.dataset.theme === "dark" ? "☀" : "☾"}</i><span>${document.documentElement.dataset.theme === "dark" ? "בהיר" : "כהה"}</span></button>`;
@@ -971,7 +1227,9 @@
     renderFocus();
     renderQuestion();
     const v = VIEWS[state.tab];
+    notifyNew(fresh);
     document.getElementById("view").innerHTML = `<h2 class="sr-only">${v.title}</h2>` + (v.parent ? `<button class="link back" data-tab="${v.parent}">→ חזרה ל${VIEWS[v.parent].title}</button>` : "") + v.render();
+    mountCalendar();
   }
 
   document.addEventListener("click", (e) => {
@@ -997,7 +1255,7 @@
       save(); toast("נשמר ✓", snap);
       return render();
     }
-    const t = e.target.closest("[data-plandone],[data-snooze],[data-seenall],[data-course],[data-tab],[data-action],[data-deltask],[data-sumcourse],[data-delnote]");
+    const t = e.target.closest("[data-plandone],[data-seenall],[data-ctab],[data-slots],[data-course],[data-tab],[data-action],[data-deltask],[data-sumcourse],[data-delnote]");
     if (!t) return;
     if (t.dataset.plandone) {
       const id = t.dataset.plandone, snap = snapState();
@@ -1008,13 +1266,14 @@
       else state.done[id] = true;
       save(); toast("יפה! ✓", snap, planned);
     }
-    else if (t.dataset.snooze) { const snap = snapState(); state.snooze[t.dataset.snooze] = L.iso(L.addDays(now, 1)); save(); toast("נדחה למחר", snap); }
     else if (t.dataset.seenall) {
       const c = byId[t.dataset.seenall];
       for (const it of L.paceStatus(c, data.semester, now, state.seen).items) if (!it.seen) state.seen[it.key] = true;
       save(); toast("סומן: ראיתי הכול ✓");
     }
-    else if (t.dataset.course) { e.preventDefault(); state.tab = "course"; state.courseId = t.dataset.course; save(); window.scrollTo(0, 0); }
+    else if (t.dataset.ctab) courseTab = t.dataset.ctab;
+    else if (t.dataset.slots) slotsFor = slotsFor === t.dataset.slots ? null : t.dataset.slots;
+    else if (t.dataset.course) { e.preventDefault(); courseTab = "subs"; slotsFor = null; examGuess = null; state.tab = "course"; state.courseId = t.dataset.course; save(); window.scrollTo(0, 0); }
     else if (t.dataset.tab) { if (t.dataset.sumcourse) summaryCourse = t.dataset.sumcourse; state.tab = t.dataset.tab; save(); window.scrollTo(0, 0); }
     else if (t.dataset.deltask) { state.tasks = state.tasks.filter((x) => x.id !== t.dataset.deltask); save(); }
     else if (t.dataset.sumcourse) summaryCourse = t.dataset.sumcourse;
@@ -1042,12 +1301,23 @@
     }
   }
 
+  // הפס "אם אקבל במבחן" מתעדכן תוך כדי גרירה, בלי לבנות את המסך מחדש
+  document.addEventListener("input", (e) => {
+    if (e.target.id !== "exRange") return;
+    examGuess = Number(e.target.value);
+    document.getElementById("exGuess").textContent = examGuess;
+    document.getElementById("exTotal").textContent = r1(whatIfGrade(byId[e.target.dataset.courseId], examGuess));
+  });
+
   document.addEventListener("change", (e) => {
     const t = e.target;
     const d = t.dataset;
+    if (t.id === "exRange") return;
     if (d.done) { state.done[d.done] = t.checked; toast(t.checked ? "סומן כבוצע ✓" : "בוטל הסימון"); }
     else if (d.seen) { if (t.checked) state.seen[d.seen] = todayIso; else delete state.seen[d.seen]; toast(t.checked ? "סומן: ראיתי ✓" : "בוטל הסימון"); }
     else if (d.review) { state.reviewed[d.review] = true; toast("חזרה סומנה ✓"); }
+    else if (d.weight) { if (t.value === "") delete state.weights[d.weight]; else state.weights[d.weight] = Math.max(0, Math.min(100, Number(t.value))); setData(); toast("נשמר ✓"); }
+    else if (d.group) { const v = t.value.trim(); if (v) state.groups[d.group] = v; else delete state.groups[d.group]; toast("נשמר ✓"); }
     else if (d.settingStr) { state[d.settingStr] = t.value; }
     else if (d.settingBool) { state[d.settingBool] = t.checked; if (d.settingBool === "calWrite" && !t.checked) clearAcceptedBlocks(); }
     else if (d.grade) {
@@ -1078,7 +1348,7 @@
           state.dataOverride = parsed;
         } else {
           const parsed = JSON.parse(txt);
-          for (const k of ["seen", "done", "reviewed", "grades", "tasks", "notes", "previous", "target", "assume"]) if (k in parsed) state[k] = parsed[k];
+          for (const k of ["seen", "done", "reviewed", "grades", "tasks", "notes", "previous", "target", "assume", "groups", "weights"]) if (k in parsed) state[k] = parsed[k];
         }
         save();
         location.reload();
@@ -1088,6 +1358,15 @@
     });
   }
 
+  // שיבוץ: הקישור נפתח כרגיל, וכאן רק זוכרים מה שובץ
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest("[data-planlink]"), un = e.target.closest("[data-unplan]");
+    if (a) { markKnown(a.dataset.planlink); state.planned[a.dataset.planlink] = { date: a.dataset.date, start: a.dataset.start, end: a.dataset.end }; }
+    else if (un) delete state.planned[un.dataset.unplan];
+    else return;
+    setTimeout(() => { save(); render(); }, 0);
+  });
+
   document.addEventListener("submit", (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
@@ -1096,6 +1375,7 @@
         id: "t" + Date.now(), title: f.get("title"), courseId: f.get("courseId") || null,
         date: f.get("date") || null, time: f.get("time") || null, weight: Number(f.get("weight")) || 0, hours: Number(f.get("hours")) || 0,
       });
+      toast("נוספה ✓ הצעה לשיבוץ מחכה מאחורי הפעמון 🔔");
     } else if (e.target.id === "addNote") {
       (state.notes[summaryCourse] = state.notes[summaryCourse] || []).push({
         session: f.get("session"), title: f.get("title"), date: f.get("date"), link: f.get("link"),

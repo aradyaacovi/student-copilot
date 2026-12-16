@@ -532,6 +532,29 @@ test("blockEventId: יציב, שונה לכל מפתח, ומורכב מתווי�
   assert.match(L.blockEventId(k), /^[0-9a-v]{5,1024}$/);
   assert.equal(L.blockEventId(k).length, 30);
 });
+test("suggestWeek: לא על זמן תפוס, לא אחרי המועד, בלי שבת, ומה ששובץ לא מוצע שוב", () => {
+  const now = new Date(2026, 10, 19, 9, 0); // יום ה׳
+  const list = [{ id: "a", effort: 2, due: "2026-11-19", title: "a" }, { id: "b", effort: 2, due: "2026-11-30", title: "b" }, { id: "c", effort: 1, title: "c" }];
+  const busyOn = (d) => (d === "2026-11-19" ? [L.busyFromRow({ start_time: "*09:00", end_time: "11:00" })] : []);
+  const week = L.suggestWeek(list, { now, busyOn, planned: { c: { date: "2026-11-22", start: "08:00", end: "09:00" } } });
+  assert.deepEqual(week.map((d) => d.date), ["2026-11-19", "2026-11-22", "2026-11-23", "2026-11-24", "2026-11-25"]);
+  assert.deepEqual(week[0].items.map((x) => [x.id, x.start, x.end]), [["a", "11:00", "13:00"], ["b", "13:00", "15:00"]]);
+  assert.ok(week.every((d) => !d.items.some((x) => x.id === "c")));
+  assert.equal(week[1].approved.length, 1);
+  assert.ok(L.suggestWeek([list[2]], { now, repeat: true }).filter((d) => d.items.length).length > 1, "חלופות בימים אחרים");
+  assert.equal(L.busyFromRow({ start_time: "10:00", end_time: "11:00" }).study, false);
+});
+test("gcalLink: תאריך, שעות ואזור זמן", () => {
+  const u = new URL(L.gcalLink("2026-11-22", "09:00", "10:30", "אלגו – תרגיל"));
+  assert.equal(u.searchParams.get("dates"), "20261122T090000/20261122T103000");
+  assert.equal(u.searchParams.get("text"), "אלגו – תרגיל");
+  assert.equal(u.searchParams.get("ctz"), "Asia/Jerusalem");
+});
+test("courseStatus: אחוז שנקבע, נקודות שנצברו, ממוצע ומפגשים", () => {
+  const course = { components: [{ key: "hw", weight: 20 }, { key: "exam", weight: 80 }] };
+  assert.deepEqual(L.courseStatus(course, { components: { hw: 90 } }, [{ seen: true }, { seen: false }]), { determined: 20, points: 18, average: 90, seen: 1, sessions: 2 });
+  assert.deepEqual(L.courseStatus({ components: [] }, undefined, []), { determined: null, points: null, average: null, seen: 0, sessions: 0 });
+});
 test("plannedBlocks: רק פריטים ששובצו בשעה, עם כותרת שכוללת את הקורס", () => {
   const items = [{ id: "a", title: "הרצאה 3", courseId: "stats", start: "10:00", end: "11:30", unscheduled: false, sessionType: "lecture", sessionDate: "2026-11-08" }, { id: "b", title: "x", unscheduled: true }];
   const out = L.plannedBlocks(items, TD, () => "סטטיסטיקה");
@@ -709,6 +732,11 @@ test("buildPlan: ״לא היום״ מוציא גם משימה דחופה או ב
   }
 });
 
+test("courseStatus: כשחסר משקל האחוזים הם מתוך 100 ולא מתוך מה שידוע", () => {
+  const course = { components: [{ key: "a", weight: 20 }, { key: "b", weight: null }] };
+  const s = L.courseStatus(course, { components: { a: 90, b: 80 } }, []);
+  assert.deepEqual([s.determined, s.points, s.average], [20, 18, 90]);
+});
 test("שאלות על פערים: פריט ״חסר משקל״ שנגזר מהנתונים מוצג ברשימה אבל לא קופץ", () => {
   const data = L.withMissingWeightItems({
     semester: { start: "2026-10-18", end: "2027-01-14" }, courses: [{ id: "a", sessions: [], components: [] }],

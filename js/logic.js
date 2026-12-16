@@ -249,6 +249,29 @@
     return { grade, complete, projected, failed, note, wEntered, wTotal };
   }
 
+  /** תמונת מצב של קורס: כמה מהציון כבר נקבע, כמה נקודות נצברו, וכמה מהמפגשים נראו. */
+  function courseStatus(course, g, paceItems) {
+    const comps = course.components || [];
+    const total = comps.reduce((s, c) => s + (Number(c.weight) || 0), 0);
+    // כשחסר משקל, סכום המשקלים הידועים קטן מ-100 ולא מייצג את כל הציון
+    const whole = Math.max(100, total);
+    let entered = 0, sum = 0;
+    for (const c of comps) {
+      const v = num(g && g.components && g.components[c.key]);
+      if (v === null || !(Number(c.weight) > 0)) continue;
+      entered += c.weight;
+      sum += c.weight * v;
+    }
+    const items = paceItems || [];
+    return {
+      determined: total ? Math.round((entered / whole) * 100) : null,
+      points: total && entered ? Math.round((sum / whole) * 10) / 10 : null,
+      average: entered ? Math.round((sum / entered) * 10) / 10 : null,
+      seen: items.filter((i) => i.seen).length,
+      sessions: items.length,
+    };
+  }
+
   /** Exam grade needed for a target course grade. Missing non-exam components use `assume`. */
   function neededExam(course, g, target, assume) {
     g = g || {};
@@ -659,7 +682,7 @@
       if (s.date > dateIso || f.date < dateIso) continue;
       const a = s.date < dateIso ? 0 : s.min;
       const b = f.date > dateIso ? 1440 : f.min;
-      if (b > a) out.push({ start: hhmm(a), end: hhmm(b) });
+      if (b > a) out.push(e.study ? { start: hhmm(a), end: hhmm(b), study: true } : { start: hhmm(a), end: hhmm(b) });
     }
     return out.sort((x, y) => x.start.localeCompare(y.start));
   }
@@ -730,6 +753,60 @@
       if (seq) { ends[cid] = ends[cid] || {}; ends[cid][rank] = Math.max(ends[cid][rank] || 0, placed[1]); }
       return { ...it, start: hhmm(placed[0]), end: hhmm(placed[1]), unscheduled: false };
     });
+  }
+
+  /** שורה מ-calendar_busy: כוכבית לפני שעת ההתחלה מסמנת בלוק לימוד (זמן שמיועד ללימוד, לא תפוס לתוכנית היומית). */
+  function busyFromRow(r) {
+    const study = String(r.start_time).startsWith("*");
+    return { start: String(r.start_time).replace("*", ""), end: r.end_time, study };
+  }
+
+  /**
+   * הצעות שיבוץ לשבוע הקרוב (ימים א׳ עד ה׳). הסדר מגיע מ-buildPlan בלבד; כאן רק מוצאים חלונות.
+   * opts: now, days, dayEnd, perDay (שעות), sessionsOn(iso), busyOn(iso), planned { id: {date,start,end} }.
+   * כל פריט מקבל לכל היותר בלוק אחד, ולא אחרי מועד ההגשה שלו. משימה שכבר שובצה לא מוצעת שוב.
+   */
+  function suggestWeek(list, opts) {
+    const o = Object.assign({ days: 7, perDay: 4, dayEnd: "19:30", planned: {} }, opts || {});
+    const today = iso(o.now);
+    let queue = orderWithinCourse(list.filter((x) => !o.planned[x.id]));
+    const out = [];
+    for (let i = 0; i < o.days; i++) {
+      const d = addDays(o.now, i), date = iso(d);
+      if (d.getDay() > 4) continue; // שישי ושבת
+      const sessions = (o.sessionsOn ? o.sessionsOn(date) : []).filter((s) => !s.cancelled);
+      const busy = o.busyOn ? o.busyOn(date) : [];
+      const approved = Object.entries(o.planned).filter(([, p]) => p.date === date).map(([id, p]) => ({ id, ...p }));
+      const taken = sessions.filter((s) => !(s.session && (s.session.recorded || s.session.online))).map((s) => [hmMin(s.start), hmMin(s.end)]);
+      for (const b of [...busy, ...approved]) taken.push([hmMin(b.start), hmMin(b.end)]);
+      const nowMin = o.now.getHours() * 60 + o.now.getMinutes();
+      const from = date === today ? Math.max(Math.ceil(nowMin / 30) * 30, 8 * 60) : 8 * 60;
+      let windows = freeWindows(from, hmMin(o.dayEnd), taken);
+      let left = o.perDay * 60 - approved.reduce((s, p) => s + hmMin(p.end) - hmMin(p.start), 0);
+      const items = [];
+      for (const it of queue) {
+        if (left < 30 || items.length >= 3) break;
+        if (it.due && date > it.due && it.due >= today) continue;
+        if (it.snoozed && date === today) continue;
+        const at = windows.findIndex(([a, b]) => b - a >= 30);
+        if (at < 0) break;
+        const [a, b] = windows[at];
+        const len = Math.floor(Math.min(Math.max(30, Math.round((it.effort || 1) * 2) * 30), 120, b - a, left) / 30) * 30;
+        windows = [...windows.slice(0, at), ...(a + len < b ? [[a + len, b]] : []), ...windows.slice(at + 1)];
+        left -= len;
+        items.push({ ...it, start: hhmm(a), end: hhmm(a + len) });
+      }
+      const used = new Set(items.map((x) => x.id));
+      if (!o.repeat) queue = queue.filter((x) => !used.has(x.id)); // repeat: חלופות לאותו פריט, אחת בכל יום
+      out.push({ date, sessions, busy, approved, items });
+    }
+    return out;
+  }
+
+  /** קישור שפותח אירוע מוכן ביומן Google. האישור והשמירה נעשים שם, ולכן לאפליקציה לא נדרשת הרשאת כתיבה. */
+  function gcalLink(date, start, end, title) {
+    const stamp = (t) => date.replace(/-/g, "") + "T" + t.replace(":", "") + "00";
+    return "https://calendar.google.com/calendar/render?" + new URLSearchParams({ action: "TEMPLATE", text: title, dates: stamp(start) + "/" + stamp(end), ctz: "Asia/Jerusalem" });
   }
 
   /**
@@ -1308,11 +1385,11 @@
     DAY_NAMES, SESSION_LABEL, TIERS,
     parseDate, iso, addDays, matchMoodleGrades, matchSubmitted, daysUntil, fmt, fmtLong, startOfWeek, withTime,
     sessionOccurrences, coursePace, paceStatus, seenKey, sessionsOnDate, weekSessions,
-    courseGrade, neededExam, averages, prioritize, examPrepDays, buildIcs,
+    courseGrade, courseStatus, neededExam, averages, prioritize, examPrepDays, buildIcs,
     weekLoad, semesterWeek, REVIEW_STEPS, dueReviews, layoutLanes,
     deadlineId, nextSessionAfter, applyRemote,
     estimateEffort, paceMultiplier, paceMultipliers, effortSample, effortChoices, addEffortSample, PACE_LIMITS, missingWeights, withMissingWeightItems, learningStatus, buildPlan, freeHoursToday, busyMinutes, catchupItems,
-    syncHealth, activeHoursBetween, calendarAgeText, SYNC_LABEL, calendarBusyForDay, dropSessionEchoes, pickQuestion, questionOf, answerQuestion, postponeQuestion, assignSlots, freeWindows, blockKey, blockEventId, writeWindow, plannedBlocks, dropCancelledBlocks, desiredBlocks, canWriteBlocks, diffBlockEvents, movedReserved, wallClock, hhmm, adherence, dueBadge,
+    syncHealth, activeHoursBetween, calendarAgeText, SYNC_LABEL, calendarBusyForDay, dropSessionEchoes, busyFromRow, suggestWeek, gcalLink, pickQuestion, questionOf, answerQuestion, postponeQuestion, assignSlots, freeWindows, blockKey, blockEventId, writeWindow, plannedBlocks, dropCancelledBlocks, desiredBlocks, canWriteBlocks, diffBlockEvents, movedReserved, wallClock, hhmm, adherence, dueBadge,
     exportRows, toCsv, semesterWeekOf,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

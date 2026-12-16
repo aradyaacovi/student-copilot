@@ -52,10 +52,10 @@ const studyTerms = (courses) => [...new Set((courses || []).map((c) => String((c
   .map((s) => (/["״]/.test(s) ? s.split(/\s+/)[0] : s)))];
 
 /**
- * מסיר בלוקי לימוד (אירוע שמזכיר קורס) מרשימת האירועים: זה זמן ללמידה, לא זמן תפוס. שיעורים בקמפוס נספרים מקובץ הסמסטר.
+ * מסמן בלוקי לימוד (אירוע שמזכיר קורס): זה זמן ללמידה ולא זמן תפוס לתוכנית היומית, אבל לא משבצים עליו משימה נוספת. שיעורים בקמפוס נספרים מקובץ הסמסטר.
  * מבחנים והגנות נשארים תפוסים. החיפוש נעשה אצל Google ומחזיר רק מזהים ושעות, כך שכותרות לא מגיעות לכאן.
  */
-async function dropStudyBlocks(http, token, calendarId, events, courses, timeMin, timeMax) {
+async function markStudyBlocks(http, token, calendarId, events, courses, timeMin, timeMax) {
   const ids = async (terms) => {
     const found = new Set();
     for (const t of terms) for (const e of await fetchEvents(http, token, calendarId, timeMin, timeMax, t)) found.add(e.id);
@@ -66,7 +66,7 @@ async function dropStudyBlocks(http, token, calendarId, events, courses, timeMin
   const study = await ids(terms);
   if (!study.size) return events;
   const exams = await ids(EXAM_TERMS);
-  return events.filter((e) => !study.has(e.id) || exams.has(e.id));
+  return events.map((e) => (study.has(e.id) && !exams.has(e.id) ? { ...e, study: true } : e));
 }
 
 /** שורות לטבלת calendar_busy: קטעי זמן תפוס לכל יום מ-fromIso ו-days ימים קדימה. */
@@ -75,7 +75,7 @@ function busyRows(events, fromIso, days, L) {
   let d = L.parseDate(fromIso);
   for (let i = 0; i < days; i++, d = L.addDays(d, 1)) {
     const date = L.iso(d);
-    for (const b of L.calendarBusyForDay(events, date)) rows.push({ date, start_time: b.start, end_time: b.end });
+    for (const b of L.calendarBusyForDay(events, date)) rows.push({ date, start_time: (b.study ? "*" : "") + b.start, end_time: b.end });
   }
   return rows;
 }
@@ -167,4 +167,4 @@ async function deleteBlockEvent(http, token, calendarId, eventId) {
   }
 }
 
-module.exports = { accessToken, fetchEvents, busyRows, studyTerms, dropStudyBlocks, TOKEN_URL, createCalendar, assertWriteCalendar, eventBody, getBlockEvent, upsertBlockEvent, patchBlockEvent, deleteBlockEvent };
+module.exports = { accessToken, fetchEvents, busyRows, studyTerms, markStudyBlocks, TOKEN_URL, createCalendar, assertWriteCalendar, eventBody, getBlockEvent, upsertBlockEvent, patchBlockEvent, deleteBlockEvent };

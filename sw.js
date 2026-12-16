@@ -5,12 +5,13 @@
  * is never a reload behind. Images: cache first, since they do not change under the same name.
  * Supabase requests are never cached – a stale deadline is worse than an offline message.
  */
-const VERSION = "v37";
+const VERSION = "v48";
 const SHELL = "shell-" + VERSION;
 const RUNTIME = "runtime-" + VERSION;
 
 // Files the app needs to start. Optional ones (personal data, cloud config) may not exist.
 const REQUIRED = ["./", "./index.html", "./css/style.css", "./js/logic.js", "./js/app.js",
+  "./vendor/fullcalendar/index.global.min.js", "./vendor/fullcalendar/he.global.min.js",
   "./data/sample-semester.js", "./manifest.webmanifest",
   "./fonts/rubik-hebrew.woff2", "./fonts/rubik-latin.woff2", "./fonts/space-grotesk-latin.woff2",
   "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon.png"];
@@ -41,6 +42,12 @@ const isShell = (url) =>
   url.origin === self.location.origin &&
   !url.pathname.includes("/docs/") &&
   (url.pathname.endsWith("/") || /\.(html|css|js|png|svg|webmanifest)$/.test(url.pathname));
+
+// לחיצה על התראה פותחת את האפליקציה
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: "window" }).then((list) => (list[0] ? list[0].focus() : self.clients.openWindow("./?tab=alerts"))));
+});
 
 self.addEventListener("fetch", (e) => {
   const { request } = e;
