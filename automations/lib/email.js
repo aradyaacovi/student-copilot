@@ -29,13 +29,16 @@ function isCandidate(e) {
   return SENDERS.test(e.from) || KEYWORDS.test(e.subject) || KEYWORDS.test(e.text.slice(0, 3000));
 }
 
-// דואר שאינו לימודי (משרות, מלגות, פרסומות). מסננים רק כשהסימן ברור; בספק משאירים.
-const JOB_SUBJECT = /(משרה|משרות|משרת |דרושים|דרושות|דרוש\/ה|דרוש[ה]? (?:סטודנט|עובד|מתרגל|בודק|מתכנת|אנליסט)|הצעת עבודה|תעסוקה|קריירה|מלגה|מלגות|ניוזלטר|\bjobs?\b|hiring|internship|career|scholarship|newsletter)/i;
+// דואר שאינו לימודי (משרות, מלגות, פרסומות). קודם בודקים אם יש סיבה להשאיר, ורק אז אם זה בבירור פרסומת.
+const JOB_SUBJECT = /(משרה|משרות|משרת |דרושים|דרושות|דרוש\/ה|דרוש[ה]? (?:סטודנט|עובד|מתכנת|אנליסט)|הצעת עבודה|תעסוקה|קריירה|מלגה|מלגות|ניוזלטר|\bjob (?:offer|opening|opportunity|alert|fair)|\bnew jobs\b|hiring|internship|career|scholarship|newsletter)/i;
 const JOB_BODY = /(קורות חיים|קו["״]ח|הגשת מועמדות|היקף משרה|(?:your|send)\s+(?:a\s+)?(?:cv|resume)\b)/i;
 const PROMO_SUBJECT = /(הנחה|הטבה|הטבות|מסיבה|יריד|יום פתוח|סקר|אגודת הסטודנטים|לכנס |sale\b|discount|webinar|survey)/i;
-// שינוי בשיעור או במבחן גובר על כל סימן של פרסומת
-const CHANGE_SUBJECT = /(בוטל|ביטול|לא תתקיים|לא יתקיים|נדחה|דחייה|הוזז|הזזה|הועבר|שינוי|השלמה|מבחן|בוחן|cancel|postpone|rescheduled|room change)/i;
-const CHANGE_BODY = /(?:(?:הרצאה|תרגול|שיעור|בוחן|מבחן|lecture|tutorial|class|exam)[^.\n]{0,40}(?:בוטל|מבוטל|לא תתקיים|לא יתקיים|נדחה|הוזז|הועבר|cancel|postponed|moved)|ביטול ה?(?:הרצאה|תרגול|שיעור))/i;
+// שינוי בשיעור או במבחן
+const CHANGE = /(בוטל|ביטול|לא תתקיים|לא יתקיים|נדחה|דחייה|הוזז|הזזה|הועבר|שינוי|השלמה|cancel|postpone|rescheduled|room change)/i;
+// מילים של עבודת קורס
+const COURSEWORK = /(תרגיל|תרגול|הגש[הת]|הגשות|להגיש|בוחן|מבחן|בחינה|ציון|ציונים|תיקון|הרצאה|הרצאות|שיעור|מטלה|סילבוס|assignment|homework|exercise|\bexams?\b|\bquiz|lecture|tutorial|\bgrades?\b|syllabus)/i;
+// "להגיש קורות חיים" הוא ניסוח של מודעה, לא של קורס
+const APPLY = /(?:להגיש|הגשת|הגשה של)\s+(?:את\s+)?(?:ה)?(?:מועמדות|קורות חיים|קו["״]ח)/g;
 
 /** הקורסים שלה שמוזכרים בטקסט (לפי שם, קיצור או מספר). */
 function namedCourses(text, data) {
@@ -43,12 +46,18 @@ function namedCourses(text, data) {
   return data.courses.filter((c) => [c.name, c.short, c.code].filter((x) => x && String(x).length >= 3).some((x) => low.includes(String(x).toLowerCase())));
 }
 
+/** מהמודל, או מאיש סגל של אחד הקורסים. */
+function isCourseSender(from, data) {
+  if (/@moodle\./.test(senderAddress(from))) return true;
+  const staff = data.courses.flatMap((c) => c.staff || []).map((s) => String(s).replace(/\(.*?\)/g, "").trim());
+  return staff.some((s) => s.length >= 5 && String(from).includes(s));
+}
+
 function isNoise(e, data) {
-  if (CHANGE_SUBJECT.test(e.subject) || CHANGE_BODY.test(e.text)) return false;
-  if (JOB_SUBJECT.test(e.subject)) return true;
-  if (namedCourses(e.subject, data).length) return false;
-  if (JOB_BODY.test(e.text)) return true;
-  return PROMO_SUBJECT.test(e.subject) && !namedCourses(e.text, data).length;
+  const all = `${e.subject}\n${e.text}`;
+  if (isCourseSender(e.from, data) || namedCourses(all, data).length) return false;
+  if (CHANGE.test(e.subject) || COURSEWORK.test(all.replace(APPLY, " "))) return false;
+  return JOB_SUBJECT.test(e.subject) || PROMO_SUBJECT.test(e.subject) || JOB_BODY.test(e.text);
 }
 
 function courseContext(data, L) {
