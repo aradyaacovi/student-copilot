@@ -341,6 +341,15 @@ async function scenarios() {
     noErrors();
   });
 
+  await test("a missing weight can be filled in on the course page", async () => {
+    const data = JSON.stringify({ dataOverride: { semester: { name: "בדיקה", start: "2026-10-01", end: "2027-01-31", dayEnd: "19:30" }, courses: [{ id: "x", name: "קורס", short: "קורס", code: "1", credits: 3, color: "#336699", components: [], sessions: [] }], deadlines: [{ id: "d1", courseId: "x", title: "עבודה", kind: "submission", date: "2026-11-30" }] }, tab: "course", courseId: "x" });
+    await open(PIN, { seed: data });
+    ok(await evaluate(`(() => { const i = document.querySelector("[data-weight$='|x|עבודה']"); if (!i) return false; i.value = "15"; i.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`), "no weight input");
+    await until(async () => { const v = await stored(); return v && v.weights && Object.values(v.weights)[0] === 15; }, "weight saved");
+    ok(await evaluate(`document.querySelector("[data-weight$='|x|עבודה']").value === "15"`), "weight not shown after render");
+    noErrors();
+  });
+
   await test("no horizontal scroll at 375px on any tab", async () => {
     for (const t of ["today", "schedule", "courses", "grades", "settings", "alerts", "course"]) {
       await open(`demo=1&${PIN}&tab=${t}`, { width: 375, height: 812, mobile: true });

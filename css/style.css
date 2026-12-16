@@ -449,6 +449,7 @@ a.btn.sm { padding: 6px 14px; font-size: .84rem; margin-inline-start: auto; min-
 .group-row { display: grid; gap: 4px; margin: 8px 0; }
 .group-row input { width: 100%; box-sizing: border-box; }
 .group-names { flex-basis: 100%; }
+.weight-fill input { width: 4.5em; margin-inline: 4px; }
 
 /* alerts: bell in the header, list on its own screen */
 header.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
