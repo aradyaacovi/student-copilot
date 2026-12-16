@@ -599,7 +599,7 @@
     return `<div class="grid">${cards}</div>
       ${mgAvg !== null ? `<div class="card" style="margin-top:16px"><b>ממוצע לפי Moodle: ${r1(mgAvg)}</b> <span class="muted small">(${mg.length} קורסים, משוקלל בנקודות זכות · עודכן ${L.fmt(state.moodle.at)}). זה סכום ה-Moodle ולא הציון הרשמי.</span></div>` : ""}
       ${open.length ? `<div class="card" style="margin-top:16px"><h3>❓ פתוח לבירור</h3>${open.map((o) => `<label class="row"><input type="checkbox" data-done="open|${esc(o.id)}"> ${chip(o.courseId)} ${esc(o.text)}${answerOf(o) ? ` <span class="muted small">· ${esc(answerOf(o))}</span>` : ""}</label>`).join("")}</div>` : ""}
-      <div class="row small" style="margin-top:14px"><button class="link" data-tab="reqs">טבלת הדרישות המלאה</button> · <button class="link" data-tab="summaries">כל הסיכומים</button></div>`;
+      <div class="row small" style="margin-top:14px"><button class="link" data-tab="reqs">טבלת הדרישות המלאה</button></div>`;
   }
 
   function taskRow(t) {
@@ -683,7 +683,7 @@
     for (let d = new Date(range.start); d < range.end; d = L.addDays(d, 1)) {
       const date = dayOf(d);
       const sessions = L.sessionsOnDate(courses, data.semester, date).filter((x) => !x.cancelled);
-      sessions.forEach((x) => add(date, x, `${x.course.short} · ${L.SESSION_LABEL[x.session.type]}`, x.course.color, "class"));
+      sessions.forEach((x) => add(date, x, `${x.course.short} · ${L.SESSION_LABEL[x.session.type]}`, x.course.color, "class", { extendedProps: { movable: !!(x.session.recorded || x.session.online) } }));
       const busy = cal && cal.status === "ok" ? remote.busy.filter((r) => r.date === date).map(L.busyFromRow) : [];
       // אירוע ביומן שהוא בעצם השיעור עצמו לא מוצג פעמיים
       L.dropSessionEchoes(busy, sessions.map((x) => ({ ...x, session: { recorded: true } })))
@@ -722,6 +722,8 @@
       events: (range, done) => done(calendarEvents(range)),
       datesSet: (info) => { calView = info.view.type; calDate = dayOf(info.view.currentStart); calendarSide(info.view.currentStart, info.view.currentEnd); },
       eventDidMount: (info) => info.el.style.setProperty("--c", info.event.backgroundColor),
+      // אי אפשר לגרור הצעה על שיעור בקמפוס, על זמן תפוס או לעבר. הרצאה מוקלטת או בזום אפשר להזיז
+      eventOverlap: (still) => !!still.extendedProps.movable, eventAllow: (span) => span.start >= now,
       eventDrop: moveIdea, eventResize: moveIdea,
     });
     calendar.render();
@@ -953,75 +955,120 @@
     return parts.length ? `<div class="small muted" style="margin:8px 0">📈 ${parts.map(esc).join(" · ")}</div>` : "";
   }
 
-  // תמונת מצב: מה כבר נקבע מהציון, כמה נצבר, כמה נצפה, ומה צריך במבחן
-  function statusCard(c, pace) {
-    const g = state.grades[c.id] || {};
-    const s = L.courseStatus(c, g, pace.items);
-    const need = L.neededExam(c, g, Number(state.target), Number(state.assume));
-    const bar = (label, done, all, text) => `<div class="meter"><div class="row small"><span>${label}</span><span class="spacer"></span><b>${text}</b></div><div class="meter-track"><i style="width:${all ? Math.round((done / all) * 100) : 0}%"></i></div></div>`;
-    return `<div class="card status" style="--c:${c.color}"><h3>📊 מצב בקורס</h3>
-      ${s.determined === null ? `<p class="small muted">מרכיבי הציון לא ידועים.</p>` : bar("מהציון כבר נקבע", s.determined, 100, s.determined + "%")}
-      ${bar("מפגשים שראית", s.seen, s.sessions, `${s.seen} מתוך ${s.sessions}`)}
-      ${s.points === null ? `<p class="small muted">עוד לא הוזנו ציונים.</p>` : `<p class="small">צברת <b>${r1(s.points)}</b> נקודות מהציון · ממוצע במה שנקבע: <b>${r1(s.average)}</b></p>`}
-      ${(c.components || []).length ? `<table>${c.components.map((k) => `<tr><td>${esc(k.name)}</td><td class="muted small">${k.weight}%</td><td><b>${g.components && g.components[k.key] != null ? esc(g.components[k.key]) : "—"}</b></td></tr>`).join("")}</table>` : ""}
-      ${need && s.determined < 100 ? `<p class="small">ל-${esc(state.target)} בקורס צריך <b>${need.possible ? r1(need.needed) : "יותר מ-100"}</b> במבחן${need.assumed.length ? ` <span class="muted">(בהנחת ${esc(state.assume)} ב: ${esc(need.assumed.join(", "))})</span>` : ""}</p>` : ""}
-      <button class="link small" data-tab="grades">להזין ציונים ←</button></div>`;
-  }
-
   // חברי הקבוצה: ברירת מחדל לקורס, ואפשר אחרת להגשה מסוימת. נשמר רק במצב האישי שלך
-  function groupCard(c, dls) {
+  function groupBox(c, dls) {
     const input = (key, label, hint) => `<label class="group-row"><span class="small">${label}</span><input type="text" data-group="${esc(key)}" value="${esc(state.groups[key] || "")}" placeholder="${esc(hint)}"></label>`;
     const def = state.groups["course|" + c.id] || "";
     const subs = dls.filter((d) => d.kind === "submission" && L.daysUntil(d.date, now) >= 0);
-    return `<div class="card"><h3>👥 הקבוצה שלי</h3>
+    return `<details class="fold"><summary>👥 הקבוצה שלי${def ? `: ${esc(def)}` : ""}</summary>
       ${input("course|" + c.id, "בקורס", "שמות, מופרדים בפסיק")}
-      ${subs.length ? `<details><summary class="small">קבוצה אחרת להגשה מסוימת</summary>${subs.map((d) => input(d.id, `${esc(d.title)} · ${L.fmt(d.date)}`, def || "כמו בקורס")).join("")}</details>` : ""}</div>`;
+      ${subs.map((d) => input(d.id, `${esc(d.title)} · ${L.fmt(d.date)}`, def || "כמו בקורס")).join("")}</details>`;
   }
   const groupOf = (d) => (d.kind === "submission" ? state.groups[d.id] || state.groups["course|" + d.courseId] || "" : "");
+
+  // ---------- דף קורס: דשבורד ----------
+  let courseTab = "subs", slotsFor = null, examGuess = null;
+
+  const ring = (pct, text, label, tab) => `<${tab ? `button data-ctab="${tab}"` : "div"} class="ring-box"><span class="ring" style="--p:${pct}"><b>${text}</b></span>${label}</${tab ? "button" : "div"}>`;
+
+  // הציון בקורס אם במבחן יתקבל x. רכיבים שעוד לא הוזנו נלקחים לפי ההנחה מההגדרות
+  function whatIfGrade(c, x) {
+    const g = state.grades[c.id] || {};
+    const components = {};
+    for (const k of c.components) {
+      const v = g.components && g.components[k.key];
+      components[k.key] = k.type === "exam" ? x : v === undefined || v === null || v === "" ? Number(state.assume) : v;
+    }
+    return L.courseGrade(c, { ...g, components }).grade;
+  }
+
+  function nextCard(dls) {
+    const next = dls.filter((d) => !d.moedB && !state.done[d.id] && L.daysUntil(d.date, now) >= 0).sort((a, b) => a.date.localeCompare(b.date))[0];
+    if (!next) return `<div class="next-card"><div>אין כרגע מועדים פתוחים בקורס</div></div>`;
+    const planned = state.planned[next.id];
+    const item = !planned && planItems().find((i) => i.id === next.id);
+    const slots = item ? weekSuggestions([item], true, true).filter((d) => d.items.length).slice(0, 3) : [];
+    const open = slotsFor === next.id;
+    return `<div class="next-card"><div><div class="small muted">הדבר הבא</div><b>${esc(next.title)}</b>
+        <div class="small muted">${L.fmt(next.date)} · ${daysText(L.daysUntil(next.date, now))}${planned ? ` · בלוז: ${L.fmt(planned.date)} ${planned.start}` : ""}</div></div>
+      ${planned ? `<button class="link small" data-unplan="${esc(next.id)}">לבטל שיבוץ</button>` : slots.length ? `<button class="btn" data-slots="${esc(next.id)}" aria-expanded="${open}">לשבץ</button>` : ""}</div>
+      ${open && slots.length ? `<div class="slots">${slots.map((d) => planButton(d.items[0], d.date, `${L.fmtLong(d.date).replace("יום ", "")} · ${d.items[0].start}`)).join("")}</div>` : ""}`;
+  }
+
+  function subsPanel(c, dls) {
+    const row = (d) => {
+      const x = L.daysUntil(d.date, now), done = !!state.done[d.id];
+      const weight = d.userWeight || L.missingWeights({ deadlines: [d] }).length
+        ? ` <label class="small weight-fill">משקל <input type="number" min="0" max="100" step="0.5" inputmode="decimal" data-weight="${esc(d.id)}" value="${esc(state.weights[d.id] != null ? state.weights[d.id] : "")}">%</label>`
+        : d.weight ? ` <span class="muted small">${d.weight}%</span>` : "";
+      return `<li class="dash-row ${done ? "done" : ""}">${d.kind === "exam" ? `<span class="mark">📝</span>` : `<input type="checkbox" class="round" data-done="${esc(d.id)}" ${done ? "checked" : ""} aria-label="הגשתי: ${esc(d.title)}">`}
+        <div><span class="title">${esc(d.title)}</span>${weight}<div class="small muted">${L.fmt(d.date)}${x >= 0 && !done ? " · " + daysText(x) : ""}${groupOf(d) ? ` · 👥 ${esc(groupOf(d))}` : ""}</div></div></li>`;
+    };
+    return `<ul class="clean">${dls.map(row).join("") || `<li class="empty">אין הגשות או מבחנים</li>`}</ul>${groupBox(c, dls)}`;
+  }
+
+  function gradesPanel(c, s) {
+    const g = state.grades[c.id] || {};
+    const comps = c.components || [];
+    if (!comps.length) return `<p class="small muted">מרכיבי הציון לא ידועים.</p><button class="link" data-tab="grades">להזין ציון סופי ←</button>`;
+    const exam = comps.find((k) => k.type === "exam");
+    const need = L.neededExam(c, g, Number(state.target), Number(state.assume));
+    if (examGuess === null) examGuess = 80;
+    const has = exam && g.components && g.components[exam.key] != null;
+    return `<ul class="clean">${comps.map((k) => `<li class="dash-row"><div>${esc(k.name)}<div class="small muted">${k.weight}% מהציון</div></div><input type="number" min="0" max="100" step="0.5" inputmode="decimal" data-grade="${c.id}|${k.key}" value="${esc(g.components && g.components[k.key] != null ? g.components[k.key] : "")}" placeholder="—" aria-label="ציון ב${esc(k.name)}"></li>`).join("")}</ul>
+      ${s.points === null ? "" : `<p class="small">צברת <b>${r1(s.points)}</b> נקודות מהציון</p>`}
+      ${exam && !has ? `<div class="whatif"><label>אם אקבל במבחן <b id="exGuess">${examGuess}</b><input type="range" id="exRange" data-course-id="${c.id}" min="0" max="100" value="${examGuess}"></label>
+        <div class="total"><b id="exTotal">${r1(whatIfGrade(c, examGuess))}</b><span class="small muted">בקורס</span></div></div>
+        <p class="small muted">${need && need.assumed.length ? `בהנחת ${esc(state.assume)} ב: ${esc(need.assumed.join(", "))}. ` : ""}${need ? `ל-${esc(state.target)} בקורס צריך ${need.possible ? r1(need.needed) : "יותר מ-100"} במבחן.` : ""}</p>` : ""}`;
+  }
+
+  function condPanel(c) {
+    const terms = (c.conditions || []).concat(c.notes || []);
+    const open = (data.openItems || []).filter((o) => o.courseId === c.id && !state.done["open|" + o.id]);
+    return `${terms.length ? `<ul class="clean">${terms.map((n) => `<li class="dash-row">${esc(n)}</li>`).join("")}</ul>` : `<p class="small muted">לא ידועים תנאים לקורס.</p>`}
+      ${open.length ? `<h4>❓ פתוח לבירור</h4>${open.map((o) => `<label class="dash-row"><input type="checkbox" data-done="open|${esc(o.id)}" aria-label="נסגר"><span>${esc(o.text)}</span></label>`).join("")}` : ""}`;
+  }
+
+  function seenPanel(c, p) {
+    const row = (i) => `<label class="dash-row ${i.seen ? "done" : ""}"><input type="checkbox" class="round" data-seen="${esc(i.key)}" ${i.seen ? "checked" : ""}><span class="title">${i.label}</span><span class="spacer"></span><span class="small ${i.urgent ? "warn" : "muted"}">${L.fmt(i.date)}</span></label>`;
+    const open = p.items.filter((i) => !i.seen), done = p.items.filter((i) => i.seen);
+    const next = Object.entries(p.pace).map(([type, x]) => (x.next ? `${L.SESSION_LABEL[type]} הבא: #${x.next.n} ${L.fmtLong(x.next.date)} ${x.next.start} · ${esc(x.session.location || "")}` : "")).filter(Boolean);
+    return `${open.map(row).join("") || `<p class="small muted">${p.items.length ? "ראית הכול 🎉" : "עוד לא התקיימו מפגשים"}</p>`}
+      ${open.length ? `<button class="link small" data-seenall="${c.id}">ראיתי הכול עד היום</button>` : ""}
+      ${done.length ? `<details class="fold"><summary>נצפו (${done.length})</summary>${done.map(row).join("")}</details>` : ""}
+      ${next.length ? `<p class="small muted">${next.join("<br>")}</p>` : ""}`;
+  }
 
   function viewCourse() {
     const c = byId[state.courseId] || courses[0];
     const p = L.paceStatus(c, data.semester, now, state.seen);
-    const r = L.courseGrade(c, state.grades[c.id]);
-    const dls = deadlineItems().filter((d) => d.courseId === c.id);
-    const upcoming = dls.filter((d) => L.daysUntil(d.date, now) >= 0);
-    const notes = [...(c.summaries || []), ...(state.notes[c.id] || [])];
-    const open = (data.openItems || []).filter((o) => o.courseId === c.id && !state.done["open|" + o.id]);
-    return `
-      <div class="course-hero" style="--c:${c.color}">
+    const g = state.grades[c.id] || {};
+    const s = L.courseStatus(c, g, p.items);
+    const dls = deadlineItems().filter((d) => d.courseId === c.id).sort((a, b) => a.date.localeCompare(b.date));
+    const subs = dls.filter((d) => d.kind === "submission" && !d.moedB);
+    const span = L.parseDate(data.semester.end) - L.parseDate(data.semester.start);
+    const passed = Math.max(0, Math.min(100, Math.round(((now - L.parseDate(data.semester.start)) / span) * 100))) || 0;
+    const terms = (c.conditions || []).concat(c.notes || []).length;
+    const tiles = [["subs", subs.length ? `${subs.filter((d) => state.done[d.id]).length}/${subs.length}` : "—", "הגשות"],
+      ["grades", r1(s.average), "ציונים"], ["cond", terms || "—", "תנאים"], ["seen", p.items.length - s.seen, "להשלים"]];
+    const panel = { subs: () => subsPanel(c, dls), grades: () => gradesPanel(c, s), cond: () => condPanel(c), seen: () => seenPanel(c, p) }[courseTab]();
+    return `<div class="course-dash" style="--c:${c.color}">
+      <div class="course-hero">
         <h2>${esc(c.name)}</h2>
-        <div class="muted">${esc(c.code)} · ${c.credits} נק״ז ${(c.staff || []).length ? "· " + c.staff.map(esc).join(" · ") : ""}</div>
-        <div class="tabs-inline" style="margin-top:10px">${courses.map((x) => `<button data-course="${x.id}" class="${x.id === c.id ? "active" : ""}" style="--c:${x.color}">${esc(x.short)}</button>`).join("")}</div>
+        <div class="small">${esc(c.code)} · ${c.credits} נק״ז${(c.staff || []).length ? " · " + c.staff.map(esc).join(" · ") : ""}</div>
+        <div class="rings">
+          ${ring(passed, passed + "%", "מהסמסטר עבר")}
+          ${ring(s.determined || 0, s.determined === null ? "?" : s.determined + "%", "מהציון נקבע", "grades")}
+          ${ring(s.sessions ? Math.round((s.seen / s.sessions) * 100) : 0, `${s.seen}/${s.sessions}`, "מפגשים שראית", "seen")}
+        </div>
       </div>
-      <div class="kpis">
-        <div class="kpi"><div class="v" style="color:${p.behind ? "var(--now)" : "var(--ok)"}">${p.behind}</div><div class="l">מפגשים שעוד לא ראית</div></div>
-        <div class="kpi"><div class="v">${upcoming[0] ? L.daysUntil(upcoming[0].date, now) : "—"}</div><div class="l">ימים ל: ${upcoming[0] ? esc(upcoming[0].title) : "אין"}</div></div>
-        <div class="kpi"><div class="v">${r1(r.grade !== null ? r.grade : r.projected)}</div><div class="l">${r.complete ? "ציון סופי" : "צפי ציון"}</div></div>
-      </div>
+      ${nextCard(dls)}
+      <div class="dash-tabs">${tiles.map(([k, n, label]) => `<button data-ctab="${k}" class="${courseTab === k ? "active" : ""}" aria-pressed="${courseTab === k}"><b>${n}</b>${label}</button>`).join("")}</div>
+      <div class="dash-panel">${panel}</div>
+      ${(c.links || []).length ? `<p class="small">🔗 ${c.links.map((l) => `<a href="${esc(L.safeUrl(l.url))}" target="_blank" rel="noopener">${esc(l.title)}</a>`).join(" · ")}</p>` : ""}
       ${learnLine(c)}
-      <div class="grid wide">
-        ${statusCard(c, p)}
-        ${groupCard(c, dls)}
-        <div class="card"><h3>⏱️ מה ראיתי</h3>
-          <div class="seen-list">${p.items.map((i) => `
-            <label class="seen-item ${i.seen ? "seen" : i.urgent ? "urgent" : ""}"><input type="checkbox" data-seen="${esc(i.key)}" ${i.seen ? "checked" : ""}> ${i.label} <span class="muted">${L.fmt(i.date)}</span></label>`).join("") || `<span class="empty">עוד לא התקיימו מפגשים</span>`}</div>
-          <div class="small" style="margin-top:8px">${Object.entries(p.pace).map(([type, x]) => x.next ? `${L.SESSION_LABEL[type]} הבא: #${x.next.n} ${L.fmtLong(x.next.date)} ${x.next.start} · ${esc(x.session.location || "")}` : "").filter(Boolean).join("<br>")}</div>
-        </div>
-        <div class="card"><h3>📌 הגשות ומבחנים</h3>
-          <ul class="clean">${dls.map((d) => { const x = L.daysUntil(d.date, now); return `<li class="row ${x < 0 ? "muted" : ""}">${d.kind === "exam" ? "📝" : "📌"} ${esc(d.title)}${d.userWeight || L.missingWeights({ deadlines: [d] }).length ? ` <label class="small weight-fill">משקל <input type="number" min="0" max="100" step="0.5" inputmode="decimal" data-weight="${esc(d.id)}" value="${esc(state.weights[d.id] != null ? state.weights[d.id] : "")}">%</label>` : d.weight ? ` <span class="muted small">${d.weight}%</span>` : ""}<span class="spacer"></span><span class="small">${L.fmt(d.date)}${x >= 0 ? " · " + daysText(x) : ""}</span>${groupOf(d) ? `<span class="small muted group-names">👥 ${esc(groupOf(d))}</span>` : ""}</li>`; }).join("") || `<li class="empty">אין</li>`}</ul>
-        </div>
-        <div class="card"><h3>📋 דרישות</h3>
-          <div class="small">${c.components.map((k) => `${esc(k.name)} <b>${k.weight}%</b>`).join(" · ") || "מרכיבי הציון לא ידועים"}</div>
-          <ul class="small">${(c.conditions || []).concat(c.notes || []).map((n) => `<li>${esc(n)}</li>`).join("")}</ul>
-          ${open.length ? `<div class="small warn">❓ ${open.map((o) => esc(o.text)).join(" · ")}</div>` : ""}
-          ${(c.links || []).length ? `<div class="row small">🔗 ${c.links.map((l) => `<a href="${esc(L.safeUrl(l.url))}" target="_blank" rel="noopener">${esc(l.title)}</a>`).join(" · ")}</div>` : ""}
-        </div>
-        <div class="card"><h3>📖 הסיכום המצטבר</h3>
-          ${notes.length ? notes.map((s) => `<div class="summary-entry" style="--c:${c.color}"><b>${esc(s.session || "")}${s.title ? " – " + esc(s.title) : ""}</b>
-            ${s.link && L.safeUrl(s.link) ? ` <a class="small" href="${esc(L.safeUrl(s.link))}" target="_blank" rel="noopener">לסיכום</a>` : ""}<ul>${(s.points || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>`).join("") : `<div class="empty">עוד אין סיכומים.</div>`}
-          <button class="link" data-sumcourse="${c.id}" data-tab="summaries">להוסיף סיכום ←</button>
-        </div>
-      </div>`;
+      <div class="chips other-courses">${courses.map((x) => `<button data-course="${x.id}" class="${x.id === c.id ? "active" : ""}">${esc(x.short)}</button>`).join("")}</div>
+    </div>`;
   }
 
   function appCard() {
@@ -1202,7 +1249,7 @@
       save(); toast("נשמר ✓", snap);
       return render();
     }
-    const t = e.target.closest("[data-plandone],[data-seenall],[data-course],[data-tab],[data-action],[data-deltask],[data-sumcourse],[data-delnote]");
+    const t = e.target.closest("[data-plandone],[data-seenall],[data-ctab],[data-slots],[data-course],[data-tab],[data-action],[data-deltask],[data-sumcourse],[data-delnote]");
     if (!t) return;
     if (t.dataset.plandone) {
       const id = t.dataset.plandone, snap = snapState();
@@ -1218,7 +1265,9 @@
       for (const it of L.paceStatus(c, data.semester, now, state.seen).items) if (!it.seen) state.seen[it.key] = true;
       save(); toast("סומן: ראיתי הכול ✓");
     }
-    else if (t.dataset.course) { e.preventDefault(); state.tab = "course"; state.courseId = t.dataset.course; save(); window.scrollTo(0, 0); }
+    else if (t.dataset.ctab) courseTab = t.dataset.ctab;
+    else if (t.dataset.slots) slotsFor = slotsFor === t.dataset.slots ? null : t.dataset.slots;
+    else if (t.dataset.course) { e.preventDefault(); courseTab = "subs"; slotsFor = null; examGuess = null; state.tab = "course"; state.courseId = t.dataset.course; save(); window.scrollTo(0, 0); }
     else if (t.dataset.tab) { if (t.dataset.sumcourse) summaryCourse = t.dataset.sumcourse; state.tab = t.dataset.tab; save(); window.scrollTo(0, 0); }
     else if (t.dataset.deltask) { state.tasks = state.tasks.filter((x) => x.id !== t.dataset.deltask); save(); }
     else if (t.dataset.sumcourse) summaryCourse = t.dataset.sumcourse;
@@ -1246,9 +1295,18 @@
     }
   }
 
+  // הפס "אם אקבל במבחן" מתעדכן תוך כדי גרירה, בלי לבנות את המסך מחדש
+  document.addEventListener("input", (e) => {
+    if (e.target.id !== "exRange") return;
+    examGuess = Number(e.target.value);
+    document.getElementById("exGuess").textContent = examGuess;
+    document.getElementById("exTotal").textContent = r1(whatIfGrade(byId[e.target.dataset.courseId], examGuess));
+  });
+
   document.addEventListener("change", (e) => {
     const t = e.target;
     const d = t.dataset;
+    if (t.id === "exRange") return;
     if (d.done) { state.done[d.done] = t.checked; toast(t.checked ? "סומן כבוצע ✓" : "בוטל הסימון"); }
     else if (d.seen) { if (t.checked) state.seen[d.seen] = todayIso; else delete state.seen[d.seen]; toast(t.checked ? "סומן: ראיתי ✓" : "בוטל הסימון"); }
     else if (d.review) { state.reviewed[d.review] = true; toast("חזרה סומנה ✓"); }

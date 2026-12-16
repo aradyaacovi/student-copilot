@@ -220,6 +220,7 @@ async function scenarios() {
   await test("ticking 'seen' on a course page is saved in localStorage", async () => {
     await open(`${PIN}&tab=courses`);
     ok(await click("#view [data-course]"), "no course link");
+    ok(await click(".dash-tabs [data-ctab='seen']"), "no sessions tab");
     await until(() => evaluate(`!!document.querySelector("#view input[data-seen]:not(:checked)")`), "course page");
     const key = await evaluate(`document.querySelector("#view input[data-seen]:not(:checked)").dataset.seen`);
     await evaluate(`document.querySelector("#view input[data-seen]:not(:checked)").click()`);
@@ -333,9 +334,12 @@ async function scenarios() {
     noErrors();
   });
 
-  await test("course page: status card shows and a group member is saved", async () => {
+  await test("course page: dashboard tabs work and a group member is saved", async () => {
     await open(`${PIN}&tab=course`);
-    ok(await evaluate(`!!document.querySelector(".card.status .meter")`), "status card missing");
+    ok(await evaluate(`document.querySelectorAll(".course-dash .ring").length === 3`), "rings missing");
+    ok(await click(".dash-tabs [data-ctab='grades']"), "no grades tab");
+    ok(await evaluate(`(() => { const r = document.querySelector("#exRange"); if (!r) return false; const read = () => document.querySelector("#exTotal").textContent; r.value = "0"; r.dispatchEvent(new Event("input", { bubbles: true })); const low = read(); r.value = "100"; r.dispatchEvent(new Event("input", { bubbles: true })); return Number(read()) > Number(low); })()`), "what-if slider does not change the grade");
+    ok(await click(".dash-tabs [data-ctab='subs']"), "no submissions tab");
     ok(await evaluate(`(() => { const i = document.querySelector("[data-group^='course|']"); if (!i) return false; i.value = "דנה"; i.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`), "no group input");
     await until(async () => { const v = await stored(); return v && Object.values(v.groups || {}).includes("דנה"); }, "group saved");
     noErrors();
@@ -347,6 +351,15 @@ async function scenarios() {
     ok(await evaluate(`(() => { const i = document.querySelector("[data-weight$='|x|עבודה']"); if (!i) return false; i.value = "15"; i.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`), "no weight input");
     await until(async () => { const v = await stored(); return v && v.weights && Object.values(v.weights)[0] === 15; }, "weight saved");
     ok(await evaluate(`document.querySelector("[data-weight$='|x|עבודה']").value === "15"`), "weight not shown after render");
+    noErrors();
+  });
+
+  await test("calendar list view does not widen the page on a phone", async () => {
+    await open(`demo=1&${PIN}&tab=schedule`, { width: 375, height: 812, mobile: true });
+    ok(await click(".fc-listWeek-button"), "no list button");
+    await wait(200);
+    const m = await evaluate(`({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth })`);
+    ok(m.sw <= m.cw, `list view: page is ${m.sw}px wide in ${m.cw}px`);
     noErrors();
   });
 
