@@ -114,7 +114,7 @@ async function open(query, { width = 1280, height = 900, mobile = false, seed, c
   errors.length = 0;
   requests.length = 0;
   await cdp.send("Page.navigate", { url: `${base}/index.html?${query}` });
-  await until(() => evaluate(`!!document.querySelector("#view") && document.querySelector("#view").innerHTML.length > 0`), "app render");
+  await until(() => evaluate(`(!!document.querySelector("#view") && document.querySelector("#view").innerHTML.length > 0) || !!document.querySelector("#login:not([hidden]) input")`), "app render");
 }
 
 /** A failing test leaves a screenshot in test-results/ (CI uploads it as an artifact). */
@@ -260,6 +260,20 @@ async function scenarios() {
     ok((await focusTitle()).length > 0, "no focus task");
     await click('#view [data-setting-bool="calWrite"]');
     ok(await evaluate(`!!document.querySelector('[data-cloud="cal-accept"]:disabled')`), "accept button should stay disabled");
+    noErrors();
+  });
+
+  await test("cloud set up, signed out, no data: only the sign-in screen", async () => {
+    const config = `window.COPILOT_CONFIG = { supabaseUrl: "https://smoke-test.invalid", supabaseAnonKey: "test" };
+      Object.defineProperty(window, "supabase", { value: { createClient: () => ({
+        auth: { onAuthStateChange() {}, getSession: async () => ({ data: { session: null } }) },
+      }) } });`;
+    await open(PIN, { config, width: 375, height: 812, mobile: true });
+    await until(() => evaluate(`!!document.querySelector("#login #cloudPass")`), "sign-in form");
+    ok(await evaluate(`getComputedStyle(document.querySelector(".app")).display === "none"`), "the app is still visible");
+    ok(await evaluate(`document.querySelectorAll("#cloudEmail").length === 1`), "duplicate email field");
+    ok(await evaluate(`!!document.querySelector('#login a[href="?demo=1"]')`), "no demo link");
+    ok(await evaluate(`document.documentElement.scrollWidth <= document.documentElement.clientWidth`), "horizontal scroll");
     noErrors();
   });
 

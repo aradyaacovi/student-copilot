@@ -278,27 +278,58 @@
     </div>`;
   }
 
+  function loginForm() {
+    if (cloud.codeEmail) return `<p class="small">שלחנו קוד ל-<b>${esc(cloud.codeEmail)}</b>. להקליד אותו כאן:</p>
+      <input id="cloudCode" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="קוד מהמייל">
+      <button class="btn" data-cloud="verify">כניסה</button>
+      <button class="link small" data-cloud="login-again">שליחה מחדש / מייל אחר</button>`;
+    return `<input id="cloudEmail" type="email" inputmode="email" autocomplete="username" placeholder="המייל שלך" aria-label="מייל" value="${esc(localStorage.getItem("studentCopilot.email") || "")}">
+      <input id="cloudPass" type="password" autocomplete="current-password" placeholder="סיסמה" aria-label="סיסמה">
+      <button class="btn" data-cloud="loginPw">כניסה</button>
+      <button class="link small" data-cloud="login">אין סיסמה? לשלוח קוד למייל</button>`;
+  }
+
+  // מסך כניסה: רק כשיש ענן ואין שום נתונים אישיים להציג. מי שיש לה העתק או קובץ ממשיכה ישר לאפליקציה.
+  const needsLogin = () => !DEMO && !!cfg.supabaseUrl && !cloud.user && source === "sample";
+
+  function renderLogin() {
+    const el = document.getElementById("login");
+    const gate = needsLogin();
+    document.body.classList.toggle("gated", gate);
+    el.hidden = !gate;
+    if (!gate) { el.innerHTML = ""; return false; }
+    // בלי לדרוס את מה שהוקלד אם הציור חוזר על עצמו
+    const step = cloud.status === "off" ? "wait" : cloud.status === "error" ? "error" : cloud.codeEmail ? "code" : "form";
+    const key = step + (cloud.loginError || "");
+    if (el.dataset.step !== key) {
+      el.dataset.step = key;
+      el.innerHTML = `<div class="login-card">
+        <span class="logo" aria-hidden="true">SC</span>
+        <h1>Student Copilot</h1>
+        <p class="muted">מה לעשות עכשיו, ומה אחר כך.</p>
+        ${step === "wait" ? `<p class="small muted">רגע…</p>` : step === "error" ? `<p class="warn small">אין כרגע חיבור לענן. כדאי לרענן בעוד רגע.</p>`
+          : (cloud.loginError ? `<p class="warn small">${esc(cloud.loginError)}</p>` : "") + loginForm()}
+        <a class="small" href="?demo=1">להציץ בהדגמה</a>
+      </div>`;
+    }
+    return true;
+  }
+
   function cloudCard() {
     if (!cfg.supabaseUrl) return `<div class="card"><h3>☁️ ענן ואוטומציות</h3>
       <p class="small muted">לא מוגדר. כדי לחבר: להעתיק את <code>js/config.example.js</code> ל-<code>js/config.js</code> ולמלא את פרטי Supabase (ראי automations/README.md).</p></div>`;
     if (cloud.status === "error") return `<div class="card"><h3>☁️ ענן ואוטומציות</h3><p class="warn small">${esc(cloud.error)}</p></div>`;
     if (!cloud.user) return `<div class="card"><h3>☁️ ענן ואוטומציות</h3>
       ${cloud.loginError ? `<p class="warn small">${esc(cloud.loginError)}</p>` : ""}
-      ${cloud.codeEmail ? `<p class="small">שלחנו קוד ל-<b>${esc(cloud.codeEmail)}</b>. להקליד אותו כאן (עובד גם באפליקציה המותקנת):</p>
-      <div class="row"><input id="cloudCode" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="קוד מהמייל" style="flex:1"><button class="btn" data-cloud="verify">כניסה</button></div>
-      <button class="link small" data-cloud="login-again">שליחה מחדש / מייל אחר</button>`
-      : `<p class="small muted">כניסה עם מייל וסיסמה, ונשארים מחוברים. עוד אין סיסמה? לשלוח קישור למייל, ואחרי הכניסה להגדיר סיסמה כאן.</p>
-      <div class="row"><input id="cloudEmail" type="email" inputmode="email" autocomplete="username" placeholder="המייל שלך" value="${esc(localStorage.getItem("studentCopilot.email") || "")}" style="flex:1"></div>
-      <div class="row" style="margin-top:8px"><input id="cloudPass" type="password" autocomplete="current-password" placeholder="סיסמה" style="flex:1"><button class="btn" data-cloud="loginPw">כניסה</button></div>
-      <button class="link small" data-cloud="login">אין סיסמה? שליחת קישור וקוד למייל</button>`}</div>`;
+      <div class="login-card">${loginForm()}</div></div>`;
     return `<div class="card"><h3>☁️ ענן ואוטומציות <span class="badge ok">מחובר</span></h3>
       <p class="small">${esc(cloud.user.email)} · מקור הנתונים: <b>${source === "cloud" ? "הענן" : "קובץ מקומי (עוד לא הועלה)"}</b></p>
       ${L.calendarAgeText(remote.sync, now) ? `<p class="small muted">${esc(L.calendarAgeText(remote.sync, now))}</p>` : ""}
-      <p class="small muted">מזהה המשתמש ל-n8n (USER_ID בקובץ automations/.env):</p>
-      <code class="uid">${esc(cloud.user.id)}</code>
       <div class="row" style="margin-top:8px"><button class="btn" data-cloud="uploadData">העלאת קובץ הנתונים לענן</button>
         <button class="btn ghost" data-cloud="refresh">רענון</button><button class="btn ghost" data-cloud="logout">התנתקות</button></div>
+      <details class="small muted"><summary>מתקדם</summary>
       <p class="small muted">אחרי שינוי ב-my-semester.js – ללחוץ "העלאה" כדי שגם האוטומציות יראו אותו.</p>
+        <p>מזהה משתמש לאוטומציות:</p><code class="uid">${esc(cloud.user.id)}</code></details>
       <p class="small muted" style="margin-top:12px">סיסמה לכניסה בלי מייל (בטלפון, באפליקציה המותקנת). לפחות 8 תווים:</p>
       <div class="row"><input id="cloudNewPass" type="password" autocomplete="new-password" placeholder="סיסמה חדשה" style="flex:1"><button class="btn ghost" data-cloud="setPassword">שמירת סיסמה</button></div></div>`;
   }
@@ -920,6 +951,7 @@
   function render() {
     if (!VIEWS[state.tab]) state.tab = "today";
     applyTheme();
+    if (renderLogin()) { document.getElementById("view").innerHTML = ""; return; }
     document.body.dataset.view = state.tab;
     const unread = remote.inbox.filter((m) => !m.read).length;
     document.getElementById("tabs").innerHTML = Object.entries(VIEWS).filter(([, v]) => !v.hidden)
@@ -935,7 +967,7 @@
     const banner = document.getElementById("banner");
     banner.hidden = source !== "sample";
     banner.classList.toggle("intro", DEMO);
-    banner.textContent = DEMO ? "כל הסמסטר במקום אחד: מה לעשות עכשיו, ומה אחר כך. נתוני הדגמה." : "מצב הדגמה: מוצגים נתונים לדוגמה. כדי לראות את שלך – ליצור data/my-semester.js (ראי README) או לטעון אותו בהגדרות.";
+    banner.textContent = DEMO ? "כל הסמסטר במקום אחד: מה לעשות עכשיו, ומה אחר כך. נתוני הדגמה." : "מוצגים נתוני דוגמה. עוד אין נתוני סמסטר משלך: אפשר לטעון קובץ בהגדרות.";
     renderFocus();
     renderQuestion();
     const v = VIEWS[state.tab];
@@ -1075,6 +1107,8 @@
   });
 
   document.addEventListener("keydown", (e) => {
+    // Enter בשדה כניסה לוחץ על הכפתור הראשי
+    if (e.key === "Enter" && /^cloud(Email|Pass|Code)$/.test(e.target.id)) { e.target.parentElement.closest(".login-card, .card").querySelector(".btn[data-cloud]").click(); return; }
     if (e.target.closest("input,textarea,select") || e.ctrlKey || e.metaKey || e.altKey) return;
     const keys = Object.keys(VIEWS).filter((k) => !VIEWS[k].hidden);
     const i = Number(e.key) - 1;
