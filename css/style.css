@@ -410,3 +410,13 @@ button.chip::after, button.link.sm::after { content: ""; position: absolute; ins
 body.asking #toast { bottom: calc(32px + var(--ask-h, 0px)); }
 @media (max-width: 1080px) { body.asking #toast { bottom: calc(86px + var(--ask-h, 0px) + env(safe-area-inset-bottom)); } }
 #toast .undo { background: none; border: 0; color: var(--accent); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; padding: 6px 4px; min-height: 44px; }
+
+/* sign-in screen: one centred column, nothing else */
+body.gated .app { display: none; }
+#login[hidden] { display: none; }
+#login { min-height: 100dvh; display: grid; place-items: center; padding: 24px; }
+.login-card { width: min(360px, 100%); display: grid; gap: 12px; text-align: center; }
+.login-card .logo { justify-self: center; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 16px; background: var(--accent); color: #fff; font-weight: 800; }
+.login-card h1, .login-card p { margin: 0; }
+.login-card input { width: 100%; box-sizing: border-box; min-height: 48px; font-size: 1rem; }
+.login-card button.btn { min-height: 48px; }
