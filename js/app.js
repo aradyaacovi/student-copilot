@@ -51,7 +51,6 @@
     return d;
   })();
   const todayIso = L.iso(now);
-  let weekOffset = 0;
   let summaryCourse = courses[0] && courses[0].id;
 
   // ---------- helpers ----------
@@ -351,7 +350,7 @@
   // ---------- views ----------
   const VIEWS = {
     today: { title: "היום", render: viewToday },
-    schedule: { title: "לו״ז", render: viewSchedule },
+    schedule: { title: "יומן", render: viewSchedule },
     courses: { title: "קורסים", render: viewCourses },
     grades: { title: "ממוצע", render: viewGrades },
     tasks: { title: "כל המשימות", render: viewTasks, hidden: true, parent: "today" },
@@ -596,62 +595,24 @@
       ${data.undated && data.undated.length ? `<div class="card"><h3>🗂️ עוד בלי תאריך</h3><ul>${data.undated.map((u) => `<li>${esc(u)}</li>`).join("")}</ul></div>` : ""}`;
   }
 
-  function heatCard() {
-    const weeks = L.weekLoad(data.deadlines, data.semester, now);
-    const maxLoad = Math.max(60, ...weeks.map((w) => w.load));
-    return `<div class="card span"><h3>🗓️ עומס לאורך הסמסטר <span class="muted small">כהה = שבוע עמוס יותר</span></h3>
-      <div class="heat">${weeks.map((w) => `<div class="hw ${w.current ? "cur" : ""} ${w.teaching ? "" : "exam"}" style="--a:${(w.load / maxLoad).toFixed(2)}"
-        title="\u2066${L.fmt(w.start)}–${L.fmt(w.end)}\u2069${w.items.length ? ": " + w.items.map((d) => cname(d.courseId) + " " + d.title).join(" · ").replace(/"/g, "") : ""}"><span>${w.teaching ? w.n : ""}</span></div>`).join("")}</div></div>`;
-  }
-
+  // אין לוח שבועי משלנו: היומן של Google הוא הלו״ז. כאן רק פתיחה שלו, מצב הסנכרון והמועדים הקרובים.
   function viewSchedule() {
-    const ws = L.addDays(L.startOfWeek(now), weekOffset * 7);
-    const evs = L.weekSessions(courses, data.semester, ws);
-    const startH = 8, endH = 20, pxH = 48;
-    const top = (hhmm) => { const [h, m] = hhmm.split(":").map(Number); return (h + m / 60 - startH) * pxH; };
-    const height = (endH - startH) * pxH;
-    const days = [0, 1, 2, 3, 4, 5].map((i) => L.iso(L.addDays(ws, i)));
-    const dls = deadlineItems();
-    const nowTop = top(`${now.getHours()}:${now.getMinutes()}`);
-    const cols = days.map((ds, i) => {
-      const dayEvs = L.layoutLanes(evs.filter((e) => e.date === ds));
-      const dayDls = dls.filter((d) => d.date === ds);
-      const isToday = ds === todayIso;
-      return `<div class="col ${isToday ? "today" : ""}" style="height:${height}px">
-        ${dayEvs.map((e) => `<div class="ev ${e.cancelled ? "cancelled" : ""} ${top(e.end) - top(e.start) < 70 ? "short" : ""}" style="--c:${e.course.color};top:${top(e.start)}px;height:${top(e.end) - top(e.start) - 2}px;width:calc(${100 / e.lanes}% - 4px);inset-inline-start:calc(${(100 / e.lanes) * e.lane}% + 2px)"
-          title="${esc(e.course.name)} · ${esc(e.session.location || "")}">
-          <b>${esc(e.course.short)}</b>${L.SESSION_LABEL[e.session.type]} ${range(e.start, e.end)}<br>
-          <span class="muted">${esc(e.cancelled ? "בוטל" : e.extra ? e.note : e.session.location || "")}</span></div>`).join("")}
-        ${isToday && nowTop > 0 && nowTop < height ? `<div class="now-line" style="top:${nowTop}px"></div>` : ""}
-      </div>`;
-    }).join("");
-    const hours = Array.from({ length: endH - startH }, (_, i) => `<div style="top:${i * pxH}px">${startH + i}:00</div>`).join("");
-    const allday = days.map((ds) => {
-      const list = dls.filter((d) => d.date === ds);
-      return `<div class="allday ${ds === todayIso ? "today" : ""}">${list.map((d) =>
-        `<span class="pin" style="--c:${ccolor(d.courseId)}" title="${esc(cname(d.courseId))}: ${esc(d.title)}">${d.kind === "exam" ? "מבחן" : "הגשה"} · ${esc(cname(d.courseId))}</span>`).join("")}</div>`;
-    }).join("");
-    const upcoming = dls.filter((d) => { const x = L.daysUntil(d.date, now); return x >= 0 && x <= 45; });
+    const upcoming = deadlineItems().filter((d) => { const x = L.daysUntil(d.date, now); return x >= 0 && x <= 45; });
+    const cal = L.syncHealth(remote.sync, now).items.find((i) => i.source === "5-calendar-sync");
+    const state_ = !cal ? "" : cal.status === "ok" ? "היומן מסתנכרן. שעות תפוסות נלקחות בחשבון בתוכנית היומית." : "סנכרון היומן לא עדכני. התוכנית היומית לא מתחשבת בו כרגע.";
     return `
-      <div class="row" style="margin-bottom:12px">
-        <button class="btn ghost" data-week="-1">→ שבוע קודם</button>
-        <button class="btn ghost" data-week="0">השבוע</button>
-        <button class="btn ghost" data-week="1">שבוע הבא ←</button>
-        <b>${L.fmt(days[0])} – ${L.fmt(L.iso(L.addDays(ws, 6)))}</b>
-        <span class="spacer"></span>
-        <button class="btn" data-action="ics">ייצוא הגשות ומבחנים ליומן (.ics)</button>
+      <div class="card">
+        <h3>📅 היומן שלך</h3>
+        <div class="row" style="gap:8px;flex-wrap:wrap">
+          <a class="btn" href="https://calendar.google.com/calendar/r/week" target="_blank" rel="noopener">פתיחת השבוע ביומן Google</a>
+          <a class="btn ghost" href="https://calendar.google.com/calendar/r/day" target="_blank" rel="noopener">היום</a>
+        </div>
+        ${state_ ? `<p class="small muted">${state_}</p>` : ""}
       </div>
-      <div class="week">
-        <div class="head"></div>${days.map((ds) => `<div class="head ${ds === todayIso ? "today" : ""}">${L.fmtLong(ds).replace("יום ", "")}</div>`).join("")}
-        <div class="allday corner"></div>${allday}
-        <div class="hours" style="height:${height}px">${hours}</div>${cols}
-      </div>
-      <div class="grid" style="margin-top:16px">
-        ${heatCard()}
-        <div class="card"><h3>📌 45 הימים הקרובים</h3>
-          <ul class="clean">${upcoming.map((d) => `<li class="row">${chip(d.courseId)} ${esc(d.title)}<span class="spacer"></span><span class="muted small">${L.fmt(d.date)} · ${daysText(L.daysUntil(d.date, now))}</span></li>`).join("") || `<li class="empty">אין</li>`}</ul></div>
-        <div class="card"><h3>📏 כללי הלו״ז שלי</h3><ul>${(data.rules || []).map((r) => `<li>${esc(r)}</li>`).join("")}</ul></div>
-      </div>`;
+      <div class="card" style="margin-top:16px"><h3>📌 45 הימים הקרובים</h3>
+        <ul class="clean">${upcoming.map((d) => `<li class="row">${chip(d.courseId)} ${esc(d.title)}<span class="spacer"></span><span class="muted small">${L.fmt(d.date)} · ${daysText(L.daysUntil(d.date, now))}</span></li>`).join("") || `<li class="empty">אין</li>`}</ul>
+        <button class="btn ghost" data-action="ics">הוספת ההגשות והמבחנים ליומן (.ics)</button></div>
+      <details class="card" style="margin-top:16px"><summary>📏 כללי הלו״ז שלי</summary><ul>${(data.rules || []).map((r) => `<li>${esc(r)}</li>`).join("")}</ul></details>`;
   }
 
   function viewPace() {
@@ -1004,7 +965,7 @@
       save(); toast("נשמר ✓", snap);
       return render();
     }
-    const t = e.target.closest("[data-plandone],[data-snooze],[data-seenall],[data-course],[data-tab],[data-week],[data-action],[data-deltask],[data-sumcourse],[data-delnote]");
+    const t = e.target.closest("[data-plandone],[data-snooze],[data-seenall],[data-course],[data-tab],[data-action],[data-deltask],[data-sumcourse],[data-delnote]");
     if (!t) return;
     if (t.dataset.plandone) {
       const id = t.dataset.plandone, snap = snapState();
@@ -1023,7 +984,6 @@
     }
     else if (t.dataset.course) { e.preventDefault(); state.tab = "course"; state.courseId = t.dataset.course; save(); window.scrollTo(0, 0); }
     else if (t.dataset.tab) { if (t.dataset.sumcourse) summaryCourse = t.dataset.sumcourse; state.tab = t.dataset.tab; save(); window.scrollTo(0, 0); }
-    else if (t.dataset.week !== undefined) weekOffset = t.dataset.week === "0" ? 0 : weekOffset + Number(t.dataset.week);
     else if (t.dataset.deltask) { state.tasks = state.tasks.filter((x) => x.id !== t.dataset.deltask); save(); }
     else if (t.dataset.sumcourse) summaryCourse = t.dataset.sumcourse;
     else if (t.dataset.delnote !== undefined) { (state.notes[summaryCourse] || []).splice(Number(t.dataset.delnote), 1); save(); }

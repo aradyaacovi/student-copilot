@@ -25,9 +25,9 @@ Built for Hebrew (RTL) first. No framework, no build step.
 
 ![Today view](docs/screenshots/today.png)
 
-| Schedule and semester load | Course page | Mobile |
+| Calendar and deadlines | Course page | Mobile |
 | --- | --- | --- |
-| ![Schedule](docs/screenshots/schedule.png) | ![Course](docs/screenshots/course.png) | ![Mobile](docs/screenshots/mobile.png) |
+| ![Calendar](docs/screenshots/schedule.png) | ![Course](docs/screenshots/course.png) | ![Mobile](docs/screenshots/mobile.png) |
 
 <details>
 <summary>More screenshots</summary>
