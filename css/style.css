@@ -442,6 +442,14 @@ body.gated .app { display: none; }
 a.btn.sm { padding: 6px 14px; font-size: .84rem; margin-inline-start: auto; min-height: 32px; }
 .week-plan .fc-timegrid-event-short .fc-event-time { display: none; }
 
+/* course status and group */
+.meter { margin: 10px 0; }
+.meter-track { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; margin-top: 4px; }
+.meter-track i { display: block; height: 100%; background: var(--c); }
+.group-row { display: grid; gap: 4px; margin: 8px 0; }
+.group-row input { width: 100%; box-sizing: border-box; }
+.group-names { flex-basis: 100%; }
+
 /* alerts: bell in the header, list on its own screen */
 header.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .bell { position: relative; flex: none; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); font-size: 1.2rem; cursor: pointer; }
@@ -453,6 +461,6 @@ header.top { display: flex; align-items: center; justify-content: space-between;
 .new-task a.btn.sm { margin-inline-start: 0; }
 .msg-group > summary { cursor: pointer; padding: 9px 0; border-bottom: 1px solid var(--line); }
 @media (max-width: 1080px) {
-  .bell { position: fixed; z-index: 20; top: 10px; inset-inline-end: 10px; }
+  .bell { position: absolute; z-index: 20; top: 10px; inset-inline-end: 10px; }
   body[data-view="alerts"] #focus { display: none; }
 }

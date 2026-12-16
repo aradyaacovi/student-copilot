@@ -6,7 +6,7 @@
 
   // ---------- state ----------
   const state = Object.assign(
-    { seen: {}, done: {}, reviewed: {}, grades: {}, tasks: [], notes: {}, moodle: { at: null, grades: {} }, previous: null, dataOverride: null, target: 85, assume: 85, tab: "today", theme: "auto", reviews: true, courseId: null, snooze: {}, dailyHours: 4, questions: {}, planned: {}, known: null },
+    { seen: {}, done: {}, reviewed: {}, grades: {}, tasks: [], notes: {}, moodle: { at: null, grades: {} }, previous: null, dataOverride: null, target: 85, assume: 85, tab: "today", theme: "auto", reviews: true, courseId: null, snooze: {}, dailyHours: 4, questions: {}, planned: {}, known: null, groups: {} },
     new URLSearchParams(location.search).has("demo") ? {} : JSON.parse(localStorage.getItem(STORE) || "{}")
   );
   if (new URLSearchParams(location.search).has("demo") && window.SAMPLE_DATA.demoState) Object.assign(state, JSON.parse(JSON.stringify(window.SAMPLE_DATA.demoState)));
@@ -129,7 +129,7 @@
   // ---------- cloud (Supabase) ----------
   const cfg = window.COPILOT_CONFIG || {};
   const cloud = { client: null, user: null, status: "off", error: "" };
-  const STATE_KEYS = ["snooze", "dailyHours", "seen", "done", "reviewed", "grades", "tasks", "notes", "moodle", "previous", "target", "assume", "reviews", "log", "calWrite", "effortLog", "questions", "planned", "known"];
+  const STATE_KEYS = ["snooze", "dailyHours", "seen", "done", "reviewed", "grades", "tasks", "notes", "moodle", "previous", "target", "assume", "reviews", "log", "calWrite", "effortLog", "questions", "planned", "known", "groups"];
 
   async function cloudInit() {
     if (DEMO || !cfg.supabaseUrl || !cfg.supabaseAnonKey) return;
@@ -950,6 +950,32 @@
     return parts.length ? `<div class="small muted" style="margin:8px 0">📈 ${parts.map(esc).join(" · ")}</div>` : "";
   }
 
+  // תמונת מצב: מה כבר נקבע מהציון, כמה נצבר, כמה נצפה, ומה צריך במבחן
+  function statusCard(c, pace) {
+    const g = state.grades[c.id] || {};
+    const s = L.courseStatus(c, g, pace.items);
+    const need = L.neededExam(c, g, Number(state.target), Number(state.assume));
+    const bar = (label, done, all, text) => `<div class="meter"><div class="row small"><span>${label}</span><span class="spacer"></span><b>${text}</b></div><div class="meter-track"><i style="width:${all ? Math.round((done / all) * 100) : 0}%"></i></div></div>`;
+    return `<div class="card status" style="--c:${c.color}"><h3>📊 מצב בקורס</h3>
+      ${s.determined === null ? `<p class="small muted">מרכיבי הציון לא ידועים.</p>` : bar("מהציון כבר נקבע", s.determined, 100, s.determined + "%")}
+      ${bar("מפגשים שראית", s.seen, s.sessions, `${s.seen} מתוך ${s.sessions}`)}
+      ${s.points === null ? `<p class="small muted">עוד לא הוזנו ציונים.</p>` : `<p class="small">צברת <b>${r1(s.points)}</b> נקודות מהציון · ממוצע במה שנקבע: <b>${r1(s.average)}</b></p>`}
+      ${(c.components || []).length ? `<table>${c.components.map((k) => `<tr><td>${esc(k.name)}</td><td class="muted small">${k.weight}%</td><td><b>${g.components && g.components[k.key] != null ? esc(g.components[k.key]) : "—"}</b></td></tr>`).join("")}</table>` : ""}
+      ${need && s.determined < 100 ? `<p class="small">ל-${esc(state.target)} בקורס צריך <b>${need.possible ? r1(need.needed) : "יותר מ-100"}</b> במבחן${need.assumed.length ? ` <span class="muted">(בהנחת ${esc(state.assume)} ב: ${esc(need.assumed.join(", "))})</span>` : ""}</p>` : ""}
+      <button class="link small" data-tab="grades">להזין ציונים ←</button></div>`;
+  }
+
+  // חברי הקבוצה: ברירת מחדל לקורס, ואפשר אחרת להגשה מסוימת. נשמר רק במצב האישי שלך
+  function groupCard(c, dls) {
+    const input = (key, label, hint) => `<label class="group-row"><span class="small">${label}</span><input type="text" data-group="${esc(key)}" value="${esc(state.groups[key] || "")}" placeholder="${esc(hint)}"></label>`;
+    const def = state.groups["course|" + c.id] || "";
+    const subs = dls.filter((d) => d.kind === "submission" && L.daysUntil(d.date, now) >= 0);
+    return `<div class="card"><h3>👥 הקבוצה שלי</h3>
+      ${input("course|" + c.id, "בקורס", "שמות, מופרדים בפסיק")}
+      ${subs.length ? `<details><summary class="small">קבוצה אחרת להגשה מסוימת</summary>${subs.map((d) => input(d.id, `${esc(d.title)} · ${L.fmt(d.date)}`, def || "כמו בקורס")).join("")}</details>` : ""}</div>`;
+  }
+  const groupOf = (d) => (d.kind === "submission" ? state.groups[d.id] || state.groups["course|" + d.courseId] || "" : "");
+
   function viewCourse() {
     const c = byId[state.courseId] || courses[0];
     const p = L.paceStatus(c, data.semester, now, state.seen);
@@ -971,13 +997,15 @@
       </div>
       ${learnLine(c)}
       <div class="grid wide">
+        ${statusCard(c, p)}
+        ${groupCard(c, dls)}
         <div class="card"><h3>⏱️ מה ראיתי</h3>
           <div class="seen-list">${p.items.map((i) => `
             <label class="seen-item ${i.seen ? "seen" : i.urgent ? "urgent" : ""}"><input type="checkbox" data-seen="${esc(i.key)}" ${i.seen ? "checked" : ""}> ${i.label} <span class="muted">${L.fmt(i.date)}</span></label>`).join("") || `<span class="empty">עוד לא התקיימו מפגשים</span>`}</div>
           <div class="small" style="margin-top:8px">${Object.entries(p.pace).map(([type, x]) => x.next ? `${L.SESSION_LABEL[type]} הבא: #${x.next.n} ${L.fmtLong(x.next.date)} ${x.next.start} · ${esc(x.session.location || "")}` : "").filter(Boolean).join("<br>")}</div>
         </div>
         <div class="card"><h3>📌 הגשות ומבחנים</h3>
-          <ul class="clean">${dls.map((d) => { const x = L.daysUntil(d.date, now); return `<li class="row ${x < 0 ? "muted" : ""}">${d.kind === "exam" ? "📝" : "📌"} ${esc(d.title)}${d.weight ? ` <span class="muted small">${d.weight}%</span>` : L.missingWeights({ deadlines: [d] }).length ? ` <span class="badge week">חסר משקל</span>` : ""}<span class="spacer"></span><span class="small">${L.fmt(d.date)}${x >= 0 ? " · " + daysText(x) : ""}</span></li>`; }).join("") || `<li class="empty">אין</li>`}</ul>
+          <ul class="clean">${dls.map((d) => { const x = L.daysUntil(d.date, now); return `<li class="row ${x < 0 ? "muted" : ""}">${d.kind === "exam" ? "📝" : "📌"} ${esc(d.title)}${d.weight ? ` <span class="muted small">${d.weight}%</span>` : L.missingWeights({ deadlines: [d] }).length ? ` <span class="badge week">חסר משקל</span>` : ""}<span class="spacer"></span><span class="small">${L.fmt(d.date)}${x >= 0 ? " · " + daysText(x) : ""}</span>${groupOf(d) ? `<span class="small muted group-names">👥 ${esc(groupOf(d))}</span>` : ""}</li>`; }).join("") || `<li class="empty">אין</li>`}</ul>
         </div>
         <div class="card"><h3>📋 דרישות</h3>
           <div class="small">${c.components.map((k) => `${esc(k.name)} <b>${k.weight}%</b>`).join(" · ") || "מרכיבי הציון לא ידועים"}</div>
@@ -1221,6 +1249,7 @@
     if (d.done) { state.done[d.done] = t.checked; toast(t.checked ? "סומן כבוצע ✓" : "בוטל הסימון"); }
     else if (d.seen) { if (t.checked) state.seen[d.seen] = todayIso; else delete state.seen[d.seen]; toast(t.checked ? "סומן: ראיתי ✓" : "בוטל הסימון"); }
     else if (d.review) { state.reviewed[d.review] = true; toast("חזרה סומנה ✓"); }
+    else if (d.group) { const v = t.value.trim(); if (v) state.groups[d.group] = v; else delete state.groups[d.group]; toast("נשמר ✓"); }
     else if (d.settingStr) { state[d.settingStr] = t.value; }
     else if (d.settingBool) { state[d.settingBool] = t.checked; if (d.settingBool === "calWrite" && !t.checked) clearAcceptedBlocks(); }
     else if (d.grade) {
@@ -1251,7 +1280,7 @@
           state.dataOverride = parsed;
         } else {
           const parsed = JSON.parse(txt);
-          for (const k of ["seen", "done", "reviewed", "grades", "tasks", "notes", "previous", "target", "assume"]) if (k in parsed) state[k] = parsed[k];
+          for (const k of ["seen", "done", "reviewed", "grades", "tasks", "notes", "previous", "target", "assume", "groups"]) if (k in parsed) state[k] = parsed[k];
         }
         save();
         location.reload();

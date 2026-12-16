@@ -333,8 +333,16 @@ async function scenarios() {
     noErrors();
   });
 
+  await test("course page: status card shows and a group member is saved", async () => {
+    await open(`${PIN}&tab=course`);
+    ok(await evaluate(`!!document.querySelector(".card.status .meter")`), "status card missing");
+    ok(await evaluate(`(() => { const i = document.querySelector("[data-group^='course|']"); if (!i) return false; i.value = "דנה"; i.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`), "no group input");
+    await until(async () => { const v = await stored(); return v && Object.values(v.groups || {}).includes("דנה"); }, "group saved");
+    noErrors();
+  });
+
   await test("no horizontal scroll at 375px on any tab", async () => {
-    for (const t of ["today", "schedule", "courses", "grades", "settings", "alerts"]) {
+    for (const t of ["today", "schedule", "courses", "grades", "settings", "alerts", "course"]) {
       await open(`demo=1&${PIN}&tab=${t}`, { width: 375, height: 812, mobile: true });
       await wait(150);
       const m = await evaluate(`({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth })`);

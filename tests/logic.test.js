@@ -550,6 +550,11 @@ test("gcalLink: תאריך, שעות ואזור זמן", () => {
   assert.equal(u.searchParams.get("text"), "אלגו – תרגיל");
   assert.equal(u.searchParams.get("ctz"), "Asia/Jerusalem");
 });
+test("courseStatus: אחוז שנקבע, נקודות שנצברו, ממוצע ומפגשים", () => {
+  const course = { components: [{ key: "hw", weight: 20 }, { key: "exam", weight: 80 }] };
+  assert.deepEqual(L.courseStatus(course, { components: { hw: 90 } }, [{ seen: true }, { seen: false }]), { determined: 20, points: 18, average: 90, seen: 1, sessions: 2 });
+  assert.deepEqual(L.courseStatus({ components: [] }, undefined, []), { determined: null, points: null, average: null, seen: 0, sessions: 0 });
+});
 test("plannedBlocks: רק פריטים ששובצו בשעה, עם כותרת שכוללת את הקורס", () => {
   const items = [{ id: "a", title: "הרצאה 3", courseId: "stats", start: "10:00", end: "11:30", unscheduled: false, sessionType: "lecture", sessionDate: "2026-11-08" }, { id: "b", title: "x", unscheduled: true }];
   const out = L.plannedBlocks(items, TD, () => "סטטיסטיקה");

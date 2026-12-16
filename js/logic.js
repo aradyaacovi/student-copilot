@@ -249,6 +249,27 @@
     return { grade, complete, projected, failed, note, wEntered, wTotal };
   }
 
+  /** תמונת מצב של קורס: כמה מהציון כבר נקבע, כמה נקודות נצברו, וכמה מהמפגשים נראו. */
+  function courseStatus(course, g, paceItems) {
+    const comps = course.components || [];
+    const total = comps.reduce((s, c) => s + c.weight, 0);
+    let entered = 0, sum = 0;
+    for (const c of comps) {
+      const v = num(g && g.components && g.components[c.key]);
+      if (v === null) continue;
+      entered += c.weight;
+      sum += c.weight * v;
+    }
+    const items = paceItems || [];
+    return {
+      determined: total ? Math.round((entered / total) * 100) : null,
+      points: total && entered ? Math.round((sum / total) * 10) / 10 : null,
+      average: entered ? Math.round((sum / entered) * 10) / 10 : null,
+      seen: items.filter((i) => i.seen).length,
+      sessions: items.length,
+    };
+  }
+
   /** Exam grade needed for a target course grade. Missing non-exam components use `assume`. */
   function neededExam(course, g, target, assume) {
     g = g || {};
@@ -1362,7 +1383,7 @@
     DAY_NAMES, SESSION_LABEL, TIERS,
     parseDate, iso, addDays, matchMoodleGrades, matchSubmitted, daysUntil, fmt, fmtLong, startOfWeek, withTime,
     sessionOccurrences, coursePace, paceStatus, seenKey, sessionsOnDate, weekSessions,
-    courseGrade, neededExam, averages, prioritize, examPrepDays, buildIcs,
+    courseGrade, courseStatus, neededExam, averages, prioritize, examPrepDays, buildIcs,
     weekLoad, semesterWeek, REVIEW_STEPS, dueReviews, layoutLanes,
     deadlineId, nextSessionAfter, applyRemote,
     estimateEffort, paceMultiplier, paceMultipliers, effortSample, effortChoices, addEffortSample, PACE_LIMITS, missingWeights, withMissingWeightItems, learningStatus, buildPlan, freeHoursToday, busyMinutes, catchupItems,
