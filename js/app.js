@@ -707,7 +707,7 @@
   const hhmmOf = (d) => String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
   const dayOf = (d) => L.iso(d);
   const ideasOn = (date) => calData.week.flatMap((day) => day.items.map((it) => ({ ...it, date: day.date, ...(moved[it.id] || {}) }))).filter((it) => it.date === date && !state.planned[it.id]);
-  const approvedOn = (date) => Object.entries(state.planned).filter(([, p]) => p.date === date).map(([id, p]) => ({ id, title: (calData.byItem[id] || {}).title || "משימה", ...p }));
+  const approvedOn = (date) => Object.entries(state.planned).filter(([id, p]) => p.date === date && !planItemDone(id)).map(([id, p]) => ({ id, title: (calData.byItem[id] || {}).title || "משימה", ...p }));
 
   function suggestionsCard() {
     const items = planItems();
@@ -820,6 +820,7 @@
     const m = remote.inbox.find((x) => String(x.id) === d.dataset.msg);
     if (!m || m.read) return;
     m.read = true; d.classList.remove("unread");
+    drawBell(alertCount(freshItems()));
     if (cloud.client) cloud.client.from("inbox").update({ read: true }).eq("id", m.id).then(() => {});
   }, true);
 
@@ -1263,16 +1264,20 @@
     document.body.style.setProperty("--ask-h", el.offsetHeight + "px"); // the toast moves above the question
   }
 
+  function drawBell(count) {
+    const bell = document.getElementById("bell");
+    bell.innerHTML = `🔔${count ? `<em class="dotn">${count > 9 ? "9+" : count}</em>` : ""}`;
+    bell.setAttribute("aria-label", count ? `התראות, ${count} חדשות` : "התראות");
+    bell.classList.toggle("active", state.tab === "alerts");
+  }
+
   function render() {
     if (!VIEWS[state.tab]) state.tab = "today";
     applyTheme();
     if (renderLogin()) { document.getElementById("view").innerHTML = ""; return; }
     document.body.dataset.view = state.tab;
     const fresh = freshItems(), count = alertCount(fresh);
-    const bell = document.getElementById("bell");
-    bell.innerHTML = `🔔${count ? `<em class="dotn">${count > 9 ? "9+" : count}</em>` : ""}`;
-    bell.setAttribute("aria-label", count ? `התראות, ${count} חדשות` : "התראות");
-    bell.classList.toggle("active", state.tab === "alerts");
+    drawBell(count);
     document.getElementById("tabs").innerHTML = Object.entries(VIEWS).filter(([, v]) => !v.hidden)
       .map(([k, v]) => `<button data-tab="${k}" class="${k === state.tab || VIEWS[state.tab].parent === k ? "active" : ""}" title="${v.title}">
         <i>${ICONS[k] || ""}</i><span>${v.title}</span></button>`).join("");
@@ -1447,7 +1452,8 @@
         id: "t" + Date.now(), title: f.get("title"), courseId: f.get("courseId") || null,
         date: f.get("date") || null, time: f.get("time") || null, weight: Number(f.get("weight")) || 0, hours: Number(f.get("hours")) || 0,
       });
-      toast("נוספה ✓ הצעה לשיבוץ מחכה מאחורי הפעמון 🔔");
+      const added = state.tasks[state.tasks.length - 1].id;
+      toast(freshItems().some((x) => x.id === added) ? "נוספה ✓ הצעה לשיבוץ מחכה מאחורי הפעמון 🔔" : "נוספה ✓");
     } else if (e.target.id === "addNote") {
       (state.notes[summaryCourse] = state.notes[summaryCourse] || []).push({
         session: f.get("session"), title: f.get("title"), date: f.get("date"), link: f.get("link"),
