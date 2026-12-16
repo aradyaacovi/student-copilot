@@ -367,6 +367,16 @@ async function scenarios() {
     noErrors();
   });
 
+  await test("calendar tab lists the next submissions and remembers a scheduled one", async () => {
+    await open(`${PIN}&tab=schedule`);
+    const n = await evaluate(`document.querySelectorAll(".next-subs li").length`);
+    ok(n >= 1 && n <= 3, `expected 1-3 rows, got ${n}`);
+    await evaluate(`(() => { const a = document.querySelector(".next-subs a[data-planlink]"); a.removeAttribute("href"); a.click(); })()`);
+    await until(async () => { const v = await stored(); return v && Object.keys(v.planned || {}).length === 1; }, "planned saved");
+    await until(() => evaluate(`!!document.querySelector(".next-subs [data-unplan]")`), "scheduled state shown");
+    noErrors();
+  });
+
   await test("no horizontal scroll at 375px on any tab", async () => {
     for (const t of ["today", "schedule", "courses", "grades", "settings", "alerts", "course"]) {
       await open(`demo=1&${PIN}&tab=${t}`, { width: 375, height: 812, mobile: true });
