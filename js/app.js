@@ -473,7 +473,6 @@
         <div class="meta">${meta}</div></div>
       ${withHours ? `<span class="hrs">${it.start ? range(it.start, it.end) : hoursText(it.hours)}</span>` : ""}
       <button class="btn ghost sm" data-plandone="${esc(it.id)}" title="${doneLabel(it)}">✓</button>
-      ${withHours ? `<button class="link sm" data-snooze="${esc(it.id)}" title="לדחות למחר">⏭</button>` : ""}
     </div>`;
   }
 
@@ -516,7 +515,6 @@
           <p class="focus-why">${esc(first.reason)}</p>
           <div class="focus-actions">
             <button class="btn" data-plandone="${esc(first.id)}">${doneLabel(first)}</button>
-            <button class="btn ghost" data-snooze="${esc(first.id)}">לא היום</button>
           </div>
           <div class="focus-dur">${hoursText(first.hours)} <span>להיום</span></div>`
           : plan.week.length
@@ -551,7 +549,7 @@
       ${restToday.length ? `<div class="card" style="margin-bottom:16px">
         <div class="row"><h3>אחר כך היום</h3><span class="spacer"></span><span class="muted small">${hoursText(plan.planned)} מתוכננות · פנויות היום: ${hoursText(plan.capacity)}</span></div>
         ${restToday.map((i) => planRow(i, true)).join("")}
-        ${plan.overload ? `<div class="warn small">⚠️ יש היום יותר ממה שנכנס בזמן הפנוי (עוד ${hoursText(plan.overload)}). שווה לדחות משהו שאינו ליום-יומיים הקרובים.</div>` : ""}
+        ${plan.overload ? `<div class="warn small">⚠️ יש היום יותר ממה שנכנס בזמן הפנוי (עוד ${hoursText(plan.overload)}). להתחיל ממה שקרוב ליום-יומיים.</div>` : ""}
       </div>` : ""}
       ${fold("בהמשך השבוע", plan.week, false)}
       ${fold("יכול לחכות", plan.later, false)}
@@ -1173,7 +1171,7 @@
       save(); toast("נשמר ✓", snap);
       return render();
     }
-    const t = e.target.closest("[data-plandone],[data-snooze],[data-seenall],[data-course],[data-tab],[data-action],[data-deltask],[data-sumcourse],[data-delnote]");
+    const t = e.target.closest("[data-plandone],[data-seenall],[data-course],[data-tab],[data-action],[data-deltask],[data-sumcourse],[data-delnote]");
     if (!t) return;
     if (t.dataset.plandone) {
       const id = t.dataset.plandone, snap = snapState();
@@ -1184,7 +1182,6 @@
       else state.done[id] = true;
       save(); toast("יפה! ✓", snap, planned);
     }
-    else if (t.dataset.snooze) { const snap = snapState(); state.snooze[t.dataset.snooze] = L.iso(L.addDays(now, 1)); save(); toast("נדחה למחר", snap); }
     else if (t.dataset.seenall) {
       const c = byId[t.dataset.seenall];
       for (const it of L.paceStatus(c, data.semester, now, state.seen).items) if (!it.seen) state.seen[it.key] = true;
