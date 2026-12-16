@@ -11,8 +11,8 @@
 
 | Part | Responsibility |
 | --- | --- |
-| `js/logic.js` | All domain logic as pure functions: session occurrences, pace, grades, the planner, the workload heatmap, spaced review, calendar export, merging remote changes |
-| `js/app.js` | Rendering, events, local persistence, Supabase sync, the updates inbox |
+| `js/logic.js` | All domain logic as pure functions: session occurrences, pace, grades, the planner, weekly slot suggestions, spaced review, calendar export, merging remote changes |
+| `js/app.js` | Rendering, events, local persistence, Supabase sync, the calendar and alerts screens |
 | `supabase/schema.sql` | Five tables with row-level security |
 | `automations/lib/*` | Moodle iCal parsing and course matching, email extraction and interpretation, brief and reminder builders, a thin PostgREST client |
 | `automations/build.js` | Bundles `logic.js` and the libs into n8n Code nodes and writes the workflow JSON |
@@ -30,7 +30,7 @@ Sessions are stored as recurrence rules (weekday, time, start date, cancellation
 ## Decisions and trade-offs
 
 ### No framework, no build step
-The app is a single HTML file with two scripts. It opens from the file system, deploys to any static host and has no dependency to keep updated. The cost is hand-written rendering with template strings and a full re-render on each change. That is acceptable at this size (one user's semester) and would be the first thing to revisit if the UI grew.
+The app is a single HTML page with plain scripts. It opens from the file system and deploys to any static host. The one exception to writing everything by hand is the calendar: FullCalendar (MIT) is committed under `vendor/`, because day and week views with dragging are not worth rebuilding. Supabase's client is loaded from a CDN, pinned with a hash. The cost is hand-written rendering with template strings and a full re-render on each change. That is acceptable at this size (one user's semester) and would be the first thing to revisit if the UI grew.
 
 ### One logic module shared by the browser and n8n
 The risk in a system with a UI and background jobs is that they compute the same thing differently. Here the planner that orders the Today screen is the same code that writes the morning brief. n8n Code nodes cannot import local files, so `build.js` inlines the module. Workflow files are therefore build artifacts and are never edited by hand.
