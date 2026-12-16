@@ -420,3 +420,20 @@ body.gated .app { display: none; }
 .login-card h1, .login-card p { margin: 0; }
 .login-card input { width: 100%; box-sizing: border-box; min-height: 48px; font-size: 1rem; }
 .login-card button.btn { min-height: 48px; }
+
+/* week suggestions: one thin time track per day, right to left like the text */
+.week-plan .wday { padding: 12px 0; border-top: 1px solid var(--line); }
+.week-plan .slot { gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.week-plan .slot a.btn.sm { padding: 6px 14px; min-height: 32px; font-size: .84rem; }
+a.btn.sm { padding: 6px 14px; font-size: .84rem; }
+.track { position: relative; height: 16px; margin-top: 6px; border-radius: 6px; background: var(--line); overflow: hidden; }
+.track i { position: absolute; top: 0; bottom: 0; background: var(--c); }
+.track i.busy { opacity: .75; }
+.track i.study { opacity: .4; }
+.track i.idea { background: color-mix(in srgb, var(--c) 30%, transparent); border: 2px dashed var(--c); box-sizing: border-box; }
+.legend { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 8px; }
+.legend .k::before { content: ""; display: inline-block; width: 12px; height: 10px; border-radius: 3px; margin-inline-end: 5px; background: var(--muted); }
+.legend .k.class::before { background: #2f6fed; }
+.legend .k.study::before { opacity: .4; }
+.legend .k.idea::before { background: transparent; border: 2px dashed var(--accent); width: 8px; height: 6px; }
+.legend .k.approved::before { background: var(--accent); }

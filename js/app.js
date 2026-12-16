@@ -6,7 +6,7 @@
 
   // ---------- state ----------
   const state = Object.assign(
-    { seen: {}, done: {}, reviewed: {}, grades: {}, tasks: [], notes: {}, moodle: { at: null, grades: {} }, previous: null, dataOverride: null, target: 85, assume: 85, tab: "today", theme: "auto", reviews: true, courseId: null, snooze: {}, dailyHours: 4, questions: {} },
+    { seen: {}, done: {}, reviewed: {}, grades: {}, tasks: [], notes: {}, moodle: { at: null, grades: {} }, previous: null, dataOverride: null, target: 85, assume: 85, tab: "today", theme: "auto", reviews: true, courseId: null, snooze: {}, dailyHours: 4, questions: {}, planned: {} },
     new URLSearchParams(location.search).has("demo") ? {} : JSON.parse(localStorage.getItem(STORE) || "{}")
   );
   if (new URLSearchParams(location.search).has("demo") && window.SAMPLE_DATA.demoState) Object.assign(state, JSON.parse(JSON.stringify(window.SAMPLE_DATA.demoState)));
@@ -129,7 +129,7 @@
   // ---------- cloud (Supabase) ----------
   const cfg = window.COPILOT_CONFIG || {};
   const cloud = { client: null, user: null, status: "off", error: "" };
-  const STATE_KEYS = ["snooze", "dailyHours", "seen", "done", "reviewed", "grades", "tasks", "notes", "moodle", "previous", "target", "assume", "reviews", "log", "calWrite", "effortLog", "questions"];
+  const STATE_KEYS = ["snooze", "dailyHours", "seen", "done", "reviewed", "grades", "tasks", "notes", "moodle", "previous", "target", "assume", "reviews", "log", "calWrite", "effortLog", "questions", "planned"];
 
   async function cloudInit() {
     if (DEMO || !cfg.supabaseUrl || !cfg.supabaseAnonKey) return;
@@ -427,7 +427,7 @@
   function calendarBusyToday(todays) {
     const cal = L.syncHealth(remote.sync, now).items.find((i) => i.source === "5-calendar-sync");
     if (!cal || cal.status !== "ok") return [];
-    const busy = remote.busy.filter((r) => r.date === todayIso).map((r) => ({ start: r.start_time, end: r.end_time }));
+    const busy = remote.busy.filter((r) => r.date === todayIso).map(L.busyFromRow).filter((b) => !b.study);
     return L.dropSessionEchoes(busy, todays);
   }
   // מצלמים את תוכנית הבוקר פעם אחת ביום, כדי שאפשר יהיה למדוד כמה ממנה בוצע. לא בדמו ולא בתאריך מקובע.
@@ -607,6 +607,7 @@
     const tiers = L.prioritize(allTaskItems(), now);
     const icons = { now: "🔴", soon: "🟠", week: "🔵", later: "⚪" };
     return `
+      ${newTaskCard()}
       <div class="card" style="margin-bottom:16px">
         <h3>➕ משימה חדשה</h3>
         <form class="row" id="addTask">
@@ -626,13 +627,68 @@
       ${data.undated && data.undated.length ? `<div class="card"><h3>🗂️ עוד בלי תאריך</h3><ul>${data.undated.map((u) => `<li>${esc(u)}</li>`).join("")}</ul></div>` : ""}`;
   }
 
-  // אין לוח שבועי משלנו: היומן של Google הוא הלו״ז. כאן רק פתיחה שלו, מצב הסנכרון והמועדים הקרובים.
+  // ---------- הצעות שיבוץ: האפליקציה מציעה, את מאשרת במסך של Google ----------
+  let lastAdded = null;
+  const studyTitle = (it) => (byId[it.courseId] ? byId[it.courseId].short + " – " : "") + (it.kind === "exam" ? "לימוד" : it.title);
+  function weekSuggestions(items, everything) {
+    for (const [id, p] of Object.entries(state.planned)) if (p.date < todayIso) delete state.planned[id];
+    const plan = L.buildPlan(items, now, { capacity: 0, paceMult: L.paceMultipliers(state.effortLog) });
+    const cal = L.syncHealth(remote.sync, now).items.find((i) => i.source === "5-calendar-sync");
+    const list = [...plan.today, ...plan.week, ...plan.later.filter((x) => everything || x.slack <= 10)].filter((x) => x.kind !== "review");
+    return L.suggestWeek(list, {
+      now, dayEnd: data.semester.dayEnd, perDay: Number(state.dailyHours) || 4, planned: state.planned,
+      sessionsOn: (d) => L.sessionsOnDate(courses, data.semester, d),
+      busyOn: (d) => (cal && cal.status === "ok" ? remote.busy.filter((r) => r.date === d).map(L.busyFromRow) : []),
+    });
+  }
+  const planButton = (it, date, label) => `<a class="btn sm" data-planlink="${esc(it.id)}" data-date="${date}" data-start="${it.start}" data-end="${it.end}" href="${esc(L.gcalLink(date, it.start, it.end, studyTitle(it)))}" target="_blank" rel="noopener">${label}</a>`;
+
+  function dayTrack(day) {
+    const from = 8 * 60, to = 20 * 60 + 30;
+    const min = (t) => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
+    const seg = (s, e, cls, color, title) => { const a = Math.max(min(s), from), b = Math.min(min(e), to); return b > a ? `<i class="${cls}" style="--c:${color};inset-inline-start:${((a - from) / (to - from)) * 100}%;width:${((b - a) / (to - from)) * 100}%" title="${esc(title)} ${s}–${e}"></i>` : ""; };
+    return `<div class="track" aria-hidden="true">
+      ${day.busy.map((b) => seg(b.start, b.end, b.study ? "study" : "busy", "var(--muted)", b.study ? "לימוד ביומן" : "תפוס")).join("")}
+      ${day.sessions.filter((s) => !(s.session.recorded || s.session.online)).map((s) => seg(s.start, s.end, "class", s.course.color, s.course.short)).join("")}
+      ${day.approved.map((p) => seg(p.start, p.end, "approved", "var(--accent)", "שובץ")).join("")}
+      ${day.items.map((it) => seg(it.start, it.end, "idea", ccolor(it.courseId), it.title)).join("")}
+    </div>`;
+  }
+
+  function suggestionsCard() {
+    const items = planItems();
+    const byItem = Object.fromEntries(items.map((i) => [i.id, i]));
+    const week = weekSuggestions(items);
+    return `<div class="card week-plan"><h3>🗓️ הצעות לשבוע</h3>
+      <p class="small muted">"לשבץ" פותח אירוע מוכן ביומן Google. שם אפשר לשנות שעה, ושמירה היא האישור.</p>
+      <div class="legend small muted"><span class="k class">שיעור</span><span class="k busy">תפוס</span><span class="k study">לימוד ביומן</span><span class="k idea">הצעה</span><span class="k approved">שובץ</span></div>
+      ${week.map((day) => `<div class="wday">
+        <div class="row"><b>${L.fmtLong(day.date).replace("יום ", "")}</b><span class="spacer"></span><span class="muted small">${range("08:00", "20:30")}</span></div>
+        ${dayTrack(day)}
+        ${day.approved.map((p) => `<div class="row slot"><bdi dir="ltr">${p.start}–${p.end}</bdi><span>✓ ${esc((byItem[p.id] || {}).title || p.title || "משימה")}</span><span class="spacer"></span><button class="link small" data-unplan="${esc(p.id)}">ביטול</button></div>`).join("")}
+        ${day.items.map((it) => `<div class="row slot"><bdi dir="ltr">${it.start}–${it.end}</bdi>${chip(it.courseId)} <span>${esc(it.title)}</span><span class="spacer"></span>${planButton(it, day.date, "לשבץ")}</div>`).join("")}
+      </div>`).join("")}
+      <p class="small muted">"ביטול" מוריד את הסימון כאן בלבד. את האירוע עצמו מוחקים ביומן.</p>
+    </div>`;
+  }
+
+  // משימה שזה עתה נוספה: הצעה אחת, מיד
+  function newTaskCard() {
+    const item = lastAdded && planItems().find((i) => i.id === lastAdded);
+    if (!item || state.planned[item.id]) return "";
+    const day = weekSuggestions([item], true).find((d) => d.items.length);
+    return `<div class="card" style="margin-bottom:16px"><h3>🗓️ להכניס ליומן?</h3>
+      <div class="row">${day ? `<span><b>${esc(item.title)}</b> · ${L.fmtLong(day.date)} <bdi dir="ltr">${day.items[0].start}–${day.items[0].end}</bdi></span><span class="spacer"></span>${planButton(day.items[0], day.date, "לשבץ")}` : `<span class="muted">לא נמצא חלון פנוי השבוע.</span>`}</div></div>`;
+  }
+
+  // היומן של Google הוא הלו״ז. כאן: הצעות שיבוץ, פתיחה שלו, מצב הסנכרון והמועדים הקרובים.
   function viewSchedule() {
     const upcoming = deadlineItems().filter((d) => { const x = L.daysUntil(d.date, now); return x >= 0 && x <= 45; });
     const cal = L.syncHealth(remote.sync, now).items.find((i) => i.source === "5-calendar-sync");
     const state_ = !cal ? "" : cal.status === "ok" ? "היומן מסתנכרן. שעות תפוסות נלקחות בחשבון בתוכנית היומית." : "סנכרון היומן לא עדכני. התוכנית היומית לא מתחשבת בו כרגע.";
     return `
-      <div class="card">
+      ${suggestionsCard()}
+      <div class="card" style="margin-top:16px">
         <h3>📅 היומן שלך</h3>
         <div class="row" style="gap:8px;flex-wrap:wrap">
           <a class="btn" href="https://calendar.google.com/calendar/r/week" target="_blank" rel="noopener">פתיחת השבוע ביומן Google</a>
@@ -1088,6 +1144,15 @@
     });
   }
 
+  // שיבוץ: הקישור נפתח כרגיל, וכאן רק זוכרים מה שובץ
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest("[data-planlink]"), un = e.target.closest("[data-unplan]");
+    if (a) state.planned[a.dataset.planlink] = { date: a.dataset.date, start: a.dataset.start, end: a.dataset.end };
+    else if (un) delete state.planned[un.dataset.unplan];
+    else return;
+    setTimeout(() => { save(); render(); }, 0);
+  });
+
   document.addEventListener("submit", (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
@@ -1096,6 +1161,7 @@
         id: "t" + Date.now(), title: f.get("title"), courseId: f.get("courseId") || null,
         date: f.get("date") || null, time: f.get("time") || null, weight: Number(f.get("weight")) || 0, hours: Number(f.get("hours")) || 0,
       });
+      lastAdded = state.tasks[state.tasks.length - 1].id;
     } else if (e.target.id === "addNote") {
       (state.notes[summaryCourse] = state.notes[summaryCourse] || []).push({
         session: f.get("session"), title: f.get("title"), date: f.get("date"), link: f.get("link"),
