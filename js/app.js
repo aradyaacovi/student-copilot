@@ -799,11 +799,30 @@
   });
 
   // היומן של Google הוא הלו״ז. כאן: הצעות שיבוץ, פתיחה שלו, מצב הסנכרון והמועדים הקרובים.
+  // שלוש ההגשות הקרובות: כבר ביומן, או כפתור שיבוץ עם ההצעה הראשונה
+  function nextSubmissionsCard() {
+    const next = deadlineItems().filter((d) => d.kind === "submission" && !d.moedB && !state.done[d.id] && L.daysUntil(d.date, now) >= 0)
+      .sort((a, b) => a.date.localeCompare(b.date)).slice(0, 3);
+    if (!next.length) return "";
+    // מחשבים את שלושתן יחד, כדי ששתי הגשות לא יקבלו את אותה השעה
+    const week = weekSuggestions(planItems().filter((i) => next.some((d) => d.id === i.id)), true);
+    const row = (d) => {
+      const planned = state.planned[d.id];
+      const day = !planned && week.map((x) => ({ date: x.date, items: x.items.filter((i) => i.id === d.id) })).find((x) => x.items.length);
+      const action = planned ? `<span class="small">שובצה ✓ ${L.fmt(planned.date)} ${planned.start}</span> <button class="link small" data-unplan="${esc(d.id)}">לבטל</button>`
+        : day ? planButton(day.items[0], day.date, `לשבץ · ${L.fmt(day.date)} ${day.items[0].start}`)
+        : `<span class="small muted">לא נמצא זמן פנוי לפני המועד</span>`;
+      return `<li class="row next-sub">${chip(d.courseId)}<div><b>${esc(d.title)}</b><div class="small muted">${L.fmt(d.date)} · ${daysText(L.daysUntil(d.date, now))}</div></div><span class="spacer"></span>${action}</li>`;
+    };
+    return `<div class="card next-subs" style="margin-top:16px"><h3>📌 ההגשות הבאות</h3><ul class="clean">${next.map(row).join("")}</ul></div>`;
+  }
+
   function viewSchedule() {
     const cal = L.syncHealth(remote.sync, now).items.find((i) => i.source === "5-calendar-sync");
     const state_ = !cal ? "" : cal.status === "ok" ? "היומן מסתנכרן. שעות תפוסות נלקחות בחשבון בתוכנית היומית." : "סנכרון היומן לא עדכני. התוכנית היומית לא מתחשבת בו כרגע.";
     return `
       ${suggestionsCard()}
+      ${nextSubmissionsCard()}
       <div class="card" style="margin-top:16px">
         <h3>📅 היומן שלך</h3>
         <div class="row" style="gap:8px;flex-wrap:wrap">
