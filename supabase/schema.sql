@@ -84,7 +84,7 @@ create table if not exists public.sync_state (
 create table if not exists public.calendar_busy (
   user_id uuid not null default auth.uid() references auth.users on delete cascade,
   date date not null,
-  start_time text not null,    -- HH:MM בשעון ישראל
+  start_time text not null,    -- HH:MM בשעון ישראל. כוכבית בהתחלה = בלוק לימוד
   end_time text not null,
   primary key (user_id, date, start_time, end_time)
 );

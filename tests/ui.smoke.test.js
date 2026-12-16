@@ -193,10 +193,7 @@ async function scenarios() {
 
   await test("demo never writes to localStorage", async () => {
     await open(`demo=1&${PIN}`);
-    // "not today" takes the task out of the focus panel, urgent or not
-    const first = await focusTitle();
-    await click("#focus .focus-actions [data-snooze]");
-    await until(async () => (await focusTitle()) !== first, "not today did not change the focus task: " + first);
+    ok(await evaluate(`!document.querySelector("[data-snooze]")`), "postpone button is back");
     await click("#focus .focus-actions [data-plandone]");
     await wait(200);
     ok((await stored()) === null, "demo mode saved state");
@@ -322,8 +319,31 @@ async function scenarios() {
     noErrors();
   });
 
+  await test("a new task raises an alert with a suggested slot, and it can be dismissed", async () => {
+    await open(`demo=1&${PIN}&tab=tasks`);
+    ok(await evaluate(`!document.querySelector("#bell .dotn")`), "badge shown before anything was added");
+    await evaluate(`(() => { const f = document.getElementById("addTask"); f.title.value = "משימת בדיקה"; f.requestSubmit(); return true; })()`);
+    await until(() => evaluate(`!!document.querySelector("#bell .dotn")`), "bell badge");
+    await click("#bell");
+    await until(() => evaluate(`(() => { const c = document.querySelector(".new-task"); return !!c && c.textContent.includes("משימת בדיקה") && !!c.querySelector("[data-planlink]"); })()`), "new task alert");
+    ok(await evaluate(`!!document.querySelector(".new-task [data-otherslot]")`), "no other-time button");
+    await click(".new-task [data-known]");
+    await until(() => evaluate(`!document.querySelector(".new-task")`), "alert dismissed");
+    ok(await evaluate(`!document.querySelector("#bell .dotn")`), "badge still shown");
+    noErrors();
+  });
+
+  await test("calendar list view does not widen the page on a phone", async () => {
+    await open(`demo=1&${PIN}&tab=schedule`, { width: 375, height: 812, mobile: true });
+    ok(await click(".fc-listWeek-button"), "no list button");
+    await wait(200);
+    const m = await evaluate(`({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth })`);
+    ok(m.sw <= m.cw, `list view: page is ${m.sw}px wide in ${m.cw}px`);
+    noErrors();
+  });
+
   await test("no horizontal scroll at 375px on any tab", async () => {
-    for (const t of ["today", "schedule", "courses", "grades", "settings"]) {
+    for (const t of ["today", "schedule", "courses", "grades", "settings", "alerts"]) {
       await open(`demo=1&${PIN}&tab=${t}`, { width: 375, height: 812, mobile: true });
       await wait(150);
       const m = await evaluate(`({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth })`);
