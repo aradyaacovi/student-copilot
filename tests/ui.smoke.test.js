@@ -416,7 +416,7 @@ async function scenarios() {
     ok(await click("#chatBtn"), "no chat button");
     ok(await click(".chat-chips [data-ask]"), "no chip");
     ok((await evaluate(`document.querySelectorAll(".chat-a").length`)) === 1, "no answer for chip");
-    await evaluate(`(() => { const i = document.querySelector("#askForm input"); i.value = "<b>מתי המבחן</b>"; document.querySelector("#askForm button").click(); })()`);
+    await evaluate(`(() => { const i = document.querySelector("#askForm input"); i.value = "<b>מתי המבחן</b>"; document.querySelector("#askForm button[aria-label]").click(); })()`);
     ok((await evaluate(`document.querySelectorAll(".chat-a").length`)) === 2, "no answer for typed question");
     ok(await evaluate(`!document.querySelector(".chat-q b")`), "question rendered as HTML");
     noErrors();

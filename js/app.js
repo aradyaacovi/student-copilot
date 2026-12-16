@@ -939,14 +939,23 @@
     chatLog.push({ q, a: L.lookup(q, { now, semester: data.semester, courses, deadlines: deadlineItems(), done: state.done, planned: state.planned, seen: state.seen, grades: state.grades, moodle: state.moodle.grades, target: state.target, assume: state.assume }) });
     if (chatLog.length > 20) chatLog.shift();
   }
+  const chatDot = (id) => (id ? `<i class="chat-dot" style="--c:${ccolor(id)}"></i>` : "");
+  function chatAnswer(a) {
+    const link = a.courseId ? `<button class="link small" data-course="${esc(a.courseId)}">לדף הקורס ←</button>` : "";
+    if (a.big) return `<div class="chat-a"><div class="small muted">${chatDot(a.courseId)}${esc(a.head)}</div><div class="chat-big">${esc(a.big)}</div><div class="small muted">${esc(a.foot)}</div>${link}</div>`;
+    const rows = a.rows && a.rows.length
+      ? a.rows.map((r) => `<div class="chat-row"><div>${chatDot(r.courseId)}${esc(r.text)}${r.sub ? `<div class="small muted">${esc(r.sub)}</div>` : ""}</div><bdi dir="ltr">${esc(r.side)}</bdi></div>`).join("")
+      : a.lines.map((x) => `<div class="chat-row">${esc(x)}</div>`).join("");
+    return `<div class="chat-a"><div class="small muted">${esc(a.title)}</div>${rows}${link}</div>`;
+  }
   function viewChat() {
     return `<div class="chat">
-      <p class="small muted">תשובות מהנתונים שבאפליקציה בלבד. שום דבר לא נשלח החוצה.</p>
-      <div class="chat-log" aria-live="polite">${chatLog.map((m) => `<div class="chat-q">${esc(m.q)}</div>
-        <div class="chat-a" style="--c:${m.a.courseId ? ccolor(m.a.courseId) : "var(--accent)"}"><b>${esc(m.a.title)}</b>${m.a.lines.map((x) => `<div>${esc(x)}</div>`).join("")}
-          ${m.a.courseId ? `<button class="link small" data-course="${esc(m.a.courseId)}">לדף הקורס ←</button>` : ""}</div>`).join("")}</div>
-      <div class="chat-chips">${CHAT_CHIPS.map((x) => `<button data-ask="${esc(x)}">${esc(x)}</button>`).join("")}</div>
-      <form id="askForm" class="chat-form"><input name="q" autocomplete="off" placeholder="למשל: מתי ההגשה של תרגיל 3?" aria-label="שאלה"><button class="btn">שליחה</button></form>
+      <div class="chat-log" aria-live="polite">${chatLog.length ? chatLog.map((m) => `<div class="chat-q">${esc(m.q)}</div>${chatAnswer(m.a)}`).join("")
+        : `<p class="small muted chat-hello">שאלי על מועדים, מפגשים, ציונים או מה להשלים. התשובות מהנתונים שבאפליקציה בלבד, ושום דבר לא נשלח החוצה.</p>`}</div>
+      <div class="chat-bar">
+        <div class="chat-chips">${CHAT_CHIPS.map((x) => `<button data-ask="${esc(x)}">${esc(x)}</button>`).join("")}</div>
+        <form id="askForm" class="chat-form"><input name="q" autocomplete="off" placeholder="לשאול משהו…" aria-label="שאלה"><button aria-label="שליחה">↑</button></form>
+      </div>
     </div>`;
   }
 
@@ -1561,7 +1570,7 @@
     }
     save();
     render();
-    if (e.target.id === "askForm") { const box = document.querySelector("#askForm input"); box.focus(); box.scrollIntoView({ block: "nearest" }); }
+    if (e.target.id === "askForm") { const box = document.querySelector("#askForm input"); box.focus(); window.scrollTo(0, document.body.scrollHeight); }
   });
 
   document.addEventListener("keydown", (e) => {

@@ -1455,7 +1455,12 @@
     const nameOf = (id) => { const c = courses.find((x) => x.id === id); return c ? c.short || c.name : ""; };
     const list = course ? [course] : courses;
     const has = (re) => re.test(q);
-    const reply = (title, lines, courseId) => ({ title, lines: lines || [], courseId: courseId || (course && course.id) || null });
+    // rows ו-big הם אותה תשובה במבנה שהמסך יודע לעצב; lines הוא הנוסח המלא
+    const reply = (title, lines, courseId, extra) => ({ title, lines: lines || [], courseId: courseId || (course && course.id) || null, ...extra });
+    const relative = (date) => { const d = daysUntil(date, now); return d === 0 ? "היום" : d === 1 ? "מחר" : d < 0 ? "עבר לפני " + -d + " ימים" : "בעוד " + d + " ימים"; };
+    const marks = (d) => [d.weight > 0 ? d.weight + "% מהציון" : "", ctx.done && ctx.done[d.id] ? "סומן שבוצע" : ctx.planned && ctx.planned[d.id] ? "שובץ ל-" + fmt(ctx.planned[d.id].date) + " " + ctx.planned[d.id].start : ""];
+    const deadlineRow = (d) => ({ courseId: d.courseId, text: nameOf(d.courseId) + " · " + d.title, side: fmt(d.date), sub: [relative(d.date), ...marks(d)].filter(Boolean).join(" · ") });
+    const sessionRow = (x) => ({ courseId: x.course.id, text: (x.course.short || x.course.name) + " · " + SESSION_LABEL[x.session.type], side: x.start, sub: x.session.location || "" });
     const when = (date) => { const d = daysUntil(date, now); return fmtLong(date) + " · " + (d === 0 ? "היום" : d === 1 ? "מחר" : d < 0 ? "עבר לפני " + -d + " ימים" : "בעוד " + d + " ימים"); };
     const deadlineLine = (d) => [d.title + (course ? "" : " (" + nameOf(d.courseId) + ")"), when(d.date), d.weight > 0 ? d.weight + "% מהציון" : "",
       ctx.done && ctx.done[d.id] ? "סומן שבוצע" : ctx.planned && ctx.planned[d.id] ? "שובץ ל-" + fmt(ctx.planned[d.id].date) + " " + ctx.planned[d.id].start : ""].filter(Boolean).join(" · ");
@@ -1498,15 +1503,15 @@
 
     if (!deadlineWords && has(/היום|מחר|השבוע/)) {
       const days = has(/השבוע/) ? 7 : 1, from = has(/מחר/) && !has(/השבוע/) ? 1 : 0;
-      const lines = [];
+      const lines = [], rows = [];
       for (let i = from; i < from + days; i++) {
         const date = iso(addDays(now, i));
         if (days === 1) sessionsOnDate(list, ctx.semester, date).filter((x) => !x.cancelled).sort((a, b) => a.start.localeCompare(b.start))
-          .forEach((x) => lines.push(x.start + " " + (x.course.short || x.course.name) + " · " + SESSION_LABEL[x.session.type] + (x.session.location ? " · " + x.session.location : "")));
-        (ctx.deadlines || []).filter((d) => d.date === date && !d.moedB && (!course || d.courseId === course.id)).forEach((d) => lines.push(deadlineLine(d)));
+          .forEach((x) => { lines.push(x.start + " " + (x.course.short || x.course.name) + " · " + SESSION_LABEL[x.session.type] + (x.session.location ? " · " + x.session.location : "")); rows.push(sessionRow(x)); });
+        (ctx.deadlines || []).filter((d) => d.date === date && !d.moedB && (!course || d.courseId === course.id)).forEach((d) => { lines.push(deadlineLine(d)); rows.push(deadlineRow(d)); });
       }
       const label = days === 7 ? "בשבוע הקרוב" : from ? "מחר" : "היום";
-      return reply(lines.length ? label : label + " אין שיעורים או מועדים", lines);
+      return reply(lines.length ? label : label + " אין שיעורים או מועדים", lines, null, { rows });
     }
 
     if (deadlineWords || has(/מתי/)) {
@@ -1521,7 +1526,10 @@
       const ahead = items.filter((d) => daysUntil(d.date, now) >= 0);
       const shown = (ahead.length ? ahead : items.slice(-1)).slice(0, num || exam ? 2 : 3);
       if (!shown.length) return reply("לא מצאתי מועד כזה בנתונים", ["אם הוא קיים, אפשר להוסיף אותו במסך המשימות."]);
-      return reply(shown.length === 1 ? "מצאתי" : "המועדים הקרובים", shown.map(deadlineLine), shown.length === 1 ? shown[0].courseId : null);
+      const one = shown.length === 1 ? shown[0] : null;
+      return reply(one ? "מצאתי" : "המועדים הקרובים", shown.map(deadlineLine), one ? one.courseId : null, one
+        ? { big: relative(one.date), head: nameOf(one.courseId) + " · " + one.title, foot: [fmtLong(one.date), ...marks(one)].filter(Boolean).join(" · ") }
+        : { rows: shown.map(deadlineRow) });
     }
 
     return reply("לא הבנתי את השאלה", ["אפשר לשאול על מועדים, מפגשים, ציונים, מה יש היום או מה להשלים."]);
