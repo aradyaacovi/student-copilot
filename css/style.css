@@ -421,13 +421,23 @@ body.gated .app { display: none; }
 .login-card input { width: 100%; box-sizing: border-box; min-height: 48px; font-size: 1rem; }
 .login-card button.btn { min-height: 48px; }
 
-/* week suggestions: each day as a list by hour, proposed slots dashed */
-.week-plan .wday { padding: 10px 0; border-top: 1px solid var(--line); }
-.week-plan summary { cursor: pointer; min-height: 32px; }
-.agenda { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
-.agenda li { display: grid; grid-template-columns: 6.4em 1fr; gap: 10px; align-items: start; }
-.agenda bdi { font: 500 .78rem var(--num); color: var(--muted); padding-top: 9px; }
-.agenda li > div { border-radius: 10px; padding: 8px 12px; border-inline-start: 4px solid var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); }
-.agenda li.idea > div { border: 2px dashed var(--c); background: transparent; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.agenda li.busy > div, .agenda li.study > div { color: var(--muted); }
+/* calendar screen: FullCalendar dressed in the app's own colours */
+.week-plan { --fc-border-color: var(--line); --fc-page-bg-color: var(--card); --fc-neutral-bg-color: var(--line); --fc-today-bg-color: transparent; --fc-now-indicator-color: var(--accent);
+  --fc-button-bg-color: transparent; --fc-button-border-color: var(--line); --fc-button-text-color: var(--ink); --fc-button-hover-bg-color: var(--line); --fc-button-hover-border-color: var(--line);
+  --fc-button-active-bg-color: var(--accent); --fc-button-active-border-color: var(--accent); }
+.week-plan .fc { font-size: .82rem; }
+.week-plan .fc .fc-toolbar { flex-wrap: wrap; gap: 6px; }
+.week-plan .fc .fc-toolbar-title { font-size: 1rem; }
+.week-plan .fc .fc-timegrid-slot { height: 1.9em; }
+.week-plan .fc-event { border-radius: 8px; }
+.week-plan .fc-timegrid-event.idea { background-color: color-mix(in srgb, var(--c) 12%, var(--card)) !important; border: 2px dashed var(--c) !important; box-shadow: none; cursor: grab; }
+.week-plan .fc-timegrid-event.idea .fc-event-main { color: var(--ink) !important; }
+.week-plan .fc-event-time { direction: ltr; text-align: right; unicode-bidi: isolate; }
+.week-plan .fc-event.study { opacity: .55; }
+.week-plan .chips { display: flex; gap: 6px; margin-bottom: 10px; }
+.week-plan .chips button { flex: 1; min-height: 44px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--ink); font: inherit; cursor: pointer; }
+.week-plan .chips small { display: block; color: var(--accent); letter-spacing: 2px; }
+.week-plan .slot { gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+#calSide { margin-top: 12px; }
 a.btn.sm { padding: 6px 14px; font-size: .84rem; margin-inline-start: auto; min-height: 32px; }
+.week-plan .fc-timegrid-event-short .fc-event-time { display: none; }

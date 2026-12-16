@@ -643,31 +643,86 @@
   }
   const planButton = (it, date, label) => `<a class="btn sm" data-planlink="${esc(it.id)}" data-date="${date}" data-start="${it.start}" data-end="${it.end}" href="${esc(L.gcalLink(date, it.start, it.end, studyTitle(it)))}" target="_blank" rel="noopener">${label}</a>`;
 
-  // יום אחד כרשימה לפי שעות: מה שכבר ביומן, ובתוכו איך ייראה כל שיבוץ מוצע
-  function dayAgenda(day, byItem) {
-    const row = (start, end, cls, color, body) => ({ start, html: `<li class="${cls}" style="--c:${color}"><bdi dir="ltr">${start}–${end}</bdi><div>${body}</div></li>` });
-    const rows = [
-      ...day.sessions.map((s) => row(s.start, s.end, "class", s.course.color, `<b>${esc(s.course.short)}</b> ${L.SESSION_LABEL[s.session.type]}`)),
-      // אירוע ביומן שהוא בעצם השיעור עצמו לא מוצג פעמיים
-      ...L.dropSessionEchoes(day.busy, day.sessions.map((s) => ({ ...s, session: { recorded: true } })))
-        .map((x) => row(x.start, x.end, x.study ? "study" : "busy", "var(--muted)", x.study ? "לימוד ביומן" : "תפוס ביומן")),
-      ...day.approved.map((p) => row(p.start, p.end, "approved", "var(--accent)", `✓ ${esc((byItem[p.id] || {}).title || "משימה")} <button class="link small" data-unplan="${esc(p.id)}">ביטול</button>`)),
-      ...day.items.map((it) => row(it.start, it.end, "idea", ccolor(it.courseId), `<span class="small muted">הצעה</span> ${chip(it.courseId)} ${esc(it.title)} ${planButton(it, day.date, "לשבץ")}`)),
-    ].sort((x, y) => x.start.localeCompare(y.start));
-    return rows.length ? `<ol class="agenda">${rows.map((r) => r.html).join("")}</ol>` : `<p class="small muted">היום פנוי.</p>`;
-  }
+  // ---------- יומן (FullCalendar): שיעורים וזמן תפוס, ובתוכם ההצעות ----------
+  let calendar = null, calView = null, calDate = null, calData = null;
+  const moved = {}; // הצעה שגררת לשעה אחרת, עד שתשבצי או תרענני
+  const hhmmOf = (d) => String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+  const dayOf = (d) => L.iso(d);
+  const ideasOn = (date) => calData.week.flatMap((day) => day.items.map((it) => ({ ...it, date: day.date, ...(moved[it.id] || {}) }))).filter((it) => it.date === date && !state.planned[it.id]);
+  const approvedOn = (date) => Object.entries(state.planned).filter(([, p]) => p.date === date).map(([id, p]) => ({ id, title: (calData.byItem[id] || {}).title || "משימה", ...p }));
 
   function suggestionsCard() {
     const items = planItems();
-    const byItem = Object.fromEntries(items.map((i) => [i.id, i]));
-    return `<div class="card week-plan"><h3>🗓️ השבוע שלך, עם ההצעות</h3>
-      <p class="small muted">המסגרות המקווקוות מראות איך ייראה היום אם תשבצי. "לשבץ" פותח אירוע מוכן ביומן Google, ושמירה שם היא האישור.</p>
-      ${weekSuggestions(items).map((day, i) => `<details class="wday" ${i < 2 ? "open" : ""}>
-        <summary><b>${L.fmtLong(day.date).replace("יום ", "")}</b> <span class="muted small">${day.items.length ? `· הצעות: ${day.items.length}` : ""}</span></summary>
-        ${dayAgenda(day, byItem)}
-      </details>`).join("")}
+    calData = { byItem: Object.fromEntries(items.map((i) => [i.id, i])), week: weekSuggestions(items) };
+    return `<div class="card week-plan"><h3>🗓️ היומן, עם ההצעות</h3>
+      <p class="small muted">המסגרות המקווקוות הן הצעות. אפשר לגרור אותן לשעה אחרת. "לשבץ" פותח אירוע מוכן ביומן Google, ושמירה שם היא האישור.</p>
+      <div class="chips">${calData.week.map((day) => `<button data-calday="${day.date}">${L.fmtLong(day.date).replace("יום ", "").split(" ")[0]}<small>${"•".repeat(ideasOn(day.date).length) || "–"}</small></button>`).join("")}</div>
+      <div id="cal"></div>
+      <div id="calSide"></div>
     </div>`;
   }
+
+  function calendarEvents(range) {
+    const out = [];
+    const add = (date, x, title, color, kind, extra) => out.push({ title, start: `${date}T${x.start}:00`, end: `${date}T${x.end}:00`, color, classNames: [kind], ...extra });
+    const cal = L.syncHealth(remote.sync, now).items.find((i) => i.source === "5-calendar-sync");
+    for (let d = new Date(range.start); d < range.end; d = L.addDays(d, 1)) {
+      const date = dayOf(d);
+      const sessions = L.sessionsOnDate(courses, data.semester, date).filter((x) => !x.cancelled);
+      sessions.forEach((x) => add(date, x, `${x.course.short} · ${L.SESSION_LABEL[x.session.type]}`, x.course.color, "class"));
+      const busy = cal && cal.status === "ok" ? remote.busy.filter((r) => r.date === date).map(L.busyFromRow) : [];
+      // אירוע ביומן שהוא בעצם השיעור עצמו לא מוצג פעמיים
+      L.dropSessionEchoes(busy, sessions.map((x) => ({ ...x, session: { recorded: true } })))
+        .forEach((x) => add(date, x, x.study ? "לימוד ביומן" : "תפוס", "#8a8794", x.study ? "study" : "busy"));
+      approvedOn(date).forEach((p) => add(date, p, "✓ " + p.title, "#e0457b", "approved"));
+      ideasOn(date).forEach((it) => add(date, it, `הצעה: ${studyTitle(it)}`, ccolor(it.courseId), "idea", { editable: true, extendedProps: { item: it.id } }));
+    }
+    return out;
+  }
+
+  // אותן הצעות גם כרשימה עם כפתורים: נוח יותר מלחיצה בתוך היומן, ועובד גם בלי הרכיב
+  function calendarSide(start, end) {
+    const box = document.getElementById("calSide");
+    if (!box) return;
+    const rows = [];
+    for (let d = new Date(start); d < end; d = L.addDays(d, 1)) {
+      const date = dayOf(d), day = L.fmtLong(date).replace("יום ", "");
+      approvedOn(date).forEach((p) => rows.push(`<div class="row slot"><span class="muted small">${day} <bdi dir="ltr">${p.start}–${p.end}</bdi></span><span>✓ ${esc(p.title)}</span><span class="spacer"></span><button class="link small" data-unplan="${esc(p.id)}">ביטול</button></div>`));
+      ideasOn(date).forEach((it) => rows.push(`<div class="row slot"><span class="muted small">${day} <bdi dir="ltr">${it.start}–${it.end}</bdi></span>${chip(it.courseId)}<span>${esc(it.title)}</span><span class="spacer"></span>${planButton(it, date, "לשבץ")}</div>`));
+    }
+    box.innerHTML = rows.join("") || `<p class="small muted">אין הצעות בתצוגה הזאת.</p>`;
+  }
+
+  function mountCalendar() {
+    if (calendar) { calendar.destroy(); calendar = null; }
+    const el = document.getElementById("cal");
+    if (!el) return;
+    const narrow = window.innerWidth < 700;
+    if (!window.FullCalendar) return calendarSide(now, L.addDays(now, 7));
+    calendar = new FullCalendar.Calendar(el, {
+      locale: "he", initialView: calView || (narrow ? "timeGridDay" : "timeGridWeek"), initialDate: calDate || todayIso, now: now,
+      headerToolbar: { start: "prev,next today", center: "title", end: "timeGridDay,timeGridWeek,listWeek" },
+      buttonText: { list: "רשימה" }, height: "auto", allDaySlot: false, hiddenDays: [6], nowIndicator: true,
+      slotMinTime: "08:00:00", slotMaxTime: "21:00:00", slotEventOverlap: false, eventDurationEditable: true, longPressDelay: 300,
+      titleFormat: { day: "numeric", month: "numeric" }, dayHeaderFormat: { weekday: "narrow", day: "numeric" },
+      events: (range, done) => done(calendarEvents(range)),
+      datesSet: (info) => { calView = info.view.type; calDate = dayOf(info.view.currentStart); calendarSide(info.view.currentStart, info.view.currentEnd); },
+      eventDidMount: (info) => info.el.style.setProperty("--c", info.event.backgroundColor),
+      eventDrop: moveIdea, eventResize: moveIdea,
+    });
+    calendar.render();
+  }
+
+  function moveIdea(info) {
+    const { start, end } = info.event;
+    moved[info.event.extendedProps.item] = { date: dayOf(start), start: hhmmOf(start), end: hhmmOf(end) };
+    calendarSide(calendar.view.currentStart, calendar.view.currentEnd);
+  }
+
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-calday]");
+    if (b && calendar) calendar.changeView("timeGridDay", b.dataset.calday);
+  });
 
   // משימה שזה עתה נוספה: הצעה אחת, מיד
   function newTaskCard() {
@@ -1025,6 +1080,7 @@
     renderQuestion();
     const v = VIEWS[state.tab];
     document.getElementById("view").innerHTML = `<h2 class="sr-only">${v.title}</h2>` + (v.parent ? `<button class="link back" data-tab="${v.parent}">→ חזרה ל${VIEWS[v.parent].title}</button>` : "") + v.render();
+    mountCalendar();
   }
 
   document.addEventListener("click", (e) => {
