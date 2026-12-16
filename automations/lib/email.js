@@ -36,7 +36,7 @@ const PROMO_SUBJECT = /(הנחה|הטבה|הטבות|מסיבה|יריד|יום 
 // שינוי בשיעור או במבחן
 const CHANGE = /(בוטל|ביטול|לא תתקיים|לא יתקיים|נדחה|דחייה|הוזז|הזזה|הועבר|שינוי|השלמה|cancel|postpone|rescheduled|room change)/i;
 // מילים של עבודת קורס
-const COURSEWORK = /(תרגיל|תרגול|הגש[הת]|הגשות|להגיש|בוחן|מבחן|בחינה|ציון|ציונים|תיקון|הרצאה|הרצאות|שיעור|מטלה|סילבוס|assignment|homework|exercise|\bexams?\b|\bquiz|lecture|tutorial|\bgrades?\b|syllabus)/i;
+const COURSEWORK = /(תרגיל|תרגול|הגש[הת]|הגשות|להגיש|בוחן|מבחן|בחינה|ציון|ציונים|תיקון|הרצאה|הרצאות|שיעור|מטלה|סילבוס|הנחיות|סקר ספרות|literature review|assignment|homework|exercise|\bexams?\b|\bquiz|lecture|tutorial|\bgrades?\b|syllabus)/i;
 // "להגיש קורות חיים" הוא ניסוח של מודעה, לא של קורס
 const APPLY = /(?:להגיש|הגשת|הגשה של)\s+(?:את\s+)?(?:ה)?(?:מועמדות|קורות חיים|קו["״]ח)/g;
 
