@@ -463,7 +463,7 @@
 
     el.innerHTML = `
       <div class="focus-now">
-        <div class="focus-eyebrow">${first ? "עכשיו" : "סיימת להיום"}</div>
+        <div class="focus-eyebrow">${first ? "עכשיו" : plan.week.length ? "היום" : "סיימת להיום"}</div>
         ${first ? `
           <div class="focus-course">${esc(cname(first.courseId))}</div>
           <h2 class="focus-title">${esc(first.title)}</h2>
@@ -473,8 +473,11 @@
             <button class="btn ghost" data-snooze="${esc(first.id)}">לא היום</button>
           </div>
           <div class="focus-dur">${hoursText(first.hours)} <span>להיום</span></div>`
-          : `<h2 class="focus-title">הכול סגור 🎉</h2>
-             <p class="focus-why">אפשר להקדים משהו מ״בהמשך השבוע״.</p>`}
+          : plan.week.length
+            ? `<h2 class="focus-title">${plan.capacity ? "אין משימה מתוכננת להיום" : "אין זמן פנוי היום"}</h2>
+               <p class="focus-why">משימות שמחכות ב״בהמשך השבוע״: ${plan.week.length}.</p>`
+            : `<h2 class="focus-title">הכול סגור 🎉</h2>
+               <p class="focus-why">אין משימות דחופות לשבוע הקרוב.</p>`}
       </div>
       <div class="focus-rest">
         <div class="focus-head"><span>היום</span><span class="muted">${hoursText(plan.capacity)} פנויות</span></div>

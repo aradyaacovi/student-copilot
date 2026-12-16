@@ -24,6 +24,19 @@ const ICS = [
   "END:VCALENDAR",
 ].join("\r\n");
 
+test("יומן: בלוקי לימוד לא נספרים כתפוסים, מבחנים כן", async () => {
+  const Gcal = require("../automations/lib/gcal.js");
+  const ev = (id) => ({ id });
+  const byTerm = { "ניתוח": [ev("study"), ev("exam")], "מבחן": [ev("exam")] };
+  const urls = [];
+  const http = async (o) => { urls.push(o.url); return { items: byTerm[new URL(o.url).searchParams.get("q")] || [] }; };
+  const out = await Gcal.dropStudyBlocks(http, "t", "primary", [ev("study"), ev("exam"), ev("doctor")], [{ short: "ניתוח מ״מ" }], "a", "b");
+  assert.deepEqual(out.map((e) => e.id), ["exam", "doctor"]);
+  assert.ok(urls.every((u) => !u.includes("summary")));
+  const searched = urls.map((u) => new URL(u).searchParams.get("q"));
+  for (const t of ["בחינה", "מועד", "exam"]) assert.ok(searched.includes(t), t);
+});
+
 test("מודל: מזהה קורס לפי מספר, מדלג על 'opens', ממיר UTC לשעון ישראל", () => {
   const ev = Moodle.moodleToEvents(ICS, DATA.courses);
   assert.equal(ev.length, 2);
