@@ -342,6 +342,10 @@ async function scenarios() {
     ok(await click(".dash-tabs [data-ctab='subs']"), "no submissions tab");
     ok(await evaluate(`(() => { const i = document.querySelector("[data-group^='course|']"); if (!i) return false; i.value = "דנה"; i.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`), "no group input");
     await until(async () => { const v = await stored(); return v && Object.values(v.groups || {}).includes("דנה"); }, "group saved");
+    ok(await evaluate(`(() => { const f = document.querySelector("[data-fold^='group|']"); f.open = true; return true; })()`), "no group section");
+    await wait(100);
+    await evaluate(`(() => { const i = document.querySelector("[data-group^='course|']"); i.value = "יואב"; i.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+    ok(await evaluate(`document.querySelector("[data-fold^='group|']").open`), "group section closed after saving");
     noErrors();
   });
 

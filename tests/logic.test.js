@@ -732,6 +732,11 @@ test("buildPlan: ״לא היום״ מוציא גם משימה דחופה או ב
   }
 });
 
+test("courseStatus: כשחסר משקל האחוזים הם מתוך 100 ולא מתוך מה שידוע", () => {
+  const course = { components: [{ key: "a", weight: 20 }, { key: "b", weight: null }] };
+  const s = L.courseStatus(course, { components: { a: 90, b: 80 } }, []);
+  assert.deepEqual([s.determined, s.points, s.average], [20, 18, 90]);
+});
 test("שאלות על פערים: פריט ״חסר משקל״ שנגזר מהנתונים מוצג ברשימה אבל לא קופץ", () => {
   const data = L.withMissingWeightItems({
     semester: { start: "2026-10-18", end: "2027-01-14" }, courses: [{ id: "a", sessions: [], components: [] }],

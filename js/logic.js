@@ -252,18 +252,20 @@
   /** תמונת מצב של קורס: כמה מהציון כבר נקבע, כמה נקודות נצברו, וכמה מהמפגשים נראו. */
   function courseStatus(course, g, paceItems) {
     const comps = course.components || [];
-    const total = comps.reduce((s, c) => s + c.weight, 0);
+    const total = comps.reduce((s, c) => s + (Number(c.weight) || 0), 0);
+    // כשחסר משקל, סכום המשקלים הידועים קטן מ-100 ולא מייצג את כל הציון
+    const whole = Math.max(100, total);
     let entered = 0, sum = 0;
     for (const c of comps) {
       const v = num(g && g.components && g.components[c.key]);
-      if (v === null) continue;
+      if (v === null || !(Number(c.weight) > 0)) continue;
       entered += c.weight;
       sum += c.weight * v;
     }
     const items = paceItems || [];
     return {
-      determined: total ? Math.round((entered / total) * 100) : null,
-      points: total && entered ? Math.round((sum / total) * 10) / 10 : null,
+      determined: total ? Math.round((entered / whole) * 100) : null,
+      points: total && entered ? Math.round((sum / whole) * 10) / 10 : null,
       average: entered ? Math.round((sum / entered) * 10) / 10 : null,
       seen: items.filter((i) => i.seen).length,
       sessions: items.length,
