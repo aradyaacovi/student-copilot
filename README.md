@@ -3,7 +3,7 @@
 [![tests](https://github.com/aradyaacovi/student-copilot/actions/workflows/test.yml/badge.svg)](https://github.com/aradyaacovi/student-copilot/actions/workflows/test.yml)
 [![live demo](https://img.shields.io/badge/live-demo-2f54eb)](https://aradyaacovi.github.io/student-copilot/?demo=1)
 [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-![dependencies](https://img.shields.io/badge/dependencies-none-success)
+![build](https://img.shields.io/badge/build_step-none-success)
 
 **A semester command center that answers one question: _what should I work on right now?_**
 
@@ -11,9 +11,9 @@ Live demo: **[aradyaacovi.github.io/student-copilot](https://aradyaacovi.github.
 
 Short read: [case study](docs/portfolio/CASE_STUDY.en.md) (problem, decisions, what is and is not measured).
 
-Student Copilot pulls a student's whole semester into one place: course requirements, deadlines, the weekly schedule, lecture progress, grades and cumulative summaries. It turns all of that into a single prioritized daily plan. Background automations keep it current by syncing Moodle and reading schedule-change emails.
+Student Copilot pulls a student's whole semester into one place: course requirements, deadlines, the calendar, lecture progress, grades and cumulative summaries. It turns all of that into a single prioritized daily plan. Background automations keep it current by syncing Moodle and reading schedule-change emails.
 
-Built for Hebrew (RTL) first. No framework, no build step.
+Built for Hebrew (RTL) first. No framework, no build step. The calendar is the one bundled library ([FullCalendar](https://fullcalendar.io), MIT).
 
 | | |
 |---|---|
@@ -21,7 +21,7 @@ Built for Hebrew (RTL) first. No framework, no build step.
 | **Approach** | One prioritization function ranks every task by effort and slack, so the app shows one "now" task and a plan sized to today's free hours. |
 | **Stack** | Vanilla JavaScript, Supabase (Postgres, row-level security), n8n, Claude API for email interpretation, GitHub Actions |
 | **My part** | Designed and directed the product and its rules, built it around my own seven-course semester; Claude Code implemented. See [How it was built](#how-it-was-built). |
-| **Proof** | 110 tests in CI, a live demo, and a documented security model. The demo interface is in Hebrew (right to left). |
+| **Proof** | 160 tests in CI, a live demo, and a documented security model. The demo interface is in Hebrew (right to left). |
 
 ![Today view](docs/screenshots/today.png)
 
@@ -54,17 +54,20 @@ A semester's obligations are scattered: syllabi, Moodle, the calendar, lecturer 
 
 - **Focus plan.** One "now" card, a short plan sized to today's free hours with suggested start and end times, and everything else collapsed.
 - **Pace tracker.** Counts the lectures and tutorials that actually took place (minus cancellations, plus make-ups) and tracks which ones were watched.
-- **Schedule.** Weekly grid with overlapping sessions side by side, deadlines, a semester workload heatmap and `.ics` export.
+- **Calendar.** Classes, busy time and study blocks in a day, week or list view, with suggested study slots drawn dashed. Drag or resize a suggestion, then approve it by saving the prefilled event in Google Calendar. The next 45 days of deadlines and `.ics` export sit below.
+- **Alerts.** A bell with a count: a new task arrives with a suggested slot (take it, ask for another time, or dismiss it), followed by schedule changes awaiting approval and other updates.
+- **Sign-in.** With cloud sync configured and no personal data on the device yet, a dedicated screen offers password or emailed code, with a way into the demo.
 - **Grades.** Weighted course grades with pass rules, credit-weighted semester and cumulative averages, and the exam grade needed to hit a target.
 - **Course pages.** Requirements, deadlines, progress, grade and a cumulative summary per course.
 - **Automations.** Moodle sync, email-driven schedule changes, a morning brief and deadline reminders.
+- **No postpone button.** A task stays until it is scheduled, done or dismissed as irrelevant.
 - **Installable.** A progressive web app: installs to the home screen, runs full-screen, and works offline from a cached app shell.
 
 ## What is measured, and what is not
 
 | Measured | Not measured yet |
 | --- | --- |
-| 110 automated tests pass (14 Dec 2026) | Time until the student knows what to do (target: under 10 s) |
+| 160 automated tests pass (16 Dec 2026) | Time until the student knows what to do (target: under 10 s) |
 | Lighthouse on the demo, 28 Nov: performance 57 mobile, 88 desktop; accessibility 93 ([details](docs/QUALITY.md)) | Share of days the plan was completed (the data is collected) |
 | Line coverage of logic and automations ([details](docs/QUALITY.md)) | Whether other students have the same problem: no interviews recorded |
 
@@ -86,6 +89,8 @@ Each item carries a one-line reason ("10 days left, ~10 hours of work, start tod
 flowchart LR
   subgraph Browser
     UI[app.js<br/>views and events]
+    FC[FullCalendar<br/>bundled]
+    UI --> FC
     L[logic.js<br/>pure functions]
     UI --> L
   end
@@ -145,7 +150,7 @@ Safety rules for the email workflow: email content is treated as data, never as 
 npm test
 ```
 
-110 tests (49 logic, 45 automations, 4 migrations, 12 UI smoke), zero dependencies, run in CI on every push. They cover session counting against a known timetable, grade rules, the planner, iCal parsing in the real Moodle format, email interpretation rules, and end-to-end execution of all five generated workflows in a simulated n8n runtime.
+160 tests (74 logic, 66 automations, 4 migrations, 16 UI smoke), no packages to install, run in CI on every push. They cover session counting against a known timetable, grade rules, the planner, iCal parsing in the real Moodle format, email interpretation rules, and end-to-end execution of all five generated workflows in a simulated n8n runtime.
 
 The UI smoke tests (`npm run test:ui`, about 10 seconds) open the demo in a headless Chrome or Edge over the DevTools protocol, with the date and time pinned (`?today=` and `?now=`). They check: no console errors, one task plus today's plan, tab switching, that "done" and "seen" are saved in localStorage and never reach the cloud, that an empty semester does not break the page, that grades and settings are saved, and that nothing scrolls sideways at 375px. A failed test saves a screenshot to `test-results/` (CI uploads it as an artifact). Personal data, cloud settings and the network are mocked, so the result is the same on every machine. Set `CHROME_PATH` if no browser is found; locally the test skips without one, in CI it fails.
 
@@ -167,6 +172,7 @@ index.html              single page
 css/style.css           theme (RTL, light and dark)
 js/logic.js             pure logic: pace, grades, planner, calendar, merge
 js/app.js               views and event handling
+vendor/fullcalendar/    the calendar library, bundled (MIT)
 data/sample-semester.js demo data
 automations/lib/        Moodle, email, briefs, Supabase helper
 automations/build.js    generates automations/workflows/*.json
@@ -184,12 +190,12 @@ docs/                   architecture, user guide, screenshots
 
 ## Tech
 
-Vanilla JavaScript, HTML and CSS · Supabase (Postgres, Auth, RLS) · n8n · Claude API (structured outputs) · Node.js test runner scripts · GitHub Actions
+Vanilla JavaScript, HTML and CSS · FullCalendar · Supabase (Postgres, Auth, RLS) · n8n · Claude API (structured outputs) · Node.js test runner scripts · GitHub Actions
 
 ## Roadmap
 
 - Multi-student onboarding: Google sign-in, a shared course catalog keyed by course number, syllabus upload with automatic extraction of grade components.
-- Calendar: read busy time into the daily plan first, then write catch-up blocks into free slots. Design and the Google scope constraints: [docs/CALENDAR_WRITE_BACK.md](docs/CALENDAR_WRITE_BACK.md).
+- Calendar: busy time is already read into the daily plan. Writing approved blocks to a dedicated calendar exists and is off by default. Design and the Google scope constraints: [docs/CALENDAR_WRITE_BACK.md](docs/CALENDAR_WRITE_BACK.md).
 - Per-exam topic checklists built from the cumulative summaries.
 
 ## How it was built
