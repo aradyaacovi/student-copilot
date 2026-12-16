@@ -96,6 +96,37 @@ test("מייל: סינון ראשוני וקריאת תשובה (סירוב / JS
   assert.equal(Email.readResponse({ stop_reason: "refusal", content: [] }).result, null);
   assert.equal(Email.readResponse({ stop_reason: "end_turn", content: [{ type: "text", text: '{"relevant":false,"summary":"","items":[]}' }] }).result.relevant, false);
 });
+// כל הנוסחים כאן מומצאים.
+test("מייל: משרות, מלגות ופרסומות מסוננים ולא יוצרים התראה", () => {
+  const noise = [
+    ["דרושים סטודנטים למשרה חלקית", "הגשה עד 30.11"],
+    ["דרוש/ה מתרגל/ת לקורס סטטיסטיקה", "להגיש עד 25.11"],
+    ["הזדמנות בשבילך", "שלחו קורות חיים. הראיון בזום, נדרש ידע באלגוריתמים. להגיש עד 1.12"],
+    ["מלגות לשנת הלימודים", "הגשה עד 10.12"],
+    ["סקר שביעות רצון", "מילוי בזום עד 3.12"],
+    ["Summer internship", "Applications due 1.12"],
+  ];
+  for (const [subject, text] of noise) {
+    const e = { ...mail, subject, text };
+    assert.ok(Email.isNoise(e, DATA), subject);
+    assert.equal(Email.ruleExtract(e, DATA, L).relevant, false, subject);
+    // גם כשהמודל טעה והחזיר relevant
+    const a = Email.interpret({ relevant: true, summary: "x", items: [item({ course_id: "unknown" })] }, e, DATA, L);
+    assert.deepEqual([a.changes.length, a.events.length, a.inbox.length], [0, 0, 0], subject);
+  }
+});
+test("מייל: דואר לימודי לא מסונן, גם כשיש בו מילים של פרסומת", () => {
+  const real = [
+    ["ביטול הרצאה", "ההרצאה הקרובה מבוטלת"],
+    ["הודעה", "התרגול של מחר בוטל. בנוסף: מי שמחפש משרה מוזמן לשלוח קורות חיים"],
+    ["סטטיסטיקה: תרגיל 3", "בתרגיל ננתח נתוני קורות חיים. להגיש עד 30.11"],
+    ["שינוי מועד הבוחן", "עקב יריד התעסוקה הבוחן נדחה"],
+    ["תרגיל בית 2", "להגיש עד 30.11"],
+    ["הודעה מהמזכירות", "הקמפוס סגור ביום ג׳"],
+  ];
+  for (const [subject, text] of real) assert.equal(Email.isNoise({ ...mail, subject, text }, DATA), false, subject);
+});
+
 test("בקשה ל-Claude: מודל, פלט מובנה, fallback", () => {
   const r = Email.buildRequest(mail, DATA, L);
   assert.equal(r.model, "claude-opus-5-5");
