@@ -918,3 +918,11 @@ test("replacedSessions: מפגש שהוזז או הוקלט מוחלף, דף ע�
   assert.deepEqual(gone(ev("2026-11-17", "10:00", "12:00", "דף עבודה")), []);
   assert.deepEqual(gone(ev("2026-11-24", "10:00", "12:00", "הרצאה")), []);
 });
+
+test("courseOfTitle: כששם הקורס הוא גם השם הקצר צריך מילת לימוד, ו״עבודה״ לבדה לא מספיקה", () => {
+  const cs = [{ id: "sim", name: "סימולציה", short: "סימולציה" }, { id: "el", name: "חשמל", short: "חשמל" }];
+  assert.equal(L.courseOfTitle("סימולציה לראיון עבודה אצל חברה", cs), null);
+  assert.equal(L.courseOfTitle("עבודה במשמרת חשמל", cs), null);
+  assert.equal(L.courseOfTitle("דף עבודה חשמל", cs), "el");
+  assert.equal(L.courseOfTitle("תרגול סימולציה", cs), "sim");
+});

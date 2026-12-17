@@ -786,17 +786,17 @@
   // ---------- אירועי לימוד עם כותרת: רק של קורס מהנתונים, ובספק בלי כותרת ----------
   const SESSION_WORDS = { lecture: /הרצאה|צפייה|הקלטה/, tutorial: /תרגול/, workshop: /מפגש|סדנה/ };
   const NEVER_A_SESSION = /דף|תרגיל|עבודה|שיעורי בית|חזרה|מבחן|בוחן|בחינה|מועד|הגנה/;
-  const STUDY_WORDS = /הרצאה|צפייה|הקלטה|תרגול|מפגש|מעבדה|שיעור|לימוד|דף|תרגיל|עבודה|חזרה|מבחן|בוחן|בחינה|הגנה/;
+  const STUDY_WORDS = /הרצאה|צפייה|הקלטה|תרגול|מפגש|מעבדה|שיעור|לימוד|תרגיל|דף עבודה|הגשת עבודה|חזרה|מבחן|בוחן|בחינה|הגנה/;
   const MOVED_WORDS = /הועבר|הוזז|נדחה|במקום/;
 
   /**
-   * לאיזה קורס שייכת כותרת של אירוע. שם מלא או מספר קורס מספיקים. שם קצר מספיק רק כשזו כל הכותרת
-   * או כשיש בה גם מילת לימוד. שני קורסים או אף אחד: null, והכותרת לא נשמרת.
+   * לאיזה קורס שייכת כותרת של אירוע. שם מלא או מספר קורס מספיקים. שם קצר (גם כשהוא זהה לשם המלא) מספיק
+   * רק כשזו כל הכותרת או כשיש בה גם מילת לימוד. שני קורסים או אף אחד: null, והכותרת לא נשמרת.
    */
   function courseOfTitle(title, courses) {
     const t = String(title || "").trim();
     const hit = (term) => !!term && new RegExp("(^|[^\\p{L}\\p{N}])" + String(term).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "($|[^\\p{L}\\p{N}])", "u").test(t);
-    const found = (courses || []).filter((c) => hit(c.name) || hit(c.code) || (hit(c.short) && (t === c.short || STUDY_WORDS.test(t.replace(c.short, "")))));
+    const found = (courses || []).filter((c) => (c.name !== c.short && hit(c.name)) || hit(c.code) || (hit(c.short) && (t === c.short || STUDY_WORDS.test(t.replace(c.short, "")))));
     return found.length === 1 ? found[0].id : null;
   }
 

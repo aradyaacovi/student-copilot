@@ -872,3 +872,13 @@ test("workflow יומן: כותרת נשמרת רק לאירוע של קורס, 
   assert.equal(old.db.calendar_busy.length, 2);
   assert.ok(!JSON.stringify([old.db, old.out]).includes("הרצאה"));
 });
+
+test("יומן: הזמנה של מישהו אחר שלא אושרה נשארת בלי כותרת", async () => {
+  const Gcal = require("../automations/lib/gcal.js");
+  const L = require("../js/logic.js");
+  const invite = (id, extra) => ({ id, summary: "הרצאה סטטיסטיקה", organizer: {}, ...extra });
+  const list = [invite("no", { attendees: [{ self: true, responseStatus: "needsAction" }] }), invite("yes", { attendees: [{ self: true, responseStatus: "accepted" }] }), invite("own", { organizer: { self: true } })];
+  const http = async (o) => ({ items: new URL(o.url).searchParams.get("q") === "סטטיסטיקה" ? list : [] });
+  const out = await Gcal.markStudyBlocks(http, "t", "primary", list.map((e) => ({ id: e.id })), [{ id: "s", short: "סטטיסטיקה" }], "a", "b", L);
+  assert.deepEqual(out.map((e) => [e.id, !!e.title]), [["no", false], ["yes", true], ["own", true]]);
+});

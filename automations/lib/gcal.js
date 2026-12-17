@@ -5,7 +5,10 @@
 
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const EVENTS_FIELDS = "nextPageToken,items(id,status,transparency,start,end,extendedProperties/private)";
-const TITLE_FIELDS = "nextPageToken,items(id,summary)";
+// מהמשתתפים מתבקשים רק "זו אני" והתשובה שלי, בלי שמות וכתובות
+const TITLE_FIELDS = "nextPageToken,items(id,summary,organizer/self,attendees(self,responseStatus))";
+/** אירוע שלה או שאישרה. הזמנה של מישהו אחר שלא אושרה לא מקבלת כותרת, ולכן גם לא מסתירה מפגש. */
+const isHers = (e) => !e.organizer || e.organizer.self === true || (e.attendees || []).some((a) => a.self && a.responseStatus === "accepted");
 
 /** מחליף את אסימון הרענון (שנשמר כסוד) באסימון גישה קצר טווח. */
 async function accessToken(http, env) {
@@ -63,7 +66,7 @@ async function markStudyBlocks(http, token, calendarId, events, courses, timeMin
     const found = new Set();
     for (const t of terms) for (const e of await fetchEvents(http, token, calendarId, timeMin, timeMax, t, fields)) {
       found.add(e.id);
-      const courseId = fields && L.courseOfTitle(e.summary, courses);
+      const courseId = fields && isHers(e) && L.courseOfTitle(e.summary, courses);
       if (courseId) titles.set(e.id, { title: String(e.summary).trim().slice(0, 80), courseId });
     }
     return found;

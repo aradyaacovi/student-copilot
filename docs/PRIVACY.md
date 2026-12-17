@@ -10,7 +10,7 @@ The data is a student's grades, schedule and deadlines. It is not special-catego
 | Marks, grades, notes, settings | `user_state` (Supabase) and the browser's `localStorage` | The student's own progress |
 | Deadlines from Moodle | `events` | Planning |
 | Schedule changes | `schedule_changes` | Keeping the timetable current |
-| Busy hours from the calendar | `calendar_busy` | Subtracting booked time from free time, and showing her study events. Hours only, **except events that clearly belong to one of her courses: their title and course are stored**, under the same row-level security. Attendees, locations and descriptions are never read. |
+| Busy hours from the calendar | `calendar_busy` | Subtracting booked time from free time, and showing her study events. Hours only, **except events that clearly belong to one of her courses: their title and course are stored**, under the same row-level security. Locations and descriptions are never read. From the attendee list only her own reply is read, so an invitation she did not accept stays untitled. |
 | Blocks she accepted, and what was written to Google | `accepted_blocks`, `block_events` | Writing the plan to a dedicated calendar, only after she accepts in the app. Includes the block title (course and task name), which is also sent to that calendar. Off by default. |
 | Run times and error codes | `sync_state` | Detecting silent failure. No content. |
 

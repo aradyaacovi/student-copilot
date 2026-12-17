@@ -116,4 +116,4 @@ node tools/google-auth.js
 
 ## ביטול
 
-למחוק את הסוד `GOOGLE_REFRESH_TOKEN` ב-GitHub והסנכרון נעצר. אפשר גם לבטל את ההרשאה ב-[myaccount.google.com/permissions](https://myaccount.google.com/permissions).
+למחוק את הסוד `GOOGLE_REFRESH_TOKEN` ב-GitHub והסנכרון נעצר. כדי למחוק גם את מה שכבר נשמר, להריץ ב-Supabase (`SQL Editor`): `delete from calendar_busy;`. אפשר גם לבטל את ההרשאה ב-[myaccount.google.com/permissions](https://myaccount.google.com/permissions).
