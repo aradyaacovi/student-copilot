@@ -1054,7 +1054,7 @@
   // ---------- remote data (Supabase / automations) ----------
   /** Stable id for a deadline – the app stores "done" marks under it, reminders use it too. */
   function deadlineId(d) {
-    return `dl|${d.date}|${d.courseId}|${d.title}`;
+    return `dl|${d.idDate || d.date}|${d.courseId}|${d.title}`;
   }
 
   /** Next occurrence of a course session that starts after `after` (used for "the next lecture"). */
@@ -1074,11 +1074,14 @@
   // אותה הגשה משני מקורות (הקובץ שלך ו-Moodle): אותה כותרת, או "תיבת הגשה" של אותו חלק בפרויקט
   function sameSubmission(mine, e) {
     if (mine.courseId !== e.course_id || (mine.kind || "submission") !== "submission" || (e.kind || "submission") !== "submission") return false;
-    const gap = Math.abs(parseDate(mine.date).getTime() - parseDate(e.date).getTime()) / 864e5;
+    const gap = Math.abs(parseDate(mine.idDate || mine.date).getTime() - parseDate(e.date).getTime()) / 864e5;
     const clean = (t) => String(t || "").replace(/['"׳״]/g, "").replace(/\s+/g, " ").trim();
-    if (clean(mine.title) === clean(e.title)) return gap <= 14;
+    // כותרת ממוספרת מזהה מטלה. כותרת בלי מספר יכולה לחזור כל שבוע, ולכן רק מועד כמעט זהה
+    if (clean(mine.title) === clean(e.title)) return gap <= (/\d/.test(clean(e.title)) ? 14 : 2);
     const part = (t) => (clean(t).match(/חלק ([א-ד])(?![א-ת])/) || [])[1];
-    return /^תיבת הגש/.test(clean(e.title)) && !!part(mine.title) && part(mine.title) === part(e.title) && gap <= 3;
+    // "תיבת הגשה - חלק ב" בלבד, או של הפרויקט. תיבה שנושאת שם של מטלה אחרת נשארת בנפרד
+    const rest = clean(e.title).replace(/^תיבת הגש(ה|ת)/, "").replace(/חלק [א-ד](?![א-ת])/, "").replace(/פרויקט|[\d.\-–:()]/g, "").trim();
+    return /^תיבת הגש/.test(clean(e.title)) && !rest && /פרויקט/.test(mine.title) && !!part(mine.title) && part(mine.title) === part(e.title) && gap <= 3;
   }
 
   function applyRemote(data, remote) {
@@ -1087,14 +1090,16 @@
     const changes = (remote && remote.changes) || [];
     const have = new Set(out.deadlines.map((d) => `${d.courseId}|${d.date}`));
     const manual = out.deadlines.slice();
+    const claimed = new Set(); // רשומה שלך קולטת מועד אחד מכל מקור
     for (const e of events) {
       if (!e.date) continue;
-      const twin = e.course_id && manual.find((d) => sameSubmission(d, e));
+      const twin = e.course_id && manual.find((d) => !claimed.has(`${deadlineId(d)}|${e.source}`) && sameSubmission(d, e));
       if (twin) {
-        // מוצגת פעם אחת, במועד המוקדם מהשניים. המזהה הקודם נשמר כדי שהסימון שלך לא יאבד
+        claimed.add(`${deadlineId(twin)}|${e.source}`);
+        // מוצגת פעם אחת, במועד המוקדם מהשניים. המזהה נשאר לפי המועד שלך, כדי שהסימון לא יאבד
         if (e.date < twin.date) {
-          twin.aliases = [...(twin.aliases || []), deadlineId(twin)];
-          twin.otherDate = twin.date;
+          twin.idDate = twin.idDate || twin.date;
+          twin.otherDate = twin.idDate;
           twin.date = e.date;
           twin.time = e.time || twin.time;
         }

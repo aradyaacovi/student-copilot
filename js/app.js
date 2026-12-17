@@ -34,13 +34,8 @@
   function setData() {
     const merged = L.applyRemote(baseData, remote);
     // משקל שהשלמת בעצמך משלים רק מה שחסר בנתונים, ולא דורס משקל שהגיע מהמקור
-    const filled = (merged.deadlines || []).map((d) => { const w = state.weights[`dl|${d.date}|${d.courseId}|${d.title}`]; return w !== undefined && !(Number(d.weight) > 0) ? { ...d, weight: w, userWeight: true } : d; });
+    const filled = (merged.deadlines || []).map((d) => { const w = state.weights[L.deadlineId(d)]; return w !== undefined && !(Number(d.weight) > 0) ? { ...d, weight: w, userWeight: true } : d; });
     data = L.withMissingWeightItems({ ...merged, deadlines: filled });
-    // הגשה שאוחדה והמועד שלה הוקדם: הסימון, השיבוץ והמשקל עוברים למזהה החדש
-    for (const d of data.deadlines) for (const old of d.aliases || []) {
-      const id = `dl|${d.date}|${d.courseId}|${d.title}`;
-      for (const map of [state.done, state.planned, state.weights, state.progress, state.groups, state.snooze]) if (map && old in map) { if (!(id in map)) map[id] = map[old]; delete map[old]; }
-    }
     courses = data.courses;
     byId = Object.fromEntries(courses.map((c) => [c.id, c]));
     previous = state.previous || data.previous || {};
@@ -107,7 +102,7 @@
 
   // ---------- derived data ----------
   function deadlineItems() {
-    return data.deadlines.map((d) => ({ ...d, id: `dl|${d.date}|${d.courseId}|${d.title}` }));
+    return data.deadlines.map((d) => ({ ...d, id: L.deadlineId(d) }));
   }
   function allTaskItems() {
     const items = deadlineItems().filter((d) => !d.moedB).map((d) => ({ ...d, done: !!state.done[d.id] }));
