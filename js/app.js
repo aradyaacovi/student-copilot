@@ -632,10 +632,10 @@
           <div class="focus-course">${esc(cname(first.courseId))}</div>
           <h2 class="focus-title">${esc(first.title)}</h2>
           <p class="focus-why">${esc(first.reason)}</p>
+          ${taskChips(first)}
           <div class="focus-actions">
             ${progressControls(first)}
-          </div>
-          <div class="focus-dur">${hoursText(first.hours)} <span>להיום</span></div>`
+          </div>`
           : plan.week.length
             ? `<h2 class="focus-title">${plan.capacity ? "אין משימה מתוכננת להיום" : "אין זמן פנוי היום"}</h2>
                <p class="focus-why">משימות שמחכות ב״בהמשך השבוע״: ${plan.week.length}.</p>`
@@ -661,6 +661,17 @@
   let progressFor = null, need = 0;
   // ההערכה: מה שהוערך למשימה, פחות הבלוק של היום
   const remainingGuess = (it) => Math.max(0.5, Math.round((it.effort - it.hours) * 2) / 2);
+  // למה דווקא זה: מועד, משקל וזמן, מתוך מה שהתוכנית כבר יודעת. מה שאין לו נתון לא מוצג
+  function taskChips(it) {
+    const due = L.dueBadge(it.daysLeft);
+    const chips = [
+      due && ["calendar", due.text, "מועד"],
+      it.weight && ["cap", it.weight + "% מהציון", "משקל"],
+      it.hours && ["clock", hoursText(it.hours), "זמן צפוי"],
+    ].filter(Boolean);
+    return chips.length ? `<ul class="why-chips">${chips.map(([i, text, label]) => `<li aria-label="${label}: ${esc(text)}">${icon(i)} ${esc(text)}</li>`).join("")}</ul>` : "";
+  }
+
   function progressControls(it) {
     const p = state.progress[it.id];
     const bar = p ? `<div class="prog-bar"><i style="width:${Math.round((p.spent / (p.spent + p.remaining)) * 100)}%"></i></div><div class="small">עשית ${hoursText(p.spent)} · נשאר ${hoursText(p.remaining)}</div>` : "";
@@ -675,47 +686,46 @@
     const first = plan.today[0];
     const c = first && byId[first.courseId];
     const body = first
-      ? `<div class="small">הדבר לעשות עכשיו${first.start ? " · " + range(first.start, first.end) : ""}</div><h2>${esc(first.title)}</h2>
-         <div class="small">${[cname(first.courseId), first.reason].filter(Boolean).map(esc).join(" · ")}</div>${progressControls(first)}`
+      ? `<div class="small">עכשיו${first.start ? " · " + range(first.start, first.end) : ""}</div><h2>${esc(first.title)}</h2>
+         <div class="small">${[cname(first.courseId), first.reason].filter(Boolean).map(esc).join(" · ")}</div>${taskChips(first)}${progressControls(first)}`
       : plan.week.length ? `<h2>${plan.capacity ? "אין משימה מתוכננת להיום" : "אין זמן פנוי היום"}</h2><div class="small">משימות שמחכות בהמשך השבוע: ${plan.week.length}</div>`
       : `<h2>הכול סגור</h2><div class="small">אין משימות דחופות לשבוע הקרוב</div>`;
     return `<div class="today-hero" style="${paint(c ? c.color : "var(--accent)")}">${body}</div>`;
   }
 
-  // הלו״ז של היום: שיעורים מלאים, זמן לעבודה מקווקו, וקו "עכשיו"
+  // היום שלך: שורה לכל דבר לפי שעה. שיעור מלא, זמן לעבודה מקווקו, וחזרות מאותו קורס מקובצות
   function dayTimeline(todays, plan) {
-    const min = (t) => { const [h, m] = t.split(":").map(Number); return h + m / 60; };
+    const work = plan.today.filter((t) => t.start);
+    const workRow = (t) => ({ kind: "tl-work", start: t.start, end: t.end, title: t.title, note: cname(t.courseId), color: ccolor(t.courseId), id: t.id, done: doneLabel(t) });
     const blocks = [
       ...todays.filter((x) => !x.cancelled).map((x) => ({ kind: "tl-class", start: x.start, end: x.end, title: x.course.short + " · " + L.SESSION_LABEL[x.session.type], note: x.session.location || "", color: x.course.color })),
       ...L.shownBusy(calendarBusyToday(todays), todays.filter((x) => !x.cancelled)).map((x) => ({ kind: "tl-busy", start: x.start, end: x.end, title: "תפוס ביומן", note: "", color: "#8a8794" })),
       ...makeupsOn(todayIso).map((m) => ({ kind: "tl-class", start: m.start, end: m.end, title: m.title, note: m.place, color: ccolor(m.courseId) })),
-      ...plan.today.filter((t) => t.start).map((t) => ({ kind: "tl-work", start: t.start, end: t.end, title: t.title, note: cname(t.courseId), color: ccolor(t.courseId), id: t.id, done: doneLabel(t) })),
-    ];
+      ...work.map(workRow),
+    ].sort((x, y) => x.start.localeCompare(y.start));
     if (!blocks.length) return "";
-    const nowH = now.getHours() + now.getMinutes() / 60;
-    const from = Math.floor(Math.min(...blocks.map((b) => min(b.start)), Math.max(8, nowH)));
-    const to = Math.ceil(Math.max(...blocks.map((b) => min(b.end)), from + 4));
-    const PX = 56;
-    let out = "";
-    for (let h = from; h <= to; h++) out += `<div class="tl-hour" style="top:${(h - from) * PX}px">${h}:00</div>`;
-    out += blocks.map((b) => `<div class="tl-ev ${b.kind}${min(b.end) - min(b.start) < 0.75 ? " short" : ""}" style="${paint(b.color)};top:${(min(b.start) - from) * PX}px;height:${Math.max(30, (min(b.end) - min(b.start)) * PX - 3)}px">
-      <div class="tl-text"><b>${esc(b.title)}</b><small>${range(b.start, b.end)}${b.note ? " · " + esc(b.note) : ""}</small></div>
-      ${b.id ? `<button class="tl-check" data-plandone="${esc(b.id)}" aria-label="${b.done}: ${esc(b.title)}"></button>` : ""}</div>`).join("");
-    if (nowH >= from && nowH <= to) out += `<div class="tl-now" style="top:${(nowH - from) * PX}px"></div>`;
-    return `<div class="timeline" style="height:${(to - from) * PX + 20}px">${out}</div>`;
+    const hm = now.toTimeString().slice(0, 5);
+    const check = (b) => b.id ? `<button class="tl-check" data-plandone="${esc(b.id)}" aria-label="${b.done}: ${esc(b.title)}"></button>` : "";
+    const text = (b) => `<span class="tl-text"><b>${esc(b.title)}</b><small>${b.note ? esc(b.note) + " · " : ""}${range(b.start, b.end)}</small></span>`;
+    const row = (b) => {
+      const cls = `tl-ev ${b.kind}${b.start <= hm && hm < b.end ? " live" : ""}`;
+      const body = `<div class="${cls}" style="${paint(b.color)}">${text(b)}${check(b)}</div>`;
+      return `<li><span class="tl-time">${b.start}</span>${body}</li>`;
+    };
+    return `<ol class="timeline">${blocks.map(row).join("")}</ol>`;
   }
 
   function viewToday() {
     const { todays, plan } = currentPlan();
     const unscheduled = plan.today.filter((t) => !t.start);
     const timeline = dayTimeline(todays, plan);
+    const classes = todays.filter((x) => !x.cancelled).length;
     const fold = (title, items, open) => items.length
       ? `<details class="fold" ${open ? "open" : ""}><summary>${title} <span class="muted small">(${items.length})</span></summary>${items.map((i) => planRow(i, false)).join("")}</details>`
       : "";
     return `
       ${todayHero(plan)}
-      ${timeline ? `<div class="card day-card"><div class="row"><h3>הלו״ז שלי</h3><span class="spacer"></span><span class="muted small">${hoursText(plan.planned)} מתוכננות · פנויות: ${hoursText(plan.capacity)}</span></div>${timeline}
-        <div class="small muted">מלא: שיעור קבוע · מקווקו: זמן לעבודה שלך</div></div>` : ""}
+      ${timeline ? `<div class="card day-card"><div class="row"><h3>היום שלך</h3><span class="spacer"></span><span class="muted small">${classes === 1 ? "שיעור אחד" : classes ? classes + " שיעורים" : "בלי שיעורים"} · ${hoursText(plan.capacity)} פנויות</span></div>${timeline}</div>` : ""}
       ${unscheduled.length ? `<div class="card" style="margin-bottom:16px"><h3>להיום, בלי חלון פנוי</h3>${unscheduled.map((i) => planRow(i, true)).join("")}</div>` : ""}
       ${plan.overload ? `<div class="warn small">${icon("alert")} יש היום יותר ממה שנכנס בזמן הפנוי (עוד ${hoursText(plan.overload)}). להתחיל ממה שקרוב ליום-יומיים.</div>` : ""}
       ${fold("בהמשך השבוע", plan.week, false)}
@@ -1397,10 +1407,10 @@
   function renderQuestion() {
     // not in the demo, and only on "today"
     asked = DEMO || state.tab !== "today" ? null : L.pickQuestion({ ...data, courses }, todayIso, state.questions, state.done);
-    const hero = asked && document.querySelector("#view .today-hero");
-    if (!hero) return;
+    const after = asked && (document.querySelector("#view .day-card") || document.querySelector("#view .today-hero"));
+    if (!after) return;
     const q = L.questionOf(asked);
-    hero.insertAdjacentHTML("afterend", `<details id="ask" class="fold"><summary>שאלה קצרה ${chip(asked.courseId)}</summary><p>${esc(q.text)}</p>
+    after.insertAdjacentHTML("afterend", `<details id="ask" class="fold"><summary>שאלה אחת פתוחה ${chip(asked.courseId)}</summary><p>${esc(q.text)}</p>
       <div class="row">${q.answers.map((a, i) => `<button class="btn sm" data-answer="${i}">${esc(a)}</button>`).join("")}
         <button class="link small" data-later="1">לא עכשיו</button></div></details>`);
   }
@@ -1426,10 +1436,12 @@
     document.getElementById("railFoot").innerHTML =
       `<button data-tab="settings" class="${state.tab === "settings" ? "active" : ""}" title="הגדרות"><i>${ICONS.settings}</i><span>הגדרות</span></button>
        <button data-action="theme" title="מצב כהה / בהיר"><i>${document.documentElement.dataset.theme === "dark" ? icon("sun") : icon("moon")}</i><span>${document.documentElement.dataset.theme === "dark" ? "בהיר" : "כהה"}</span></button>`;
-    document.getElementById("pageTitle").textContent = VIEWS[state.tab].title;
+    const first = ((data.student && data.student.name) || "").split(" ")[0];
+    const hello = now.getHours() < 12 ? "בוקר טוב" : now.getHours() < 17 ? "צהריים טובים" : now.getHours() < 22 ? "ערב טוב" : "לילה טוב";
+    document.getElementById("pageTitle").textContent = state.tab === "today" && first ? `${hello}, ${first}` : VIEWS[state.tab].title;
     const sw = L.semesterWeek(data.semester, now);
     document.getElementById("subtitle").textContent =
-      `${data.student && data.student.name ? data.student.name + " · " : ""}${data.semester.name}${sw.n ? ` · שבוע ${sw.n} מתוך ${sw.total}` : ""} · ${L.fmtLong(todayIso)}${qp && !DEMO ? " (תצוגת יום אחר)" : ""}`;
+      `${L.fmtLong(todayIso)}${sw.n ? ` · שבוע ${sw.n} מתוך ${sw.total}` : ""}${qp && !DEMO ? " (תצוגת יום אחר)" : ""}`;
     const banner = document.getElementById("banner");
     banner.hidden = source !== "sample";
     banner.classList.toggle("intro", DEMO);
