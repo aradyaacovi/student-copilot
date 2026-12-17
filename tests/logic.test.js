@@ -943,3 +943,37 @@ test("resetReviewsOnce: מצב ישן עם חזרות דלוקות נכבה פע
   assert.equal(saved.reviews, true);
   assert.equal(L.resetReviewsOnce(null), false);
 });
+
+test("יומן חי: צפייה בהקלטה בזמן אחר מחליפה שיעור קמפוס, והצעה לא נופלת על מפגש מוקלט", () => {
+  const semester = { start: "2026-11-01", end: "2027-01-31" };
+  const courses = [{ id: "a", sessions: [{ type: "lecture", day: 2, start: "10:00", end: "12:00", from: "2026-11-01" }] }];
+  const rec = { date: "2026-11-15", start: "18:00", end: "20:00", title: "צפייה בהקלטה", courseId: "a" };
+  assert.deepEqual([...L.replacedSessions(courses, semester, [rec], "2026-11-17")], ["2026-11-17|a|10:00"]);
+  const week = L.suggestWeek([{ id: "x", kind: "custom", title: "x", due: null }], { now: new Date(2026, 10, 17, 7, 0), days: 1, sessionsOn: () => [{ start: "08:00", end: "12:00", session: { recorded: true } }] });
+  assert.ok(week.flatMap((d) => d.items).every((i) => i.start >= "12:00"));
+});
+
+test("attendedSessions: בתוך החלון מפגש בלי אירוע תואם יורד, ומחוצה לו או בלי סנכרון הכול נשאר", () => {
+  const sessions = [{ course: { id: "a" }, start: "09:00", end: "12:00" }, { course: { id: "b" }, start: "14:00", end: "16:00" }];
+  const window = L.calendarWindow("2026-11-17T06:00:00", new Date(2026, 10, 17, 8, 0));
+  assert.deepEqual(window, { from: "2026-11-15", to: "2026-11-30" });
+  const at = (events, date, w) => L.attendedSessions(sessions, date || "2026-11-17", events, w === undefined ? window : w).map((s) => s.course.id);
+  const ev = (start, end, courseId) => ({ date: "2026-11-17", start, end, courseId });
+  assert.deepEqual(at([]), []);
+  assert.deepEqual(at([ev("09:05", "11:50")]), ["a"]);
+  assert.deepEqual(at([ev("09:00", "17:00")]), []);
+  assert.deepEqual(at([ev("10:00", "12:00", "a"), ev("14:00", "16:00", "a")]), ["a"]);
+  assert.deepEqual(at([], "2026-12-15"), ["a", "b"]);
+  assert.deepEqual(at([], "2026-11-17", null), ["a", "b"]);
+  assert.equal(L.calendarWindow(null, new Date()), null);
+});
+
+test("replacedSessions: ״מוקלטת״ מחליפה, ״השלמה״ לא, ושיעור שיש לו אירוע באותן שעות נשאר", () => {
+  const semester = { start: "2026-12-01", end: "2027-01-31" };
+  const courses = [{ id: "a", sessions: [{ type: "lecture", day: 1, start: "10:00", end: "12:00", from: "2026-12-01" }] }];
+  const ev = (date, start, end, title) => ({ date, start, end, title, courseId: "a" });
+  const gone = (...e) => [...L.replacedSessions(courses, semester, e, "2026-12-21")];
+  assert.deepEqual(gone(ev("2026-12-20", "18:00", "20:00", "הרצאה 10 (מוקלטת)")), ["2026-12-21|a|10:00"]);
+  assert.deepEqual(gone(ev("2026-12-20", "18:00", "20:00", "צפייה בהרצאה 8 (השלמה)")), []);
+  assert.deepEqual(gone(ev("2026-12-21", "10:00", "12:00", "הרצאה"), ev("2026-12-22", "18:00", "20:00", "צפייה בהרצאה")), []);
+});
