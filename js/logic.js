@@ -1441,6 +1441,16 @@
   // מילה בשאלה יכולה להגיע עם אות שימוש: "בכלכלה", "לאלגו", "וההגשה"
   const hasWord = (q, w) => q.split(" ").some((x) => x === w || x.replace(/^[ובלהשמכ]{1,2}/, "") === w);
 
+  // "בפיזיקה" כשאין קורס כזה: עדיף לומר שלא נמצא מאשר לענות על קורס אחר
+  const NOT_A_COURSE = /^(בית|בוחן|בחינה|בחינות|בקרוב|בקרובה|בקרובים|בשבוע|בקורס|בציון|ביום|ביומן|במבחן|בהגשה|בהגשות|בתרגיל|בעבודה|בפרויקט|בסמסטר|בחודש|בבית|בקמפוס|בזום|בממוצע|בהרצאה|בתרגול|בשיעור|בוטל|בוטלה|בבוקר|בערב|בסוף|בתחילת|באיזה|באיזו|בעוד|ביותר|בכלל|בכל|בדיוק|בבקשה|בחדר|בבניין|בניין|בראשון|בשני|בשלישי|ברביעי|בחמישי|בשישי|בפעם|בינתיים|ביחד|בערך)$/;
+  function unknownCourse(q, deadlines) {
+    const titles = plainText((deadlines || []).map((d) => d.title).join(" "));
+    const named = q.match(/(?:^| )בקורס ([א-ת]{2,})/);
+    if (named) return named[1];
+    const word = q.split(" ").find((w) => /^ב[א-ת]{3,}$/.test(w) && !NOT_A_COURSE.test(w) && !hasWord(titles, w.slice(1)));
+    return word ? word.slice(1) : null;
+  }
+
   function lookupCourse(q, courses) {
     const full = courses.find((c) => [c.name, c.short].some((n) => n && plainText(n).length > 1 && (" " + q + " ").includes(plainText(n))));
     if (full) return full;
@@ -1465,8 +1475,10 @@
     const deadlineLine = (d) => [d.title + (course ? "" : " (" + nameOf(d.courseId) + ")"), when(d.date), d.weight > 0 ? d.weight + "% מהציון" : "",
       ctx.done && ctx.done[d.id] ? "סומן שבוצע" : ctx.planned && ctx.planned[d.id] ? "שובץ ל-" + fmt(ctx.planned[d.id].date) + " " + ctx.planned[d.id].start : ""].filter(Boolean).join(" · ");
     if (!q) return reply("על מה לבדוק?");
+    const missing = !course && q.includes(" ") && unknownCourse(q, ctx.deadlines);
+    if (missing) return reply("לא מצאתי קורס בשם \"" + missing + "\"", ["הקורסים שלך: " + courses.map((c) => c.short || c.name).join(", ")]);
 
-    if (has(/ציון|ציונים|ממוצע|צריכה? במבחן|כמה צריכ/)) {
+    if (has(/ציון|ציונים|ממוצע|כמה (אני )?צרי|צרי(ך|כה) ב?ה?מבחן/)) {
       const lines = list.map((c) => {
         const g = (ctx.grades || {})[c.id] || {};
         const s = courseStatus(c, g, []);
@@ -1474,7 +1486,7 @@
         const need = course && (c.components || []).every((k) => k.weight > 0) ? neededExam(c, g, Number(ctx.target), Number(ctx.assume)) : null;
         const parts = [s.average === null ? "עוד לא הוזנו ציונים" : "ממוצע במה שנקבע: " + s.average + " (" + s.determined + "% מהציון)",
           moodle !== undefined && moodle !== null ? "ב-Moodle: " + moodle : "",
-          need && s.determined < 100 ? "ל-" + ctx.target + " צריך " + (need.possible ? Math.round(need.needed * 10) / 10 : "יותר מ-100") + " במבחן" : ""];
+          need && s.determined < 100 ? "ל-" + ctx.target + " צריך " + (need.possible ? Math.round(need.needed * 10) / 10 : "יותר מ-100") + " במבחן" + (need.assumed.length ? " (בהנחת " + ctx.assume + " ב: " + need.assumed.join(", ") + ")" : "") : ""];
         return (course ? "" : (c.short || c.name) + ": ") + parts.filter(Boolean).join(" · ");
       });
       return reply(course ? "ציונים ב" + course.name : "ציונים", lines);
