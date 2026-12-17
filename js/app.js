@@ -84,7 +84,7 @@
     el.classList.toggle("act", !!snap); el.classList.add("show");
     clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("show"), pendingTook ? 8000 : snap ? 5000 : 1600);
   };
-  const snapState = () => JSON.stringify({ seen: state.seen, reviewed: state.reviewed, snooze: state.snooze, done: state.done, effortLog: state.effortLog || [], questions: state.questions });
+  const snapState = () => JSON.stringify({ progress: state.progress, seen: state.seen, reviewed: state.reviewed, snooze: state.snooze, done: state.done, effortLog: state.effortLog || [], questions: state.questions });
   const applyTheme = () => {
     const dark = state.theme === "dark" || (state.theme === "auto" && window.matchMedia("(prefers-color-scheme: dark)").matches);
     document.documentElement.dataset.theme = dark ? "dark" : "light";

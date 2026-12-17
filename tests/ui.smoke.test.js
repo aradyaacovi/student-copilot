@@ -400,6 +400,8 @@ async function scenarios() {
     await until(async () => { const v = await stored(); return v && Object.keys(v.progress || {}).length === 1; }, "progress saved");
     // מועד של היום נשאר על המסך עם מה שנשאר; מועד מאוחר יותר יוצא מהיום (נבדק גם בבדיקות הלוגיקה)
     ok(await evaluate(`(() => { const b = document.querySelector(".today-hero [data-progress]"); return !b || b.dataset.progress !== ${JSON.stringify(id)} || !!document.querySelector(".today-hero .prog-bar"); })()`), "progress not reflected");
+    ok(await click("#toast [data-undo]"), "no undo");
+    await until(async () => Object.keys((await stored()).progress || {}).length === 0, "undo did not remove the progress");
     noErrors();
   });
 
