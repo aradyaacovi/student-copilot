@@ -829,9 +829,13 @@
     });
   }
 
-  /** מה שמוצג בלו״ז: אירוע ביומן שהוא בעצם שיעור שכבר מוצג (גם בקמפוס) לא מוצג שוב מעליו. */
+  /**
+   * מה שמוצג בלו״ז: אירוע ביומן שהוא בעצם שיעור שכבר מוצג לא מוצג שוב מעליו.
+   * "בעצם שיעור" = מתחיל וגם נגמר עד רבע שעה ממנו. אירוע שרק חופף (משמרת, תור לרופא) נשאר.
+   */
   function shownBusy(busy, sessions) {
-    return dropSessionEchoes(busy, (sessions || []).map((s) => ({ ...s, session: { recorded: true } })));
+    const near = (a, b) => Math.abs(hmMin(a) - hmMin(b)) <= 15;
+    return (busy || []).filter((b) => !(sessions || []).some((s) => near(b.start, s.start) && near(b.end, s.end)));
   }
 
   // ---------- כתיבת בלוקים ליומן ייעודי (שלב 3, כתיבה) ----------

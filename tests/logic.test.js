@@ -873,3 +873,9 @@ test("shownBusy: אירוע יומן באותן שעות של שיעור בקמ�
   const out = L.shownBusy([{ start: "09:00", end: "12:00" }, { start: "14:00", end: "15:00" }], sessions);
   assert.deepEqual(out.map((b) => b.start), ["14:00"]);
 });
+
+test("shownBusy: משמרת ותור שחופפים לשיעור נשארים, ורק אירוע בשעות של השיעור מוסתר", () => {
+  const sessions = [{ start: "09:00", end: "12:00", session: {} }];
+  const busy = [{ start: "09:00", end: "17:00" }, { start: "10:00", end: "10:30" }, { start: "09:10", end: "11:50" }];
+  assert.deepEqual(L.shownBusy(busy, sessions).map((b) => b.end), ["17:00", "10:30"]);
+});
