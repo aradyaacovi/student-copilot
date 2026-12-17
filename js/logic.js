@@ -1445,12 +1445,14 @@
 
   // "בפיזיקה" כשאין קורס כזה: עדיף לומר שלא נמצא מאשר לענות על קורס אחר
   const NOT_A_COURSE = /^(בית|בוחן|בחינה|בחינות|בקרוב|בקרובה|בקרובים|בשבוע|בקורס|בציון|ביום|ביומן|במבחן|בהגשה|בהגשות|בתרגיל|בעבודה|בפרויקט|בסמסטר|בחודש|בבית|בקמפוס|בזום|בממוצע|בהרצאה|בתרגול|בשיעור|בוטל|בוטלה|בבוקר|בערב|בסוף|בתחילת|באיזה|באיזו|בעוד|ביותר|בכלל|בכל|בדיוק|בבקשה|בחדר|בבניין|בניין|בראשון|בשני|בשלישי|ברביעי|בחמישי|בשישי|בפעם|בינתיים|ביחד|בערך)$/;
-  function unknownCourse(q, deadlines) {
-    const titles = plainText((deadlines || []).map((d) => d.title).join(" "));
-    const named = q.match(/(?:^| )בקורס ([א-ת]{2,})/);
-    if (named) return named[1];
-    const word = q.split(" ").find((w) => /^ב[א-ת]{3,}$/.test(w) && !NOT_A_COURSE.test(w) && !hasWord(titles, w.slice(1)));
-    return word ? word.slice(1) : null;
+  // שם קורס נחשב רק אחרי "בקורס", או מיד אחרי מבחן/תרגיל/הרצאה וכדומה. "בהמשך" או "בהקדם" אינם קורס
+  const AFTER_NOUN = /(?:^| )ו?[המל]?(?:מבחן|בחינה|בוחן|תרגיל|עבודה|פרויקט|הרצאה|תרגול|שיעור|ציון|ציונים)(?: בית)?(?: \d+)?(?: מועד [אב])?(?: שלי)? (?:ב|של )([א-ת]{3,})/;
+  function namedCourse(q, deadlines) {
+    const explicit = q.match(/(?:^| )בקורס ([א-ת]{2,})/);
+    if (explicit) return explicit[1];
+    const m = q.match(AFTER_NOUN);
+    if (!m || /היום|מחר|השבוע/.test(q) || NOT_A_COURSE.test("ב" + m[1])) return null;
+    return hasWord(plainText((deadlines || []).map((d) => d.title).join(" ")), m[1]) ? null : m[1];
   }
 
   function lookupCourse(q, courses) {
@@ -1463,7 +1465,10 @@
     const q = plainText(question);
     const now = ctx.now, today = iso(now);
     const courses = ctx.courses || [];
-    const course = lookupCourse(q, courses);
+    let course = lookupCourse(q, courses);
+    // קיצור של קורס קיים ("בסטט") נחשב כמו השם עצמו
+    const named = course ? null : namedCourse(q, ctx.deadlines);
+    if (named) course = courses.find((c) => plainText((c.name || "") + " " + (c.short || "")).split(" ").some((w) => w.startsWith(named))) || null;
     const nameOf = (id) => { const c = courses.find((x) => x.id === id); return c ? c.short || c.name : ""; };
     const list = course ? [course] : courses;
     const has = (re) => re.test(q);
@@ -1477,8 +1482,7 @@
     const deadlineLine = (d) => [d.title + (course ? "" : " (" + nameOf(d.courseId) + ")"), when(d.date), d.weight > 0 ? d.weight + "% מהציון" : "",
       ctx.done && ctx.done[d.id] ? "סומן שבוצע" : ctx.planned && ctx.planned[d.id] ? "שובץ ל-" + fmt(ctx.planned[d.id].date) + " " + ctx.planned[d.id].start : ""].filter(Boolean).join(" · ");
     if (!q) return reply("על מה לבדוק?");
-    const missing = !course && q.includes(" ") && unknownCourse(q, ctx.deadlines);
-    if (missing) return reply("לא מצאתי קורס בשם \"" + missing + "\"", ["הקורסים שלך: " + courses.map((c) => c.short || c.name).join(", ")]);
+    if (named && !course) return reply("לא מצאתי קורס בשם \"" + named + "\"", ["הקורסים שלך: " + courses.map((c) => c.short || c.name).join(", ")]);
 
     if (has(/ציון|ציונים|ממוצע|כמה (אני )?צרי|צרי(ך|כה) ב?ה?מבחן/)) {
       const lines = list.map((c) => {
