@@ -884,3 +884,8 @@ test("applyPlanned: ״היום״ מציג את השעות ששובצו ולא מ
   const at = Object.fromEntries(slots.map((x) => [x.id, x.start]));
   assert.deepEqual(at, { lec: "15:00", free: "12:00", hw: "13:00" });
 });
+
+test("isLight: צהוב מקבל טקסט כהה, צבעים כהים וערך לא תקין לא", () => {
+  assert.equal(L.isLight("#ffc400"), true);
+  for (const c of ["#3b5bff", "#ff2d6f", "var(--accent)", "", undefined]) assert.equal(L.isLight(c), false, String(c));
+});
