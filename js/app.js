@@ -438,6 +438,18 @@
     return items;
   }
   const makeupsOn = (date) => (state.makeups || []).filter((m) => m.date === date);
+  // כל מה שתפוס ביום: שיעורים בקמפוס, אירועים מהיומן, שיבוצים והשלמות
+  function takenOn(date) {
+    const cal = L.syncHealth(remote.sync, now).items.find((i) => i.source === "5-calendar-sync");
+    const sessions = L.sessionsOnDate(courses, data.semester, date).filter((x) => !x.cancelled && !x.session.recorded && !x.session.online);
+    const busy = cal && cal.status === "ok" ? remote.busy.filter((r) => r.date === date).map(L.busyFromRow).filter((b) => !b.study) : [];
+    return [
+      ...sessions.map((x) => ({ start: x.start, end: x.end, label: (x.course.short || x.course.name) + " · " + L.SESSION_LABEL[x.session.type] })),
+      ...L.dropSessionEchoes(busy, sessions).map((x) => ({ start: x.start, end: x.end, label: "אירוע ביומן" })),
+      ...Object.values(state.planned).filter((p) => p.date === date).map((p) => ({ start: p.start, end: p.end, label: "זמן ששיבצת" })),
+      ...makeupsOn(date).map((m) => ({ start: m.start, end: m.end, label: m.title })),
+    ];
+  }
 
   // ---------- פספסת מפגש: קבוצות אחרות מהקטלוג, או הקלטה ----------
   // הקטלוג: מתכנן המערכת של סטודנטים מבן-גוריון. נשלח אליו רק מספר הקורס, והתשובה נשמרת בדפדפן ליום
@@ -474,13 +486,13 @@
       const cat = catalog[catalogKey(c)];
       const own = c.sessions.find((s) => s.type === open);
       const minutes = L.hmMin(own.end) - L.hmMin(own.start);
-      const recs = L.freeSlots({ now, minutes, dayEnd: data.semester.dayEnd, takenOn: (d) => [...L.sessionsOnDate(courses, data.semester, d).filter((x) => !x.cancelled), ...makeupsOn(d), ...Object.values(state.planned).filter((p) => p.date === d)] }, 3);
+      const recs = L.freeSlots({ now, minutes, dayEnd: data.semester.dayEnd, takenOn }, 3);
       const when = (x) => `${L.fmtLong(x.date).replace("יום ", "")} <bdi dir="ltr">${x.start}–${x.end}</bdi>`;
       const offer = (x, kind, head, note) => `<div class="dash-row"><div><b>${head}</b><div class="small muted">${note}</div></div><span class="spacer"></span><button class="btn ghost" data-mkadd="${offers.push({ ...x, kind, courseId: c.id, type: open }) - 1}">לשבץ</button></div>`;
-      const groups = cat ? L.makeupOptions(cat.meetings, c.sessions, open, now, data.semester) : [];
+      const groups = cat ? L.makeupOptions(cat.meetings, c.sessions, open, now, data.semester, takenOn) : [];
       const groupRows = !cat ? `<p class="small muted">${DEMO ? "בהדגמה אין קטלוג קורסים." : "טוען את הקבוצות…"}</p>`
         : cat.failed ? `<p class="small warn">לא הצלחתי להביא את הקבוצות. אפשר לנסות שוב מאוחר יותר.</p>`
-        : groups.length ? groups.map((g) => offer(g, "group", when(g) + (g.thisWeek ? "" : " · בשבוע הבא"), `קבוצה ${g.group} · ${esc(g.lecturer)} · ${esc(g.place)}`)).join("")
+        : groups.length ? groups.map((g) => offer(g, "group", when(g) + (g.thisWeek ? "" : " · בשבוע הבא"), `קבוצה ${g.group} · ${esc(g.lecturer)} · ${esc(g.place)}${g.clash ? `<div class="warn">חופף ל${esc(g.clash)}</div>` : ""}`)).join("")
         : `<p class="small muted">אין קבוצה אחרת בשבעת הימים הקרובים.</p>`;
       const recRows = `<h4>צפייה בהקלטה</h4>${recs.map((r) => offer(r, "rec", when(r), "חלון פנוי")).join("") || `<p class="small muted">לא נשאר חלון פנוי השבוע.</p>`}`;
       const prefer = !!(state.preferRec || {})[c.id];
@@ -936,7 +948,7 @@
   function askChat(text) {
     const q = String(text || "").trim();
     if (!q) return;
-    chatLog.push({ q, a: L.lookup(q, { now, semester: data.semester, courses, deadlines: deadlineItems(), done: state.done, planned: state.planned, seen: state.seen, grades: state.grades, moodle: state.moodle.grades, target: state.target, assume: state.assume }) });
+    chatLog.push({ q, a: L.lookup(q, { now, semester: data.semester, courses, deadlines: deadlineItems(), done: state.done, planned: state.planned, seen: state.seen, grades: state.grades, moodle: state.moodle.grades, target: state.target, assume: state.assume, makeups: state.makeups }) });
     if (chatLog.length > 20) chatLog.shift();
   }
   const chatDot = (id) => (id ? `<i class="chat-dot" style="--c:${ccolor(id)}"></i>` : "");

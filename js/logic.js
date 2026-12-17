@@ -1404,7 +1404,7 @@
   }
 
   // הקבוצות האחרות מאותו סוג בשבעת הימים הקרובים. שעה שזהה לשעה שלך לא מוצעת
-  function makeupOptions(meetings, own, type, now, semester) {
+  function makeupOptions(meetings, own, type, now, semester, takenOn) {
     const nowMin = now.getHours() * 60 + now.getMinutes(), today = iso(now);
     const mine = (own || []).filter((s) => s.type === type);
     const skip = new Set((semester && semester.noStudyDates) || []);
@@ -1415,9 +1415,11 @@
       let date = iso(addDays(now, (m.day - now.getDay() + 7) % 7));
       if (date === today && hmMin(m.start) <= nowMin) date = iso(addDays(now, 7));
       if (skip.has(date) || (semester && semester.end && date > semester.end)) continue;
-      out.push({ ...m, date, thisWeek: date <= saturday });
+      // חפיפה לשיעור או לאירוע אחר שלך: מוצע עדיין, עם אזהרה ואחרי מה שפנוי
+      const hit = (takenOn ? takenOn(date) : []).find((x) => hmMin(x.start) < hmMin(m.end) && hmMin(m.start) < hmMin(x.end));
+      out.push({ ...m, date, thisWeek: date <= saturday, clash: hit ? hit.label || "אירוע אחר" : null });
     }
-    return out.sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+    return out.sort((a, b) => Number(!!a.clash) - Number(!!b.clash) || (a.date + a.start).localeCompare(b.date + b.start));
   }
 
   // חלונות פנויים לצפייה בהקלטה: אחד ביום, בימים א׳–ה׳
@@ -1520,6 +1522,7 @@
         const date = iso(addDays(now, i));
         if (days === 1) sessionsOnDate(list, ctx.semester, date).filter((x) => !/** @type {any} */ (x).cancelled).sort((a, b) => a.start.localeCompare(b.start))
           .forEach((x) => { lines.push(x.start + " " + (x.course.short || x.course.name) + " · " + SESSION_LABEL[x.session.type] + (x.session.location ? " · " + x.session.location : "")); rows.push(sessionRow(x)); });
+        if (days === 1) (ctx.makeups || []).filter((m) => m.date === date && (!course || m.courseId === course.id)).forEach((m) => { lines.push(m.start + " " + m.title); rows.push({ courseId: m.courseId, text: m.title, side: m.start, sub: m.place || "" }); });
         (ctx.deadlines || []).filter((d) => d.date === date && !d.moedB && (!course || d.courseId === course.id)).forEach((d) => { lines.push(deadlineLine(d)); rows.push(deadlineRow(d)); });
       }
       const label = days === 7 ? "בשבוע הקרוב" : from ? "מחר" : "היום";

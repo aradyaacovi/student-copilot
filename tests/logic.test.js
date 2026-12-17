@@ -58,6 +58,14 @@ test("makeup: רק קבוצות אחרות, ומה שכבר עבר השבוע נ
   assert.equal(o[0].date, "2026-11-24");
   assert.equal(o[0].thisWeek, false);
 });
+test("makeup: קבוצה שחופפת לשיעור אחר מסומנת ומופיעה אחרונה", () => {
+  const taken = (date) => (date === "2026-11-24" ? [{ start: "09:00", end: "12:00", label: "אלגו" }] : []);
+  const o = L.makeupOptions(L.catalogMeetings(CAT), [], "tutorial", new Date("2026-11-18T09:00:00"), { end: "2027-01-15" }, taken);
+  assert.equal(o.length, 2);
+  assert.equal(o[0].clash, null);
+  assert.equal(o[1].clash, "אלגו");
+});
+
 test("makeup: חלון להקלטה לא מתנגש", () => {
   const s = L.freeSlots({ now: new Date("2026-11-17T09:10:00"), minutes: 120, dayEnd: "19:30", takenOn: () => [{ start: "10:00", end: "12:00" }] }, 2);
   assert.equal(s[0].start, "12:00");
