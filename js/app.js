@@ -632,10 +632,10 @@
           <div class="focus-course">${esc(cname(first.courseId))}</div>
           <h2 class="focus-title">${esc(first.title)}</h2>
           <p class="focus-why">${esc(first.reason)}</p>
+          ${taskChips(first)}
           <div class="focus-actions">
             ${progressControls(first)}
-          </div>
-          <div class="focus-dur">${hoursText(first.hours)} <span>להיום</span></div>`
+          </div>`
           : plan.week.length
             ? `<h2 class="focus-title">${plan.capacity ? "אין משימה מתוכננת להיום" : "אין זמן פנוי היום"}</h2>
                <p class="focus-why">משימות שמחכות ב״בהמשך השבוע״: ${plan.week.length}.</p>`
@@ -661,6 +661,17 @@
   let progressFor = null, need = 0;
   // ההערכה: מה שהוערך למשימה, פחות הבלוק של היום
   const remainingGuess = (it) => Math.max(0.5, Math.round((it.effort - it.hours) * 2) / 2);
+  // למה דווקא זה: מועד, משקל וזמן, מתוך מה שהתוכנית כבר יודעת. מה שאין לו נתון לא מוצג
+  function taskChips(it) {
+    const due = L.dueBadge(it.daysLeft);
+    const chips = [
+      due && ["calendar", due.text, "מועד"],
+      it.weight && ["cap", it.weight + "% מהציון", "משקל"],
+      it.hours && ["clock", hoursText(it.hours), "זמן צפוי"],
+    ].filter(Boolean);
+    return chips.length ? `<ul class="why-chips">${chips.map(([i, text, label]) => `<li aria-label="${label}: ${esc(text)}">${icon(i)} ${esc(text)}</li>`).join("")}</ul>` : "";
+  }
+
   function progressControls(it) {
     const p = state.progress[it.id];
     const bar = p ? `<div class="prog-bar"><i style="width:${Math.round((p.spent / (p.spent + p.remaining)) * 100)}%"></i></div><div class="small">עשית ${hoursText(p.spent)} · נשאר ${hoursText(p.remaining)}</div>` : "";
@@ -675,8 +686,8 @@
     const first = plan.today[0];
     const c = first && byId[first.courseId];
     const body = first
-      ? `<div class="small">עכשיו · ${hoursText(first.hours)}${first.start ? " · " + range(first.start, first.end) : ""}</div><h2>${esc(first.title)}</h2>
-         <div class="small">${[cname(first.courseId), first.reason].filter(Boolean).map(esc).join(" · ")}</div>${progressControls(first)}`
+      ? `<div class="small">עכשיו${first.start ? " · " + range(first.start, first.end) : ""}</div><h2>${esc(first.title)}</h2>
+         <div class="small">${[cname(first.courseId), first.reason].filter(Boolean).map(esc).join(" · ")}</div>${taskChips(first)}${progressControls(first)}`
       : plan.week.length ? `<h2>${plan.capacity ? "אין משימה מתוכננת להיום" : "אין זמן פנוי היום"}</h2><div class="small">משימות שמחכות בהמשך השבוע: ${plan.week.length}</div>`
       : `<h2>הכול סגור</h2><div class="small">אין משימות דחופות לשבוע הקרוב</div>`;
     return `<div class="today-hero" style="${paint(c ? c.color : "var(--accent)")}">${body}</div>`;
@@ -685,16 +696,12 @@
   // היום שלך: שורה לכל דבר לפי שעה. שיעור מלא, זמן לעבודה מקווקו, וחזרות מאותו קורס מקובצות
   function dayTimeline(todays, plan) {
     const work = plan.today.filter((t) => t.start);
-    const reviews = {};
-    for (const t of work) if (t.kind === "review") (reviews[t.courseId] = reviews[t.courseId] || []).push(t);
-    const grouped = new Set(Object.values(reviews).filter((g) => g.length > 1).flat().map((t) => t.id));
     const workRow = (t) => ({ kind: "tl-work", start: t.start, end: t.end, title: t.title, note: cname(t.courseId), color: ccolor(t.courseId), id: t.id, done: doneLabel(t) });
     const blocks = [
       ...todays.filter((x) => !x.cancelled).map((x) => ({ kind: "tl-class", start: x.start, end: x.end, title: x.course.short + " · " + L.SESSION_LABEL[x.session.type], note: x.session.location || "", color: x.course.color })),
       ...L.shownBusy(calendarBusyToday(todays), todays.filter((x) => !x.cancelled)).map((x) => ({ kind: "tl-busy", start: x.start, end: x.end, title: "תפוס ביומן", note: "", color: "#8a8794" })),
       ...makeupsOn(todayIso).map((m) => ({ kind: "tl-class", start: m.start, end: m.end, title: m.title, note: m.place, color: ccolor(m.courseId) })),
-      ...work.filter((t) => !grouped.has(t.id)).map(workRow),
-      ...Object.entries(reviews).filter(([, g]) => g.length > 1).map(([cid, g]) => ({ kind: "tl-work", start: g[0].start, end: g[g.length - 1].end, title: g.length + " חזרות", note: cname(cid), color: ccolor(cid), group: g.map(workRow) })),
+      ...work.map(workRow),
     ].sort((x, y) => x.start.localeCompare(y.start));
     if (!blocks.length) return "";
     const hm = now.toTimeString().slice(0, 5);
@@ -702,9 +709,7 @@
     const text = (b) => `<span class="tl-text"><b>${esc(b.title)}</b><small>${b.note ? esc(b.note) + " · " : ""}${range(b.start, b.end)}</small></span>`;
     const row = (b) => {
       const cls = `tl-ev ${b.kind}${b.start <= hm && hm < b.end ? " live" : ""}`;
-      const body = b.group
-        ? `<details class="${cls}" style="${paint(b.color)}" ${foldAttr("reviews|" + b.note)}><summary>${text(b)}</summary>${b.group.map((i) => `<div class="tl-sub">${text(i)}${check(i)}</div>`).join("")}</details>`
-        : `<div class="${cls}" style="${paint(b.color)}">${text(b)}${check(b)}</div>`;
+      const body = `<div class="${cls}" style="${paint(b.color)}">${text(b)}${check(b)}</div>`;
       return `<li><span class="tl-time">${b.start}</span>${body}</li>`;
     };
     return `<ol class="timeline">${blocks.map(row).join("")}</ol>`;

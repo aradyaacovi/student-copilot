@@ -125,8 +125,6 @@ main { padding: 18px 30px 30px; flex: 1; }
 .focus-actions { display: flex; gap: 8px; margin-top: 18px; }
 .focus .btn { background: #fff; color: var(--ink); box-shadow: none; }
 .focus .btn.ghost { background: rgba(255, 255, 255, .16); color: #fff; border-color: transparent; }
-.focus-dur { margin-top: 20px; font: 600 2.6rem/1 var(--num); letter-spacing: -2px; }
-.focus-dur span { font: 500 .78rem var(--font); letter-spacing: 0; opacity: .8; }
 
 .focus-rest { background: rgba(0, 0, 0, .16); padding: 18px 24px 26px; border-radius: 22px 22px 0 0; }
 .focus-head { display: flex; justify-content: space-between; font-size: .78rem; font-weight: 600; letter-spacing: 1px; margin-bottom: 12px; }
@@ -304,7 +302,6 @@ code.uid { display: block; direction: ltr; text-align: left; padding: 8px 12px; 
   .focus { position: static; height: auto; order: -1; border-radius: 0 0 20px 20px; }
   .focus-now { padding: 20px 18px 18px; }
   .focus-title { font-size: 1.5rem; }
-  .focus-dur { font-size: 2rem; margin-top: 14px; }
   .focus-rest { padding: 16px 18px 20px; }
   .work { padding-bottom: 72px; }
   .top { padding: 18px 16px 4px; }
@@ -374,12 +371,10 @@ button.chip::after, button.link.sm::after { content: ""; position: absolute; ins
   /* בנייד הפאנל הוא משימה אחת בלבד: ציר הזמן והמספרים כבר מופיעים מתחתיו, ובלי זה הוא תפס 70% מהמסך */
   .focus-rest { display: none; }
   .focus-now { padding-top: calc(16px + env(safe-area-inset-top)); }
-  .focus-dur { display: none; }
   .rail-foot [data-action=theme] { display: none; }
   .rail button { min-height: 52px; }
   .rail button span { font-size: .68rem; }
   body:not([data-view=today]) .focus-now { padding-bottom: 14px; }
-  body:not([data-view=today]) .focus-dur { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
@@ -577,15 +572,10 @@ a.btn, label.btn { display: inline-flex; align-items: center; justify-content: c
 .timeline li { display: flex; align-items: flex-start; gap: 10px; padding: 4px 0; }
 .tl-time { width: 42px; flex: none; padding-top: 12px; color: var(--muted); font: 500 .76rem var(--num); }
 .tl-ev { flex: 1; min-width: 0; box-sizing: border-box; border-radius: 14px; padding: 8px 11px; min-height: 48px; }
-div.tl-ev, .tl-ev summary, .tl-sub { display: flex; align-items: center; gap: 8px; }
+div.tl-ev { display: flex; align-items: center; gap: 8px; }
 .tl-ev.tl-class, .tl-ev.tl-busy { background: color-mix(in srgb, var(--c) 22%, var(--card)); color: var(--ink); border-inline-start: 4px solid var(--c); }
 .tl-ev.tl-work { background: color-mix(in srgb, var(--c) 10%, var(--card)); border: 1.5px dashed var(--c); }
 .tl-ev.live { box-shadow: 0 0 0 2px var(--accent); }
-details.tl-ev summary { cursor: pointer; list-style: none; min-height: 32px; }
-details.tl-ev summary::-webkit-details-marker { display: none; }
-details.tl-ev summary::after { content: ""; width: 7px; height: 7px; border-inline-end: 2px solid var(--muted); border-block-end: 2px solid var(--muted); transform: rotate(45deg); }
-details.tl-ev[open] summary::after { transform: rotate(-135deg); }
-.tl-sub { border-top: 1px solid var(--line); min-height: 48px; }
 .tl-text { flex: 1; min-width: 0; line-height: 1.25; }
 .tl-text b { display: block; font-size: .88rem; font-weight: 600; }
 .tl-text small { display: block; font-size: .74rem; color: var(--muted); }
@@ -593,6 +583,9 @@ details.tl-ev[open] summary::after { transform: rotate(-135deg); }
 /* phone: outside today the "now" panel is one line, so the screen you asked for comes first */
 @media (max-width: 1080px) {
   body:not([data-view=today]) .focus-now { display: flex; align-items: center; gap: 10px; box-sizing: border-box; min-height: calc(64px + env(safe-area-inset-top)); padding-bottom: 10px; padding-inline: 16px 122px; }
-  body:not([data-view=today]) .focus-now :is(.focus-course, .focus-why, .focus-actions) { display: none; }
+  body:not([data-view=today]) .focus-now :is(.focus-course, .focus-why, .focus-actions, .why-chips) { display: none; }
   body:not([data-view=today]) .focus-title { margin: 0; font-size: 1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 }
+.why-chips { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 10px 0 0; padding: 0; }
+.why-chips li { display: flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 99px; border: 1px solid color-mix(in srgb, currentColor 35%, transparent); font-size: .78rem; font-weight: 600; white-space: nowrap; }
+.why-chips .ic { width: 14px; height: 14px; }
