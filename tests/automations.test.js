@@ -136,6 +136,33 @@ test("מייל: שם קורס, שולח של קורס או מילה של עבו�
   for (const from of ["noreply@moodle.bgu.ac.il", '"מרצה לדוגמה" <x@bgu.ac.il>']) assert.equal(Email.isNoise({ ...ad, from }, DATA), false, from);
 });
 
+// נוסחים מומצאים.
+test("מייל בלי מודל: הודעת פרסום עם תאריך כלשהו לא הופכת להגשה או למבחן", () => {
+  const announcements = [
+    ["סטטיסטיקה: פרסום עבודה", "העבודה פורסמה ב-12.11.\nאת ההנחיות להגשה תמצאו במודל."],
+    ["סטטיסטיקה: הודעות על הפרויקט", "בהרצאה מ-22.11 נדבר על הפרויקט. פרטים על ההגשה בהמשך."],
+    ["סטטיסטיקה: תרגולים ועבודות בית", "התרגול של 23.11 יעסוק בעבודות. הגשה בזוגות."],
+    ["סטטיסטיקה: לקראת המבחן", "לקראת המבחן, התרגול ב-23.11 יהיה תרגול חזרה."],
+  ];
+  for (const [subject, text] of announcements) {
+    const { a, it } = syn(subject, text);
+    assert.equal(a.events.length, 0, subject);
+    assert.ok(!it || it.type === "cancelled" || it.type === "moved" || it.type === "extra" || it.date === "", subject);
+  }
+});
+test("מייל בלי מודל: תאריך שצמוד לניסוח של מועד כן נקלט כהגשה או כבוחן", () => {
+  const real = [
+    ["סטטיסטיקה: תרגיל 3", "פורסם ב-12.11. להגיש עד 30.11", "submission", "2026-11-30"],
+    ["סטטיסטיקה: תרגיל 3", "מועד ההגשה:\n30.11", "submission", "2026-11-30"],
+    ["סטטיסטיקה: תזכורת", "30.11 – מועד אחרון להגשה", "submission", "2026-11-30"],
+    ["סטטיסטיקה: בוחן", "הבוחן יתקיים ב-2.12 בשעת ההרצאה", "exam", "2026-12-02"],
+  ];
+  for (const [subject, text, kind, date] of real) {
+    const { a } = syn(subject, text);
+    assert.deepEqual(a.events.map((x) => [x.kind, x.date]), [[kind, date]], text);
+  }
+});
+
 test("בקשה ל-Claude: מודל, פלט מובנה, fallback", () => {
   const r = Email.buildRequest(mail, DATA, L);
   assert.equal(r.model, "claude-opus-5-5");
