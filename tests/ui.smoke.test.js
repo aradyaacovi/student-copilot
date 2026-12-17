@@ -285,6 +285,18 @@ async function scenarios() {
     noErrors();
   });
 
+  await test("'seen it all' on a course page can be undone", async () => {
+    await open(PIN);
+    await click('.rail nav [data-tab="courses"]');
+    await click("#view [data-course]");
+    if (await evaluate(`!document.querySelector("#view [data-seenall]")`)) await click('#view [data-ctab="seen"]');
+    await click("#view [data-seenall]");
+    await until(() => evaluate(`!document.querySelector("#view [data-seenall]")`), "marked");
+    await click("#toast .undo");
+    await until(() => evaluate(`!!document.querySelector("#view [data-seenall]")`), "restored");
+    noErrors();
+  });
+
   await test("no personal data and no cloud: the app opens with sample data", async () => {
     await open(PIN);
     ok(await evaluate(`!document.getElementById("banner").hidden`), "sample-data banner missing");
