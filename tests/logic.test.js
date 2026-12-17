@@ -873,3 +873,14 @@ test("shownBusy: אירוע יומן באותן שעות של שיעור בקמ�
   const out = L.shownBusy([{ start: "09:00", end: "12:00" }, { start: "14:00", end: "15:00" }], sessions);
   assert.deepEqual(out.map((b) => b.start), ["14:00"]);
 });
+
+test("applyPlanned: ״היום״ מציג את השעות ששובצו ולא מזיז אותן", () => {
+  const item = (id, hours) => ({ id, courseId: "a" + id, hours });
+  const plan = { today: [item("lec", 2), item("moved", 1), item("free", 1)], week: [item("hw", undefined)], later: [], planned: 4 };
+  const planned = { hw: { date: "2026-11-17", start: "13:00", end: "15:00" }, lec: { date: "2026-11-17", start: "15:00", end: "17:00" }, moved: { date: "2026-11-19", start: "10:00", end: "11:00" } };
+  const out = L.applyPlanned(plan, planned, "2026-11-17");
+  assert.deepEqual(out.week.map((x) => x.id), ["moved"]);
+  const slots = L.assignSlots(out.today, { now: new Date(2026, 10, 17, 12, 0), dayEnd: "19:30" });
+  const at = Object.fromEntries(slots.map((x) => [x.id, x.start]));
+  assert.deepEqual(at, { lec: "15:00", free: "12:00", hw: "13:00" });
+});

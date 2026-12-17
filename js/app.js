@@ -519,6 +519,7 @@
     const capacity = L.freeHoursToday(todays, now, data.semester.dayEnd, Number(state.dailyHours) || 4, busy);
     const plan = L.buildPlan(planItems(), now, { capacity, hoursPerDay: Math.max(1, (Number(state.dailyHours) || 4) - 1), paceMult: L.paceMultipliers(state.effortLog) });
     // שעות בפועל: מוסיפות start/end לכל פריט, בלי לשנות את הסדר
+    Object.assign(plan, L.applyPlanned(plan, state.planned, todayIso));
     plan.today = L.assignSlots(plan.today, { now, dayEnd: data.semester.dayEnd, sessions: todays, busy, reserved: L.movedReserved(remote.blocks, todayIso) });
     logTodaysPlan(plan);
     return { todays, plan };
