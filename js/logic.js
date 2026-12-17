@@ -1382,6 +1382,61 @@
     return out;
   }
 
+  // ---------- חלופות למפגש שהוחמץ, לפי קטלוג הקורסים ----------
+  // הקטלוג מגיע מאתר חיצוני: בודקים כל שדה, ומה שלא תקין נזרק
+  const catalogSemester = (start) => { const d = parseDate(start); return d.getMonth() >= 7 ? d.getFullYear() + 1 + "-1" : d.getFullYear() + "-2"; };
+
+  function catalogMeetings(cat) {
+    const out = [], TIME = /^([01]?\d|2[0-3]):[0-5]\d$/;
+    const typeOf = (t) => (/^שעור|^שיעור|^הרצאה/.test(t) ? "lecture" : /^תרגיל|^תרגול/.test(t) ? "tutorial" : /^סדנה/.test(t) ? "workshop" : null);
+    const walk = (g) => {
+      const type = typeOf(String((g && g.type) || ""));
+      for (const m of (g && Array.isArray(g.meetings) ? g.meetings : [])) {
+        // בקטלוג 1 = יום ראשון, באפליקציה 0
+        const day = Number(m && m.day) - 1;
+        if (!type || !(day >= 0 && day <= 6) || !TIME.test(m.start) || !TIME.test(m.end)) continue;
+        out.push({ type, group: Number(g.n) || 0, day, start: m.start.padStart(5, "0"), end: m.end.padStart(5, "0"), place: String(m.place || ""), lecturer: String(g.lecturer || "") });
+      }
+      for (const s of (g && Array.isArray(g.subs) ? g.subs : [])) walk(s);
+    };
+    ((cat && Array.isArray(cat.groups)) ? cat.groups : []).forEach(walk);
+    return out;
+  }
+
+  // הקבוצות האחרות מאותו סוג בשבעת הימים הקרובים. שעה שזהה לשעה שלך לא מוצעת
+  function makeupOptions(meetings, own, type, now, semester, takenOn) {
+    const nowMin = now.getHours() * 60 + now.getMinutes(), today = iso(now);
+    const mine = (own || []).filter((s) => s.type === type);
+    const skip = new Set((semester && semester.noStudyDates) || []);
+    const saturday = iso(addDays(now, 6 - now.getDay()));
+    const out = [];
+    for (const m of meetings) {
+      if (m.type !== type || mine.some((s) => s.day === m.day && s.start.padStart(5, "0") === m.start)) continue;
+      let date = iso(addDays(now, (m.day - now.getDay() + 7) % 7));
+      if (date === today && hmMin(m.start) <= nowMin) date = iso(addDays(now, 7));
+      if (skip.has(date) || (semester && semester.end && date > semester.end)) continue;
+      // חפיפה לשיעור או לאירוע אחר שלך: מוצע עדיין, עם אזהרה ואחרי מה שפנוי
+      const hit = (takenOn ? takenOn(date) : []).find((x) => hmMin(x.start) < hmMin(m.end) && hmMin(m.start) < hmMin(x.end));
+      out.push({ ...m, date, thisWeek: date <= saturday, clash: hit ? hit.label || "אירוע אחר" : null });
+    }
+    return out.sort((a, b) => Number(!!a.clash) - Number(!!b.clash) || (a.date + a.start).localeCompare(b.date + b.start));
+  }
+
+  // חלונות פנויים לצפייה בהקלטה: אחד ביום, בימים א׳–ה׳
+  function freeSlots(o, count) {
+    const out = [], need = o.minutes, endOfDay = hmMin(o.dayEnd || "19:30");
+    const hm = (v) => String(Math.floor(v / 60)).padStart(2, "0") + ":" + String(v % 60).padStart(2, "0");
+    for (let i = 0; i < 7 && out.length < count; i++) {
+      const d = addDays(o.now, i), date = iso(d);
+      if (d.getDay() > 4) continue;
+      let from = i ? 8 * 60 : Math.max(8 * 60, Math.ceil((o.now.getHours() * 60 + o.now.getMinutes()) / 30) * 30);
+      const taken = o.takenOn(date).map((x) => [hmMin(x.start), hmMin(x.end)]).sort((a, b) => a[0] - b[0]);
+      for (const [s, e] of taken) { if (s - from >= need) break; from = Math.max(from, e); }
+      if (from + need <= endOfDay) out.push({ date, start: hm(from), end: hm(from + need) });
+    }
+    return out;
+  }
+
   // ---------- שליפה מהירה: תשובה לשאלה מתוך הנתונים בלבד ----------
   // בלי מודל שפה ובלי רשת. מה שלא ידוע – נאמר שלא ידוע, ולא מנחשים.
   const plainText = (t) => String(t || "").toLowerCase().replace(/['"׳״]/g, "").replace(/[^0-9a-zא-ת.]+/g, " ").trim();
@@ -1417,7 +1472,12 @@
     const nameOf = (id) => { const c = courses.find((x) => x.id === id); return c ? c.short || c.name : ""; };
     const list = course ? [course] : courses;
     const has = (re) => re.test(q);
-    const reply = (title, lines, courseId) => ({ title, lines: lines || [], courseId: courseId || (course && course.id) || null });
+    // rows ו-big הם אותה תשובה במבנה שהמסך יודע לעצב; lines הוא הנוסח המלא
+    const reply = (title, lines, courseId, extra) => ({ title, lines: lines || [], courseId: courseId || (course && course.id) || null, ...extra });
+    const relative = (date) => { const d = daysUntil(date, now); return d === 0 ? "היום" : d === 1 ? "מחר" : d < 0 ? "עבר לפני " + -d + " ימים" : "בעוד " + d + " ימים"; };
+    const marks = (d) => [d.weight > 0 ? d.weight + "% מהציון" : "", ctx.done && ctx.done[d.id] ? "סומן שבוצע" : ctx.planned && ctx.planned[d.id] ? "שובץ ל-" + fmt(ctx.planned[d.id].date) + " " + ctx.planned[d.id].start : ""];
+    const deadlineRow = (d) => ({ courseId: d.courseId, text: nameOf(d.courseId) + " · " + d.title, side: fmt(d.date), sub: [relative(d.date), ...marks(d)].filter(Boolean).join(" · ") });
+    const sessionRow = (x) => ({ courseId: x.course.id, text: (x.course.short || x.course.name) + " · " + SESSION_LABEL[x.session.type], side: x.start, sub: x.session.location || "" });
     const when = (date) => { const d = daysUntil(date, now); return fmtLong(date) + " · " + (d === 0 ? "היום" : d === 1 ? "מחר" : d < 0 ? "עבר לפני " + -d + " ימים" : "בעוד " + d + " ימים"); };
     const deadlineLine = (d) => [d.title + (course ? "" : " (" + nameOf(d.courseId) + ")"), when(d.date), d.weight > 0 ? d.weight + "% מהציון" : "",
       ctx.done && ctx.done[d.id] ? "סומן שבוצע" : ctx.planned && ctx.planned[d.id] ? "שובץ ל-" + fmt(ctx.planned[d.id].date) + " " + ctx.planned[d.id].start : ""].filter(Boolean).join(" · ");
@@ -1461,15 +1521,16 @@
 
     if (!deadlineWords && has(/היום|מחר|השבוע/)) {
       const days = has(/השבוע/) ? 7 : 1, from = has(/מחר/) && !has(/השבוע/) ? 1 : 0;
-      const lines = [];
+      const lines = [], rows = [];
       for (let i = from; i < from + days; i++) {
         const date = iso(addDays(now, i));
         if (days === 1) sessionsOnDate(list, ctx.semester, date).filter((x) => !/** @type {any} */ (x).cancelled).sort((a, b) => a.start.localeCompare(b.start))
-          .forEach((x) => lines.push(x.start + " " + (x.course.short || x.course.name) + " · " + SESSION_LABEL[x.session.type] + (x.session.location ? " · " + x.session.location : "")));
-        (ctx.deadlines || []).filter((d) => d.date === date && !d.moedB && (!course || d.courseId === course.id)).forEach((d) => lines.push(deadlineLine(d)));
+          .forEach((x) => { lines.push(x.start + " " + (x.course.short || x.course.name) + " · " + SESSION_LABEL[x.session.type] + (x.session.location ? " · " + x.session.location : "")); rows.push(sessionRow(x)); });
+        if (days === 1) (ctx.makeups || []).filter((m) => m.date === date && (!course || m.courseId === course.id)).forEach((m) => { lines.push(m.start + " " + m.title); rows.push({ courseId: m.courseId, text: m.title, side: m.start, sub: m.place || "" }); });
+        (ctx.deadlines || []).filter((d) => d.date === date && !d.moedB && (!course || d.courseId === course.id)).forEach((d) => { lines.push(deadlineLine(d)); rows.push(deadlineRow(d)); });
       }
       const label = days === 7 ? "בשבוע הקרוב" : from ? "מחר" : "היום";
-      return reply(lines.length ? label : label + " אין שיעורים או מועדים", lines);
+      return reply(lines.length ? label : label + " אין שיעורים או מועדים", lines, null, { rows });
     }
 
     if (deadlineWords || has(/מתי/)) {
@@ -1484,7 +1545,10 @@
       const ahead = items.filter((d) => daysUntil(d.date, now) >= 0);
       const shown = (ahead.length ? ahead : items.slice(-1)).slice(0, num || exam ? 2 : 3);
       if (!shown.length) return reply("לא מצאתי מועד כזה בנתונים", ["אם הוא קיים, אפשר להוסיף אותו במסך המשימות."]);
-      return reply(shown.length === 1 ? "מצאתי" : "המועדים הקרובים", shown.map(deadlineLine), shown.length === 1 ? shown[0].courseId : null);
+      const one = shown.length === 1 ? shown[0] : null;
+      return reply(one ? "מצאתי" : "המועדים הקרובים", shown.map(deadlineLine), one ? one.courseId : null, one
+        ? { big: relative(one.date), head: nameOf(one.courseId) + " · " + one.title, foot: [fmtLong(one.date), ...marks(one)].filter(Boolean).join(" · ") }
+        : { rows: shown.map(deadlineRow) });
     }
 
     return reply("לא הבנתי את השאלה", ["אפשר לשאול על מועדים, מפגשים, ציונים, מה יש היום או מה להשלים."]);
@@ -1503,6 +1567,7 @@
     exportRows, toCsv, semesterWeekOf,
   };
   api.lookup = lookup;
+  Object.assign(api, { hmMin, catalogSemester, catalogMeetings, makeupOptions, freeSlots });
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Logic = api;
 })(typeof window !== "undefined" ? window : globalThis);

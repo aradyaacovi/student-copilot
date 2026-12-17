@@ -544,11 +544,24 @@ input.round:checked::after { content: "✓"; color: #17151f; font-size: 14px; fo
 }
 
 /* ---------- שאלה מהירה ---------- */
-.chat { max-width: 620px; margin-inline: auto; }
-.chat-log { display: grid; gap: 10px; margin-bottom: 14px; }
-.chat-q { justify-self: start; background: var(--accent-soft); border-radius: 16px; padding: 8px 14px; max-width: 85%; }
-.chat-a { justify-self: end; background: var(--card); border-inline-start: 5px solid var(--c); border-radius: 16px; padding: 10px 14px; max-width: 92%; box-shadow: var(--shadow); }
-.chat-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
-.chat-chips button { font: inherit; font-size: .85rem; color: var(--ink); background: none; border: 1px solid var(--line); border-radius: 99px; padding: 7px 14px; cursor: pointer; }
-.chat-form { display: flex; gap: 8px; }
-.chat-form input { flex: 1; min-width: 0; }
+.chat { max-width: 620px; margin-inline: auto; display: flex; flex-direction: column; min-height: calc(100dvh - 230px); }
+.chat-log { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: 12px; padding-bottom: 12px; }
+.chat-hello { text-align: center; margin: auto; max-width: 280px; }
+.chat-q { align-self: flex-start; max-width: 85%; background: var(--accent); color: #fff; font-weight: 500; border-radius: 18px; border-start-start-radius: 4px; padding: 9px 14px; }
+.chat-a { align-self: flex-end; width: 88%; background: var(--card); border-radius: 18px; border-end-end-radius: 4px; padding: 12px 14px; box-shadow: var(--shadow); }
+.chat-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+.chat-row:first-of-type { margin-top: 6px; }
+.chat-row bdi { font-family: var(--num); white-space: nowrap; }
+.chat-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--c); margin-inline-end: 6px; }
+.chat-big { font-size: 1.8rem; font-weight: 800; margin: 2px 0; }
+.chat-bar { position: sticky; bottom: 0; z-index: 5; background: var(--bg); padding: 8px 0; }
+.chat-chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin-bottom: 8px; }
+.chat-chips button { flex: none; font: inherit; font-size: .82rem; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 99px; padding: 8px 13px; cursor: pointer; }
+.chat-form { display: flex; gap: 8px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 99px; padding: 5px; padding-inline-start: 16px; }
+.chat-form input { flex: 1; min-width: 0; border: 0; background: none; color: inherit; font: inherit; padding: 6px 0; }
+.chat-form button { flex: none; width: 38px; height: 38px; border-radius: 50%; border: 0; background: var(--accent); color: #fff; font-size: 1.1rem; font-weight: 800; cursor: pointer; }
+@media (max-width: 1080px) { .chat-bar { bottom: calc(68px + env(safe-area-inset-bottom)); } }
+
+/* ---------- פספסת מפגש ---------- */
+.makeup { border-bottom: 1px solid var(--line); padding-bottom: 12px; margin-bottom: 12px; }
+.makeup h4 { margin: 12px 0 4px; }

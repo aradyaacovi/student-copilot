@@ -6,7 +6,7 @@
 
   // ---------- state ----------
   const state = Object.assign(
-    { seen: {}, done: {}, reviewed: {}, grades: {}, tasks: [], notes: {}, moodle: { at: null, grades: {} }, previous: null, dataOverride: null, target: 85, assume: 85, tab: "today", theme: "auto", reviews: true, courseId: null, snooze: {}, dailyHours: 4, questions: {}, planned: {}, known: null, groups: {}, weights: {}, progress: {} },
+    { seen: {}, done: {}, reviewed: {}, grades: {}, tasks: [], notes: {}, moodle: { at: null, grades: {} }, previous: null, dataOverride: null, target: 85, assume: 85, tab: "today", theme: "auto", reviews: true, courseId: null, snooze: {}, dailyHours: 4, questions: {}, planned: {}, known: null, groups: {}, weights: {}, progress: {}, makeups: [], preferRec: {} },
     new URLSearchParams(location.search).has("demo") ? {} : JSON.parse(localStorage.getItem(STORE) || "{}")
   );
   if (new URLSearchParams(location.search).has("demo") && window.SAMPLE_DATA.demoState) Object.assign(state, JSON.parse(JSON.stringify(window.SAMPLE_DATA.demoState)));
@@ -132,7 +132,7 @@
   // ---------- cloud (Supabase) ----------
   const cfg = window.COPILOT_CONFIG || {};
   const cloud = { client: null, user: null, status: "off", error: "" };
-  const STATE_KEYS = ["snooze", "dailyHours", "seen", "done", "reviewed", "grades", "tasks", "notes", "moodle", "previous", "target", "assume", "reviews", "log", "calWrite", "effortLog", "questions", "planned", "known", "groups", "weights", "progress"];
+  const STATE_KEYS = ["snooze", "dailyHours", "seen", "done", "reviewed", "grades", "tasks", "notes", "moodle", "previous", "target", "assume", "reviews", "log", "calWrite", "effortLog", "questions", "planned", "known", "groups", "weights", "progress", "makeups", "preferRec"];
 
   async function cloudInit() {
     if (DEMO || !cfg.supabaseUrl || !cfg.supabaseAnonKey) return;
@@ -437,9 +437,85 @@
     }
     return items;
   }
+  const makeupsOn = (date) => (state.makeups || []).filter((m) => m.date === date);
+  // כל מה שתפוס ביום: שיעורים בקמפוס, אירועים מהיומן, שיבוצים והשלמות
+  function takenOn(date) {
+    const cal = L.syncHealth(remote.sync, now).items.find((i) => i.source === "5-calendar-sync");
+    const sessions = L.sessionsOnDate(courses, data.semester, date).filter((x) => !x.cancelled && !x.session.recorded && !x.session.online);
+    const busy = cal && cal.status === "ok" ? remote.busy.filter((r) => r.date === date).map(L.busyFromRow).filter((b) => !b.study) : [];
+    return [
+      ...sessions.map((x) => ({ start: x.start, end: x.end, label: (x.course.short || x.course.name) + " · " + L.SESSION_LABEL[x.session.type] })),
+      ...L.dropSessionEchoes(busy, sessions).map((x) => ({ start: x.start, end: x.end, label: "אירוע ביומן" })),
+      ...Object.values(state.planned).filter((p) => p.date === date).map((p) => ({ start: p.start, end: p.end, label: "זמן ששיבצת" })),
+      ...makeupsOn(date).map((m) => ({ start: m.start, end: m.end, label: m.title })),
+    ];
+  }
+
+  // ---------- פספסת מפגש: קבוצות אחרות מהקטלוג, או הקלטה ----------
+  // הקטלוג: מתכנן המערכת של סטודנטים מבן-גוריון. נשלח אליו רק מספר הקורס, והתשובה נשמרת בדפדפן ליום
+  const CATALOG = "https://plan-schedule.github.io/bgu-schedule/";
+  const CATALOG_KEY = "studentCopilot.catalog";
+  let catalog = {}, makeup = null, offers = [];
+  try { catalog = JSON.parse(localStorage.getItem(CATALOG_KEY)) || {}; } catch (e) { catalog = {}; }
+  const catalogKey = (c) => L.catalogSemester(data.semester.start) + "/" + c.code;
+  const hasCatalog = (c) => /^\d{3}-\d-\d{4}$/.test(c.code || "");
+
+  async function loadCatalog(c) {
+    const key = catalogKey(c), have = catalog[key];
+    if (have && Date.now() - have.at < 864e5) return;
+    if (DEMO) return;
+    try {
+      const res = await fetch(CATALOG + "data/" + catalogKey(c).replace("/", "/c/") + ".json");
+      if (!res.ok) throw new Error(res.status);
+      catalog[key] = { at: Date.now(), meetings: L.catalogMeetings(await res.json()) };
+      try { localStorage.setItem(CATALOG_KEY, JSON.stringify(catalog)); } catch (e) { /* אין מקום: נשאר בזיכרון */ }
+    } catch (e) {
+      if (!have) catalog[key] = { at: 0, meetings: [], failed: true };
+    }
+    render();
+  }
+
+  function makeupBox(c) {
+    const types = [...new Set((c.sessions || []).map((s) => s.type))];
+    if (!hasCatalog(c) || !types.length) return "";
+    const mine = (state.makeups || []).filter((m) => m.courseId === c.id && m.date >= todayIso);
+    const open = makeup && makeup.courseId === c.id ? makeup.type : null;
+    let body = "";
+    offers = [];
+    if (open) {
+      const cat = catalog[catalogKey(c)];
+      const own = c.sessions.find((s) => s.type === open);
+      const minutes = L.hmMin(own.end) - L.hmMin(own.start);
+      const recs = L.freeSlots({ now, minutes, dayEnd: data.semester.dayEnd, takenOn }, 3);
+      const when = (x) => `${L.fmtLong(x.date).replace("יום ", "")} <bdi dir="ltr">${x.start}–${x.end}</bdi>`;
+      const offer = (x, kind, head, note) => `<div class="dash-row"><div><b>${head}</b><div class="small muted">${note}</div></div><span class="spacer"></span><button class="btn ghost" data-mkadd="${offers.push({ ...x, kind, courseId: c.id, type: open }) - 1}">לשבץ</button></div>`;
+      const groups = cat ? L.makeupOptions(cat.meetings, c.sessions, open, now, data.semester, takenOn) : [];
+      const groupRows = !cat ? `<p class="small muted">${DEMO ? "בהדגמה אין קטלוג קורסים." : "טוען את הקבוצות…"}</p>`
+        : cat.failed ? `<p class="small warn">לא הצלחתי להביא את הקבוצות. אפשר לנסות שוב מאוחר יותר.</p>`
+        : groups.length ? groups.map((g) => offer(g, "group", when(g) + (g.thisWeek ? "" : " · בשבוע הבא"), `קבוצה ${g.group} · ${esc(g.lecturer)} · ${esc(g.place)}${g.clash ? `<div class="warn">חופף ל${esc(g.clash)}</div>` : ""}`)).join("")
+        : `<p class="small muted">אין קבוצה אחרת בשבעת הימים הקרובים.</p>`;
+      const recRows = `<h4>צפייה בהקלטה</h4>${recs.map((r) => offer(r, "rec", when(r), "חלון פנוי")).join("") || `<p class="small muted">לא נשאר חלון פנוי השבוע.</p>`}`;
+      const prefer = !!(state.preferRec || {})[c.id];
+      body = (prefer ? recRows + `<h4>קבוצות אחרות</h4>` + groupRows : `<h4>קבוצות אחרות</h4>` + groupRows + recRows)
+        + `<label class="small"><input type="checkbox" data-preferrec="${c.id}" ${prefer ? "checked" : ""}> בקורס הזה אני מעדיפה הקלטה</label>
+        <p class="small muted">הקבוצות לפי <a href="${CATALOG}" target="_blank" rel="noopener">מתכנן המערכת של סטודנטים מבן-גוריון</a>. כדאי לוודא לפני שמגיעים.</p>`;
+    }
+    return `<div class="makeup">${mine.map((m) => `<div class="dash-row"><span>✓ ${esc(m.title)} · ${L.fmt(m.date)} <bdi dir="ltr">${esc(m.start)}</bdi></span><span class="spacer"></span><button class="link small" data-mkdel="${esc(m.id)}">לבטל</button></div>`).join("")}
+      <p class="small"><b>פספסת מפגש?</b></p>
+      <div class="chips">${types.map((t) => `<button data-makeup="${t}" data-mkcourse="${c.id}" class="${open === t ? "active" : ""}" aria-expanded="${open === t}">${L.SESSION_LABEL[t]}</button>`).join("")}</div>${body}</div>`;
+  }
+
+  function addMakeup(o) {
+    const id = [o.courseId, o.type, o.date, o.start].join("|");
+    const title = (o.kind === "rec" ? "הקלטה: " : "השלמה: ") + byId[o.courseId].short + " · " + L.SESSION_LABEL[o.type];
+    state.makeups = (state.makeups || []).filter((m) => m.id !== id && m.date >= todayIso);
+    state.makeups.push({ id, courseId: o.courseId, date: o.date, start: o.start, end: o.end, title, place: o.place || "" });
+    makeup = null;
+  }
+
   function currentPlan() {
     const todays = L.sessionsOnDate(courses, data.semester, todayIso);
-    const busy = calendarBusyToday(todays);
+    const busy = [...calendarBusyToday(todays), ...makeupsOn(todayIso)];
     const capacity = L.freeHoursToday(todays, now, data.semester.dayEnd, Number(state.dailyHours) || 4, busy);
     const plan = L.buildPlan(planItems(), now, { capacity, hoursPerDay: Math.max(1, (Number(state.dailyHours) || 4) - 1), paceMult: L.paceMultipliers(state.effortLog) });
     // שעות בפועל: מוסיפות start/end לכל פריט, בלי לשנות את הסדר
@@ -578,6 +654,7 @@
     const blocks = [
       ...todays.filter((x) => !x.cancelled).map((x) => ({ kind: "tl-class", start: x.start, end: x.end, title: x.course.short + " · " + L.SESSION_LABEL[x.session.type], note: x.session.location || "", color: x.course.color })),
       ...calendarBusyToday(todays).map((x) => ({ kind: "tl-busy", start: x.start, end: x.end, title: "תפוס ביומן", note: "", color: "#8a8794" })),
+      ...makeupsOn(todayIso).map((m) => ({ kind: "tl-class", start: m.start, end: m.end, title: m.title, note: m.place, color: ccolor(m.courseId) })),
       ...plan.today.filter((t) => t.start).map((t) => ({ kind: "tl-work", start: t.start, end: t.end, title: t.title, note: cname(t.courseId), color: ccolor(t.courseId), id: t.id, done: doneLabel(t) })),
     ];
     if (!blocks.length) return "";
@@ -697,7 +774,7 @@
     return L.suggestWeek(list, {
       now, dayEnd: data.semester.dayEnd, perDay: Number(state.dailyHours) || 4, planned: state.planned, repeat,
       sessionsOn: (d) => L.sessionsOnDate(courses, data.semester, d),
-      busyOn: (d) => (cal && cal.status === "ok" ? remote.busy.filter((r) => r.date === d).map(L.busyFromRow) : []),
+      busyOn: (d) => [...(cal && cal.status === "ok" ? remote.busy.filter((r) => r.date === d).map(L.busyFromRow) : []), ...makeupsOn(d)],
     });
   }
   const planButton = (it, date, label) => `<a class="btn sm" data-planlink="${esc(it.id)}" data-date="${date}" data-start="${it.start}" data-end="${it.end}" href="${esc(L.gcalLink(date, it.start, it.end, studyTitle(it)))}" target="_blank" rel="noopener">${label}</a>`;
@@ -734,6 +811,7 @@
       L.dropSessionEchoes(busy, sessions.map((x) => ({ ...x, session: { recorded: true } })))
         .forEach((x) => add(date, x, x.study ? "לימוד ביומן" : "תפוס", "#8a8794", x.study ? "study" : "busy"));
       approvedOn(date).forEach((p) => add(date, p, "✓ " + p.title, "#e0457b", "approved"));
+      makeupsOn(date).forEach((m) => add(date, m, m.title, ccolor(m.courseId), "class"));
       ideasOn(date).forEach((it) => add(date, it, `הצעה: ${studyTitle(it)}`, ccolor(it.courseId), "idea", { editable: true, extendedProps: { item: it.id } }));
     }
     return out;
@@ -746,6 +824,7 @@
     const rows = [];
     for (let d = new Date(start); d < end; d = L.addDays(d, 1)) {
       const date = dayOf(d), day = L.fmtLong(date).replace("יום ", "");
+      makeupsOn(date).forEach((m) => rows.push(`<div class="row slot"><span class="muted small">${day} <bdi dir="ltr">${esc(m.start)}–${esc(m.end)}</bdi></span><span>${esc(m.title)}</span><span class="spacer"></span><button class="link small" data-mkdel="${esc(m.id)}">ביטול</button></div>`));
       approvedOn(date).forEach((p) => rows.push(`<div class="row slot"><span class="muted small">${day} <bdi dir="ltr">${p.start}–${p.end}</bdi></span><span>✓ ${esc(p.title)}</span><span class="spacer"></span><button class="link small" data-unplan="${esc(p.id)}">ביטול</button></div>`));
       ideasOn(date).forEach((it) => rows.push(`<div class="row slot"><span class="muted small">${day} <bdi dir="ltr">${it.start}–${it.end}</bdi></span>${chip(it.courseId)}<span>${esc(it.title)}</span><span class="spacer"></span>${planButton(it, date, "לשבץ")}</div>`));
     }
@@ -869,17 +948,26 @@
   function askChat(text) {
     const q = String(text || "").trim();
     if (!q) return;
-    chatLog.push({ q, a: L.lookup(q, { now, semester: data.semester, courses, deadlines: deadlineItems(), done: state.done, planned: state.planned, seen: state.seen, grades: state.grades, moodle: state.moodle.grades, target: state.target, assume: state.assume }) });
+    chatLog.push({ q, a: L.lookup(q, { now, semester: data.semester, courses, deadlines: deadlineItems(), done: state.done, planned: state.planned, seen: state.seen, grades: state.grades, moodle: state.moodle.grades, target: state.target, assume: state.assume, makeups: state.makeups }) });
     if (chatLog.length > 20) chatLog.shift();
+  }
+  const chatDot = (id) => (id ? `<i class="chat-dot" style="--c:${ccolor(id)}"></i>` : "");
+  function chatAnswer(a) {
+    const link = a.courseId ? `<button class="link small" data-course="${esc(a.courseId)}">לדף הקורס ←</button>` : "";
+    if (a.big) return `<div class="chat-a"><div class="small muted">${chatDot(a.courseId)}${esc(a.head)}</div><div class="chat-big">${esc(a.big)}</div><div class="small muted">${esc(a.foot)}</div>${link}</div>`;
+    const rows = a.rows && a.rows.length
+      ? a.rows.map((r) => `<div class="chat-row"><div>${chatDot(r.courseId)}${esc(r.text)}${r.sub ? `<div class="small muted">${esc(r.sub)}</div>` : ""}</div><bdi dir="ltr">${esc(r.side)}</bdi></div>`).join("")
+      : a.lines.map((x) => `<div class="chat-row">${esc(x)}</div>`).join("");
+    return `<div class="chat-a"><div class="small muted">${esc(a.title)}</div>${rows}${link}</div>`;
   }
   function viewChat() {
     return `<div class="chat">
-      <p class="small muted">תשובות מהנתונים שבאפליקציה בלבד. שום דבר לא נשלח החוצה.</p>
-      <div class="chat-log" aria-live="polite">${chatLog.map((m) => `<div class="chat-q">${esc(m.q)}</div>
-        <div class="chat-a" style="--c:${m.a.courseId ? ccolor(m.a.courseId) : "var(--accent)"}"><b>${esc(m.a.title)}</b>${m.a.lines.map((x) => `<div>${esc(x)}</div>`).join("")}
-          ${m.a.courseId ? `<button class="link small" data-course="${esc(m.a.courseId)}">לדף הקורס ←</button>` : ""}</div>`).join("")}</div>
-      <div class="chat-chips">${CHAT_CHIPS.map((x) => `<button data-ask="${esc(x)}">${esc(x)}</button>`).join("")}</div>
-      <form id="askForm" class="chat-form"><input name="q" autocomplete="off" placeholder="למשל: מתי ההגשה של תרגיל 3?" aria-label="שאלה"><button class="btn">שליחה</button></form>
+      <div class="chat-log" aria-live="polite">${chatLog.length ? chatLog.map((m) => `<div class="chat-q">${esc(m.q)}</div>${chatAnswer(m.a)}`).join("")
+        : `<p class="small muted chat-hello">שאלי על מועדים, מפגשים, ציונים או מה להשלים. התשובות מהנתונים שבאפליקציה בלבד, ושום דבר לא נשלח החוצה.</p>`}</div>
+      <div class="chat-bar">
+        <div class="chat-chips">${CHAT_CHIPS.map((x) => `<button data-ask="${esc(x)}">${esc(x)}</button>`).join("")}</div>
+        <form id="askForm" class="chat-form"><input name="q" autocomplete="off" placeholder="לשאול משהו…" aria-label="שאלה"><button aria-label="שליחה">↑</button></form>
+      </div>
     </div>`;
   }
 
@@ -1124,7 +1212,7 @@
     const row = (i) => `<label class="dash-row ${i.seen ? "done" : ""}"><input type="checkbox" class="round" data-seen="${esc(i.key)}" ${i.seen ? "checked" : ""}><span class="title">${i.label}</span><span class="spacer"></span><span class="small ${i.urgent ? "warn" : "muted"}">${L.fmt(i.date)}</span></label>`;
     const open = p.items.filter((i) => !i.seen), done = p.items.filter((i) => i.seen);
     const next = Object.entries(p.pace).map(([type, x]) => (x.next ? `${L.SESSION_LABEL[type]} הבא: #${x.next.n} ${L.fmtLong(x.next.date)} ${x.next.start} · ${esc(x.session.location || "")}` : "")).filter(Boolean);
-    return `${open.map(row).join("") || `<p class="small muted">${p.items.length ? "ראית הכול 🎉" : "עוד לא התקיימו מפגשים"}</p>`}
+    return `${makeupBox(c)}${open.map(row).join("") || `<p class="small muted">${p.items.length ? "ראית הכול 🎉" : "עוד לא התקיימו מפגשים"}</p>`}
       ${open.length ? `<button class="link small" data-seenall="${c.id}">ראיתי הכול עד היום</button>` : ""}
       ${done.length ? `<details class="fold" ${foldAttr("seen|" + c.id)}><summary>נצפו (${done.length})</summary>${done.map(row).join("")}</details>` : ""}
       ${next.length ? `<p class="small muted">${next.join("<br>")}</p>` : ""}`;
@@ -1345,7 +1433,7 @@
       save(); toast("נשמר ✓", snap);
       return render();
     }
-    const t = e.target.closest("[data-plandone],[data-seenall],[data-ctab],[data-cfilter],[data-ask],[data-progress],[data-need],[data-progress-save],[data-progress-cancel],[data-slots],[data-course],[data-tab],[data-action],[data-deltask],[data-sumcourse],[data-delnote]");
+    const t = e.target.closest("[data-plandone],[data-seenall],[data-ctab],[data-cfilter],[data-ask],[data-makeup],[data-mkadd],[data-mkdel],[data-progress],[data-need],[data-progress-save],[data-progress-cancel],[data-slots],[data-course],[data-tab],[data-action],[data-deltask],[data-sumcourse],[data-delnote]");
     if (!t) return;
     if (t.dataset.plandone) {
       const id = t.dataset.plandone, snap = snapState();
@@ -1370,6 +1458,13 @@
       progressFor = null; save(); toast(`נשמר ✓ נשאר לשבץ ${hoursText(need)}`, snap);
     }
     else if (t.dataset.ask) askChat(t.dataset.ask);
+    else if (t.dataset.makeup) {
+      const same = makeup && makeup.courseId === t.dataset.mkcourse && makeup.type === t.dataset.makeup;
+      makeup = same ? null : { courseId: t.dataset.mkcourse, type: t.dataset.makeup };
+      if (makeup) loadCatalog(byId[makeup.courseId]);
+    }
+    else if (t.dataset.mkadd) { addMakeup(offers[Number(t.dataset.mkadd)]); save(); toast("שובץ ✓"); }
+    else if (t.dataset.mkdel) { state.makeups = state.makeups.filter((m) => m.id !== t.dataset.mkdel); save(); }
     else if (t.dataset.ctab) courseTab = t.dataset.ctab;
     else if (t.dataset.cfilter) courseFilter = t.dataset.cfilter;
     else if (t.dataset.slots) slotsFor = slotsFor === t.dataset.slots ? null : t.dataset.slots;
@@ -1416,6 +1511,7 @@
     if (d.done) { state.done[d.done] = t.checked; toast(t.checked ? "סומן כבוצע ✓" : "בוטל הסימון"); }
     else if (d.seen) { if (t.checked) state.seen[d.seen] = todayIso; else delete state.seen[d.seen]; toast(t.checked ? "סומן: ראיתי ✓" : "בוטל הסימון"); }
     else if (d.review) { state.reviewed[d.review] = true; toast("חזרה סומנה ✓"); }
+    else if (d.preferrec) { state.preferRec = state.preferRec || {}; state.preferRec[d.preferrec] = t.checked; }
     else if (d.weight) { if (t.value === "") delete state.weights[d.weight]; else state.weights[d.weight] = Math.max(0, Math.min(100, Number(t.value))); setData(); toast("נשמר ✓"); }
     else if (d.group) { const v = t.value.trim(); if (v) state.groups[d.group] = v; else delete state.groups[d.group]; toast("נשמר ✓"); }
     else if (d.settingStr) { state[d.settingStr] = t.value; }
@@ -1486,7 +1582,7 @@
     }
     save();
     render();
-    if (e.target.id === "askForm") { const box = document.querySelector("#askForm input"); box.focus(); box.scrollIntoView({ block: "nearest" }); }
+    if (e.target.id === "askForm") { const box = document.querySelector("#askForm input"); box.focus(); window.scrollTo(0, document.body.scrollHeight); }
   });
 
   document.addEventListener("keydown", (e) => {
