@@ -856,3 +856,14 @@ test("applyRemote: הארכה ב-Moodle מוצגת, והסימון נשאר על
   const d = out.deadlines[0];
   assert.deepEqual([d.date, d.otherDate, L.deadlineId(d)], ["2026-12-27", "2026-12-20", "dl|2026-12-20|a|תרגיל בית 4"]);
 });
+
+test("lookup: ״ההגשה הבאה״ בקורס היא הפתוחה הקרובה, לא ישנה שסומנה", () => {
+  const ctx = { now: new Date(2026, 10, 17, 9, 40), semester: { start: "2026-10-18", end: "2027-01-14" },
+    courses: [{ id: "a", name: "ניתוח מערכות", short: "ניתוח", sessions: [], components: [] }], done: { old: true, early: true }, planned: {},
+    deadlines: [{ id: "old", courseId: "a", title: "ניתוח: תרגיל 1", date: "2026-10-30" }, { id: "early", courseId: "a", title: "תרגיל 2", date: "2026-11-20" }, { id: "open", courseId: "a", title: "תרגיל 3", date: "2026-11-27" }] };
+  const a = L.lookup("מתי ההגשה הבאה בניתוח?", ctx);
+  assert.ok(a.lines.join(" ").includes("תרגיל 3"));
+  assert.ok(!/תרגיל [12]/.test(a.lines.join(" ")));
+  assert.ok(!L.lookup("מתי ההגשה הבאה בניתוח?", { ...ctx, done: { old: true, early: true, open: true } }).lines.join(" ").includes("תרגיל"));
+  assert.ok(L.lookup("מתי תרגיל 1 בניתוח?", ctx).lines.join(" ").includes("תרגיל 1"));
+});

@@ -1571,12 +1571,17 @@
       let items = (ctx.deadlines || []).filter((d) => (!course || d.courseId === course.id) && (exam ? d.kind === "exam" : quiz ? d.kind === "quiz" : true) && (has(/מועד ב/) || !d.moedB));
       const num = (q.match(/(?:תרגיל|עבודה|בוחן|פרויקט)(?: בית)? (\d+)/) || [])[1];
       if (num) items = items.filter((d) => plainText(d.title).split(" ").includes(num));
-      const words = q.split(" ").filter((w) => w.length > 3 && !/^(מתי|ההגשה|הגשה|להגיש|תרגיל|מבחן|בוחן|בקורס|הקרוב|הקרובה)$/.test(w));
+      // שם הקורס כבר סינן. אם משאירים אותו כמילת חיפוש, נבחרת הגשה ישנה שהכותרת שלה כוללת אותו
+      const courseWords = course ? plainText((course.name || "") + " " + (course.short || "")).split(" ") : [];
+      const words = q.split(" ").filter((w) => w.length > 3 && !/^(מתי|ההגשה|הגשה|להגיש|תרגיל|מבחן|בוחן|בקורס|ה?קרוב|ה?קרובה|ה?באה)$/.test(w)
+        && !courseWords.includes(w.replace(/^[בלה]/, "")) && !courseWords.includes(w));
       const named = items.filter((d) => words.some((w) => hasWord(plainText(d.title), w.replace(/^[בלה]/, ""))));
       if (named.length && !num && !exam && !quiz) items = named;
       items = items.slice().sort((a, b) => a.date.localeCompare(b.date));
-      const ahead = items.filter((d) => daysUntil(d.date, now) >= 0);
-      const shown = (ahead.length ? ahead : items.slice(-1)).slice(0, num || exam ? 2 : 3);
+      // "הבאה" או "הקרובה": רק מה שעוד פתוח. שאלה על מטלה מסוימת עונה עליה גם אם בוצעה או עברה
+      const next = !num && has(/(^| )ה?(באה|הבא|קרוב|קרובה|קרובים|קרובות)( |$)/);
+      const ahead = items.filter((d) => daysUntil(d.date, now) >= 0 && !(next && ctx.done && ctx.done[d.id]));
+      const shown = (ahead.length || next ? ahead : items.slice(-1)).slice(0, num || exam ? 2 : 3);
       if (!shown.length) return reply("לא מצאתי מועד כזה בנתונים", ["אם הוא קיים, אפשר להוסיף אותו במסך המשימות."]);
       const one = shown.length === 1 ? shown[0] : null;
       return reply(one ? "מצאתי" : "המועדים הקרובים", shown.map(deadlineLine), one ? one.courseId : null, one
