@@ -596,5 +596,7 @@ div.tl-ev { display: flex; align-items: center; gap: 8px; }
 .task-filter { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
 .task-filter button { min-height: 44px; }
 .task .status { margin-inline-start: auto; flex: none; font-size: .74rem; font-weight: 600; padding: 2px 9px; border-radius: 99px; border: 1px solid var(--line); white-space: nowrap; }
+.task.asg { flex-wrap: nowrap; }
+.task.asg > div { flex: 1; min-width: 0; }
 .task .status.st-late { border-color: var(--now); background: var(--now); color: #fff; }
 @media (max-width: 1080px) { .rail button { padding-inline: 4px; } }
