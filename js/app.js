@@ -653,7 +653,7 @@
     const min = (t) => { const [h, m] = t.split(":").map(Number); return h + m / 60; };
     const blocks = [
       ...todays.filter((x) => !x.cancelled).map((x) => ({ kind: "tl-class", start: x.start, end: x.end, title: x.course.short + " · " + L.SESSION_LABEL[x.session.type], note: x.session.location || "", color: x.course.color })),
-      ...calendarBusyToday(todays).map((x) => ({ kind: "tl-busy", start: x.start, end: x.end, title: "תפוס ביומן", note: "", color: "#8a8794" })),
+      ...L.shownBusy(calendarBusyToday(todays), todays.filter((x) => !x.cancelled)).map((x) => ({ kind: "tl-busy", start: x.start, end: x.end, title: "תפוס ביומן", note: "", color: "#8a8794" })),
       ...makeupsOn(todayIso).map((m) => ({ kind: "tl-class", start: m.start, end: m.end, title: m.title, note: m.place, color: ccolor(m.courseId) })),
       ...plan.today.filter((t) => t.start).map((t) => ({ kind: "tl-work", start: t.start, end: t.end, title: t.title, note: cname(t.courseId), color: ccolor(t.courseId), id: t.id, done: doneLabel(t) })),
     ];
@@ -808,7 +808,7 @@
       sessions.forEach((x) => add(date, x, `${x.course.short} · ${L.SESSION_LABEL[x.session.type]}`, x.course.color, "class", { extendedProps: { movable: !!(x.session.recorded || x.session.online) } }));
       const busy = cal && cal.status === "ok" ? remote.busy.filter((r) => r.date === date).map(L.busyFromRow) : [];
       // אירוע ביומן שהוא בעצם השיעור עצמו לא מוצג פעמיים
-      L.dropSessionEchoes(busy, sessions.map((x) => ({ ...x, session: { recorded: true } })))
+      L.shownBusy(busy, sessions)
         .forEach((x) => add(date, x, x.study ? "לימוד ביומן" : "תפוס", "#8a8794", x.study ? "study" : "busy"));
       approvedOn(date).forEach((p) => add(date, p, "✓ " + p.title, "#e0457b", "approved"));
       makeupsOn(date).forEach((m) => add(date, m, m.title, ccolor(m.courseId), "class"));
