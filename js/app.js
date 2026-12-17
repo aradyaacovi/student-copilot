@@ -929,11 +929,12 @@
     const next = deadlineItems().filter((d) => d.kind === "submission" && !d.moedB && !state.done[d.id] && L.daysUntil(d.date, now) >= 0)
       .sort((a, b) => a.date.localeCompare(b.date)).slice(0, 3);
     if (!next.length) return "";
-    // מחשבים את שלושתן יחד, כדי ששתי הגשות לא יקבלו את אותה השעה
-    const week = weekSuggestions(planItems().filter((i) => next.some((d) => d.id === i.id)), true);
+    // אותה שעה שמוצעת ביומן שמעל. מה שלא מופיע שם מחושב יחד עם כל השאר, כדי ששתי הגשות לא יקבלו את אותה שעה
+    const shown = calData ? calData.week.map((x) => ({ date: x.date, items: ideasOn(x.date) })) : [];
+    const wider = weekSuggestions(planItems(), true);
     const row = (d) => {
       const planned = state.planned[d.id];
-      const day = !planned && week.map((x) => ({ date: x.date, items: x.items.filter((i) => i.id === d.id) })).find((x) => x.items.length);
+      const day = !planned && [...shown, ...wider].map((x) => ({ date: x.date, items: x.items.filter((i) => i.id === d.id) })).find((x) => x.items.length);
       const action = planned ? `<span class="small">שובצה ✓ ${L.fmt(planned.date)} ${planned.start}</span> <button class="link small" data-unplan="${esc(d.id)}">לבטל</button>`
         : day ? planButton(day.items[0], day.date, `לשבץ · ${L.fmt(day.date)} ${day.items[0].start}`)
         : `<span class="small muted">לא נמצא זמן פנוי לפני המועד</span>`;
