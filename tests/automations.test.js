@@ -96,6 +96,46 @@ test("מייל: סינון ראשוני וקריאת תשובה (סירוב / JS
   assert.equal(Email.readResponse({ stop_reason: "refusal", content: [] }).result, null);
   assert.equal(Email.readResponse({ stop_reason: "end_turn", content: [{ type: "text", text: '{"relevant":false,"summary":"","items":[]}' }] }).result.relevant, false);
 });
+// כל הנוסחים כאן מומצאים.
+test("מייל: משרות, מלגות ופרסומות מסוננים ולא יוצרים התראה", () => {
+  const noise = [
+    ["דרושים סטודנטים למשרה חלקית", "פרטים בקישור"],
+    ["הזדמנות בשבילך", "שלחו קורות חיים. הראיון בזום"],
+    ["משרת סטודנט", "אפשר להגיש מועמדות עד 1.12"],
+    ["מלגות לשנת הלימודים", "ההרשמה נפתחה"],
+    ["סקר שביעות רצון", "נשמח לדעתך, זה לוקח דקה בזום"],
+    ["Summer internship", "Apply by 1.12"],
+  ];
+  for (const [subject, text] of noise) {
+    const e = { ...mail, subject, text };
+    assert.ok(Email.isNoise(e, DATA), subject);
+    assert.equal(Email.ruleExtract(e, DATA, L).relevant, false, subject);
+    // גם כשהמודל טעה והחזיר relevant
+    const a = Email.interpret({ relevant: true, summary: "x", items: [item({ course_id: "unknown" })] }, e, DATA, L);
+    assert.deepEqual([a.changes.length, a.events.length, a.inbox.length], [0, 0, 0], subject);
+  }
+});
+test("מייל: שם קורס, שולח של קורס או מילה של עבודת קורס גוברים על כל סימן פרסומת", () => {
+  const real = [
+    ["תיקון בתרגיל 2 – הנחה 3", "ההנחה בסעיף ב שגויה"],
+    ["הגשת סקר ספרות", "עד סוף השבוע"],
+    ["סקר ספרות – הנחיות", "מצורף קובץ"],
+    ["תרגיל 4: Job Scheduling", "פורסם"],
+    ["אלגוריתמים – Job Scheduling", "הארכת הגשה"],
+    ["Survey Sampling - Assignment 2", "published"],
+    ["תרגיל בית 3", "בתרגיל ננתח נתוני קורות חיים"],
+    ["עדכון ציונים", "כולל ניתוח לפי היקף משרה"],
+    ["דרוש/ה מתרגל/ת לקורס סטטיסטיקה", "פרטים בקישור"],
+    ["ביטול הרצאה", "ההרצאה הקרובה מבוטלת"],
+    ["הודעה", "התרגול של מחר בוטל. מי שמחפש משרה מוזמן לשלוח קורות חיים"],
+    ["שינוי מועד הבוחן", "עקב יריד התעסוקה"],
+    ["הודעה מהמזכירות", "הקמפוס סגור ביום ג׳"],
+  ];
+  for (const [subject, text] of real) assert.equal(Email.isNoise({ ...mail, subject, text }, DATA), false, subject);
+  const ad = { ...mail, subject: "סקר קצר", text: "נשמח לדעתך" };
+  for (const from of ["noreply@moodle.bgu.ac.il", '"מרצה לדוגמה" <x@bgu.ac.il>']) assert.equal(Email.isNoise({ ...ad, from }, DATA), false, from);
+});
+
 test("בקשה ל-Claude: מודל, פלט מובנה, fallback", () => {
   const r = Email.buildRequest(mail, DATA, L);
   assert.equal(r.model, "claude-opus-5-5");

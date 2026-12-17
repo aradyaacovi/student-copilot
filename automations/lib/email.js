@@ -29,6 +29,37 @@ function isCandidate(e) {
   return SENDERS.test(e.from) || KEYWORDS.test(e.subject) || KEYWORDS.test(e.text.slice(0, 3000));
 }
 
+// דואר שאינו לימודי (משרות, מלגות, פרסומות). קודם בודקים אם יש סיבה להשאיר, ורק אז אם זה בבירור פרסומת.
+const JOB_SUBJECT = /(משרה|משרות|משרת |דרושים|דרושות|דרוש\/ה|דרוש[ה]? (?:סטודנט|עובד|מתכנת|אנליסט)|הצעת עבודה|תעסוקה|קריירה|מלגה|מלגות|ניוזלטר|\bjob (?:offer|opening|opportunity|alert|fair)|\bnew jobs\b|hiring|internship|career|scholarship|newsletter)/i;
+const JOB_BODY = /(קורות חיים|קו["״]ח|הגשת מועמדות|היקף משרה|(?:your|send)\s+(?:a\s+)?(?:cv|resume)\b)/i;
+const PROMO_SUBJECT = /(הנחה|הטבה|הטבות|מסיבה|יריד|יום פתוח|סקר|אגודת הסטודנטים|לכנס |sale\b|discount|webinar|survey)/i;
+// שינוי בשיעור או במבחן
+const CHANGE = /(בוטל|ביטול|לא תתקיים|לא יתקיים|נדחה|דחייה|הוזז|הזזה|הועבר|שינוי|השלמה|cancel|postpone|rescheduled|room change)/i;
+// מילים של עבודת קורס
+const COURSEWORK = /(תרגיל|תרגול|הגש[הת]|הגשות|להגיש|בוחן|מבחן|בחינה|ציון|ציונים|תיקון|הרצאה|הרצאות|שיעור|מטלה|סילבוס|הנחיות|סקר ספרות|literature review|assignment|homework|exercise|\bexams?\b|\bquiz|lecture|tutorial|\bgrades?\b|syllabus)/i;
+// "להגיש קורות חיים" הוא ניסוח של מודעה, לא של קורס
+const APPLY = /(?:להגיש|הגשת|הגשה של)\s+(?:את\s+)?(?:ה)?(?:מועמדות|קורות חיים|קו["״]ח)/g;
+
+/** הקורסים שלה שמוזכרים בטקסט (לפי שם, קיצור או מספר). */
+function namedCourses(text, data) {
+  const low = text.toLowerCase();
+  return data.courses.filter((c) => [c.name, c.short, c.code].filter((x) => x && String(x).length >= 3).some((x) => low.includes(String(x).toLowerCase())));
+}
+
+/** מהמודל, או מאיש סגל של אחד הקורסים. */
+function isCourseSender(from, data) {
+  if (/@moodle\./.test(senderAddress(from))) return true;
+  const staff = data.courses.flatMap((c) => c.staff || []).map((s) => String(s).replace(/\(.*?\)/g, "").trim());
+  return staff.some((s) => s.length >= 5 && String(from).includes(s));
+}
+
+function isNoise(e, data) {
+  const all = `${e.subject}\n${e.text}`;
+  if (isCourseSender(e.from, data) || namedCourses(all, data).length) return false;
+  if (CHANGE.test(e.subject) || COURSEWORK.test(all.replace(APPLY, " "))) return false;
+  return JOB_SUBJECT.test(e.subject) || PROMO_SUBJECT.test(e.subject) || JOB_BODY.test(e.text);
+}
+
 function courseContext(data, L) {
   return data.courses.map((c) => ({
     course_id: c.id,
@@ -117,7 +148,7 @@ function readResponse(res) {
  */
 function interpret(result, e, data, L) {
   const out = { changes: [], events: [], inbox: [] };
-  if (!result || !result.relevant) return out;
+  if (!result || !result.relevant || isNoise(e, data)) return out; // גם אם המודל טעה וסימן פרסומת כרלוונטית
   const ref = e.messageId;
   const src = `${e.from} · ${e.subject}`;
   result.items.forEach((it, i) => {
@@ -205,8 +236,8 @@ function findDates(text, mailDate) {
 
 function ruleExtract(e, data, L) {
   const text = `${e.subject}\n${e.text}`.slice(0, 4000);
-  const low = text.toLowerCase();
-  const hits = data.courses.filter((c) => [c.name, c.short, c.code].filter((x) => x && String(x).length >= 3).some((x) => low.includes(String(x).toLowerCase())));
+  if (isNoise(e, data)) return { relevant: false, summary: "", items: [] };
+  const hits = namedCourses(text, data);
   const course = hits.length === 1 ? hits[0] : null;
   let type = null, soft = false;
   if (RE_CANCEL.test(text)) type = "cancelled";
@@ -240,4 +271,4 @@ function ruleExtract(e, data, L) {
   };
 }
 
-module.exports = { emailFields, isCandidate, buildRequest, ANTHROPIC_HEADERS, readResponse, interpret, senderAddress, isInstitutionalSender, schema, ruleExtract };
+module.exports = { emailFields, isCandidate, buildRequest, ANTHROPIC_HEADERS, readResponse, interpret, isNoise, senderAddress, isInstitutionalSender, schema, ruleExtract };
