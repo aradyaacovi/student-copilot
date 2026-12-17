@@ -103,6 +103,17 @@ node tools/google-auth.js
 | אירוע שמסומן "פנוי" או בוטל | לא נספר |
 | אירוע שמשקף הרצאה מוקלטת או זום | לא נספר, כי אפשר לצפות בה בכל שעה |
 
+## כותרות לאירועי לימוד (פעם אחת)
+
+כדי שאירועים של קורסים יופיעו באפליקציה עם השם שלהם:
+
+1. לפתוח את הפרויקט ב-[Supabase](https://supabase.com/dashboard) ולבחור `SQL Editor`.
+2. להעתיק את כל הקובץ `supabase/migrations/0006_calendar_study_titles.sql`, להדביק וללחוץ `Run`.
+3. ב-GitHub: לשונית `Actions`, הריצה של האוטומציות, `Run workflow`.
+4. לרענן את האפליקציה.
+
+כל אירוע שאינו של קורס נשאר "תפוס", בלי כותרת. בלי שלב 2 הסנכרון ממשיך לעבוד עם שעות בלבד.
+
 ## ביטול
 
-למחוק את הסוד `GOOGLE_REFRESH_TOKEN` ב-GitHub והסנכרון נעצר. אפשר גם לבטל את ההרשאה ב-[myaccount.google.com/permissions](https://myaccount.google.com/permissions).
+למחוק את הסוד `GOOGLE_REFRESH_TOKEN` ב-GitHub והסנכרון נעצר. כדי למחוק גם את מה שכבר נשמר, להריץ ב-Supabase (`SQL Editor`): `delete from calendar_busy;`. אפשר גם לבטל את ההרשאה ב-[myaccount.google.com/permissions](https://myaccount.google.com/permissions).

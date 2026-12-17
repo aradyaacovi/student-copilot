@@ -10,11 +10,11 @@ The data is a student's grades, schedule and deadlines. It is not special-catego
 | Marks, grades, notes, settings | `user_state` (Supabase) and the browser's `localStorage` | The student's own progress |
 | Deadlines from Moodle | `events` | Planning |
 | Schedule changes | `schedule_changes` | Keeping the timetable current |
-| Busy hours from the calendar | `calendar_busy` | Subtracting booked time from free time. **Hours only. Titles, attendees and locations are never read.** |
+| Busy hours from the calendar | `calendar_busy` | Subtracting booked time from free time, and showing her study events. Hours only, **except events that clearly belong to one of her courses: their title and course are stored**, under the same row-level security. Locations and descriptions are never read. From the attendee list only her own reply is read, so an invitation she did not accept stays untitled. |
 | Blocks she accepted, and what was written to Google | `accepted_blocks`, `block_events` | Writing the plan to a dedicated calendar, only after she accepts in the app. Includes the block title (course and task name), which is also sent to that calendar. Off by default. |
 | Run times and error codes | `sync_state` | Detecting silent failure. No content. |
 
-Not stored: passwords, email bodies (the email workflow reads them to extract a change, keeps only the extracted fields and a message id, and is currently off), calendar titles.
+Not stored: passwords, email bodies (the email workflow reads them to extract a change, keeps only the extracted fields and a message id, and is currently off), titles of any other calendar event. Google's search by course name can return the title of an event that only mentions a course elsewhere (for example in its description); the workflow holds it in memory, stores it only if the title itself matches the course, and never logs it. Each sync replaces the whole table, so old titles do not accumulate. The app keeps a copy of the synced data in the browser's `localStorage` for offline use.
 
 ## Who else sees it
 

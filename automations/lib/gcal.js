@@ -1,9 +1,14 @@
 // סנכרון יומן Google (קריאה בלבד): אסימון גישה, שליפת אירועים והפיכתם לזמן תפוס.
 // http = this.helpers.httpRequest מתוך n8n (או פונקציה מדומה בבדיקות). אין כאן גישה ישירה לרשת.
-// פרטיות: מבקשים מ-Google רק שעות וסטטוס. כותרות, מיקומים ומשתתפים לא מגיעים לכאן בכלל.
+// פרטיות: מבקשים מ-Google שעות וסטטוס. כותרת מתבקשת רק בחיפוש לפי שם קורס, ונשמרת רק כשהיא עצמה מזוהה
+// כאירוע של קורס (L.courseOfTitle). מיקומים, תיאורים ומשתתפים לא מגיעים לכאן בכלל.
 
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const EVENTS_FIELDS = "nextPageToken,items(id,status,transparency,start,end,extendedProperties/private)";
+// מהמשתתפים מתבקשים רק "זו אני" והתשובה שלי, בלי שמות וכתובות
+const TITLE_FIELDS = "nextPageToken,items(id,summary,organizer/self,attendees(self,responseStatus))";
+/** אירוע שלה או שאישרה. הזמנה של מישהו אחר שלא אושרה לא מקבלת כותרת, ולכן גם לא מסתירה מפגש. */
+const isHers = (e) => !e.organizer || e.organizer.self === true || (e.attendees || []).some((a) => a.self && a.responseStatus === "accepted");
 
 /** מחליף את אסימון הרענון (שנשמר כסוד) באסימון גישה קצר טווח. */
 async function accessToken(http, env) {
@@ -27,12 +32,12 @@ async function accessToken(http, env) {
 }
 
 /** שולף אירועים בטווח. singleEvents מפרק אירועים חוזרים למופעים בודדים. */
-async function fetchEvents(http, token, calendarId, timeMin, timeMax, search) {
+async function fetchEvents(http, token, calendarId, timeMin, timeMax, search, fields) {
   const items = [];
   let pageToken = "";
   for (let page = 0; page < 5; page++) {
     const q = new URLSearchParams({
-      singleEvents: "true", orderBy: "startTime", maxResults: "250", timeMin, timeMax, fields: EVENTS_FIELDS,
+      singleEvents: "true", orderBy: "startTime", maxResults: "250", timeMin, timeMax, fields: fields || EVENTS_FIELDS,
     });
     if (pageToken) q.set("pageToken", pageToken);
     if (search) q.set("q", search);
@@ -53,20 +58,25 @@ const studyTerms = (courses) => [...new Set((courses || []).map((c) => String((c
 
 /**
  * מסמן בלוקי לימוד (אירוע שמזכיר קורס): זה זמן ללמידה ולא זמן תפוס לתוכנית היומית, אבל לא משבצים עליו משימה נוספת. שיעורים בקמפוס נספרים מקובץ הסמסטר.
- * מבחנים והגנות נשארים תפוסים. החיפוש נעשה אצל Google ומחזיר רק מזהים ושעות, כך שכותרות לא מגיעות לכאן.
+ * מבחנים והגנות נשארים תפוסים. עם L, אירוע שהכותרת שלו היא בבירור של קורס מקבל גם title ו-courseId.
  */
-async function markStudyBlocks(http, token, calendarId, events, courses, timeMin, timeMax) {
-  const ids = async (terms) => {
+async function markStudyBlocks(http, token, calendarId, events, courses, timeMin, timeMax, L) {
+  const titles = new Map();
+  const ids = async (terms, fields) => {
     const found = new Set();
-    for (const t of terms) for (const e of await fetchEvents(http, token, calendarId, timeMin, timeMax, t)) found.add(e.id);
+    for (const t of terms) for (const e of await fetchEvents(http, token, calendarId, timeMin, timeMax, t, fields)) {
+      found.add(e.id);
+      const courseId = fields && isHers(e) && L.courseOfTitle(e.summary, courses);
+      if (courseId) titles.set(e.id, { title: String(e.summary).trim().slice(0, 80), courseId });
+    }
     return found;
   };
   const terms = studyTerms(courses);
   if (!terms.length) return events;
-  const study = await ids(terms);
+  const study = await ids(terms, L ? TITLE_FIELDS : undefined);
   if (!study.size) return events;
   const exams = await ids(EXAM_TERMS);
-  return events.map((e) => (study.has(e.id) && !exams.has(e.id) ? { ...e, study: true } : e));
+  return events.map((e) => (study.has(e.id) ? { ...e, ...titles.get(e.id), ...(exams.has(e.id) ? {} : { study: true }) } : e));
 }
 
 /** שורות לטבלת calendar_busy: קטעי זמן תפוס לכל יום מ-fromIso ו-days ימים קדימה. */
@@ -75,7 +85,13 @@ function busyRows(events, fromIso, days, L) {
   let d = L.parseDate(fromIso);
   for (let i = 0; i < days; i++, d = L.addDays(d, 1)) {
     const date = L.iso(d);
-    for (const b of L.calendarBusyForDay(events, date)) rows.push({ date, start_time: (b.study ? "*" : "") + b.start, end_time: b.end });
+    const byTime = new Map(); // שני אירועים באותן שעות הם שורה אחת, ועדיף זו עם הכותרת
+    for (const b of L.calendarBusyForDay(events, date)) {
+      const row = { date, start_time: (b.study ? "*" : "") + b.start, end_time: b.end, title: b.title || null, course_id: b.courseId || null };
+      const key = row.start_time + "|" + row.end_time;
+      if (!byTime.has(key) || row.title) byTime.set(key, row);
+    }
+    rows.push(...byTime.values());
   }
   return rows;
 }

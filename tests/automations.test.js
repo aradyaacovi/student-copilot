@@ -215,7 +215,7 @@ test("תדריכים ותזכורות", () => {
 });
 
 // ---------- הרצת ה-workflows עצמם בסביבת n8n מדומה ----------
-function runWorkflow(file, { inputs = [], claude, noKey, extraEnv = {}, google, no0005 } = {}) {
+function runWorkflow(file, { inputs = [], claude, noKey, extraEnv = {}, google, no0005, no0006 } = {}) {
   const wf = JSON.parse(fs.readFileSync(path.join(__dirname, "../automations/workflows", file), "utf8"));
   const node = wf.nodes.find((n) => n.type === "n8n-nodes-base.code");
   const db = { inbox: [], events: [], schedule_changes: [], calendar_busy: [] };
@@ -225,6 +225,7 @@ function runWorkflow(file, { inputs = [], claude, noKey, extraEnv = {}, google, 
     // מסד נתונים שלא הורצה בו מיגרציה 0005
     if (no0005 && /\/rest\/v1\/(accepted_blocks|block_events)/.test(o.url)) throw new Error("HTTP 404: relation does not exist");
     if (o.url.startsWith("https://api.anthropic.com")) return claude;
+    if (no0006 && o.method === "POST" && /calendar_busy/.test(o.url) && "title" in o.body[0]) throw new Error("HTTP 400: PGRST204 " + JSON.stringify(o.body));
     if (o.url === "https://moodle.example/ics") return ICS;
     if (o.url.startsWith("https://oauth2.googleapis.com")) return google.token;
     if (o.url.startsWith("https://www.googleapis.com/calendar")) return google.events;
@@ -292,7 +293,7 @@ test("workflow יומן רץ: מוחק את הטווח, כותב זמן תפוס
   assert.deepEqual(out[0].json, { events: 4, busy: 2 });
   assert.deepEqual(db.calendar_busy.map((r) => [r.date, r.start_time, r.end_time, r.user_id]), [["2026-11-19", "09:00", "10:00", "u1"], ["2026-11-20", "12:00", "13:30", "u1"]]);
   const del = calls.find((c) => c.method === "DELETE");
-  assert.ok(del.url.includes("calendar_busy") && del.url.includes("user_id=eq.u1") && del.url.includes("date=gte.2026-11-19"));
+  assert.ok(del.url.includes("calendar_busy") && del.url.includes("user_id=eq.u1"));
 });
 test("workflow יומן: הפלט והשורות שנכתבות כוללים מספרים ושעות בלבד, בלי כותרת, מיקום או משתתפים", async () => {
   // גם אם Google היה מחזיר שדות פרטיים, אסור שיגיעו לפלט (שנשמר בלוג ציבורי) או לבסיס הנתונים
@@ -302,7 +303,7 @@ test("workflow יומן: הפלט והשורות שנכתבות כוללים מ�
   const shown = JSON.stringify(out) + JSON.stringify(db.calendar_busy);
   for (const s of ["פגישה", "הרופא", "סודי", "someone@example.com", "רגישים"]) assert.ok(!shown.includes(s), s);
   assert.deepEqual(Object.keys(out[0].json).sort(), ["busy", "events"]);
-  assert.deepEqual(Object.keys(db.calendar_busy[0]).filter((k) => k !== "id").sort(), ["date", "end_time", "start_time", "user_id"]); // id מוסיף רק הדמיית בסיס הנתונים
+  assert.deepEqual(Object.keys(db.calendar_busy[0]).filter((k) => k !== "id").sort(), ["course_id", "date", "end_time", "start_time", "title", "user_id"]); // id מוסיף רק הדמיית בסיס הנתונים
   // גם הודעת שגיאה מבקשה שנכשלה לא מכילה תוכן אירועים
   const Gcal = require("../automations/lib/gcal.js");
   await assert.rejects(Gcal.fetchEvents(async () => { throw new Error("GET https://www.googleapis.com/calendar/v3/calendars/primary/events → HTTP 500"); }, "t", "primary", "a", "b"), (e) => !/פגישה|רופא/.test(e.message));
@@ -905,3 +906,32 @@ test("workflow כתיבה: נבנה מהקוד (לא נערך ידנית), דו�
   }
   console.log(`\n${passed}/${tests.length} בדיקות אוטומציה עברו`);
 })();
+
+// Google מדומה: חיפוש לפי q מחזיר את האירועים שהמילה מופיעה בכותרת או בתיאור שלהם
+function titledGoogle(list) {
+  return { token: { access_token: "t" }, events: { get items() { return list; } } };
+}
+test("workflow יומן: כותרת נשמרת רק לאירוע של קורס, ובלי מיגרציה 0006 נשמרות שעות בלבד", async () => {
+  const course = DATA.courses[0];
+  const list = [
+    { id: "a", ...gEvent("2026-11-19T07:00:00Z", "2026-11-19T08:00:00Z"), summary: "צפייה בהרצאה " + course.short },
+    { id: "b", ...gEvent("2026-11-19T09:00:00Z", "2026-11-19T10:00:00Z"), summary: "פגישה אישית בדויה" },
+  ];
+  const { db, out } = await runWorkflow("5-calendar-sync.json", { extraEnv: GENV, google: titledGoogle(list) });
+  assert.deepEqual(db.calendar_busy.map((r) => [r.title, r.course_id]), [["צפייה בהרצאה " + course.short, course.id], [null, null]]);
+  assert.ok(!JSON.stringify([db, out]).includes("בדויה"));
+  const old = await runWorkflow("5-calendar-sync.json", { extraEnv: GENV, google: titledGoogle(list), no0006: true });
+  assert.equal(old.out[0].json.titles_saved, false);
+  assert.equal(old.db.calendar_busy.length, 2);
+  assert.ok(!JSON.stringify([old.db, old.out]).includes("הרצאה"));
+});
+
+test("יומן: הזמנה של מישהו אחר שלא אושרה נשארת בלי כותרת", async () => {
+  const Gcal = require("../automations/lib/gcal.js");
+  const L = require("../js/logic.js");
+  const invite = (id, extra) => ({ id, summary: "הרצאה סטטיסטיקה", organizer: {}, ...extra });
+  const list = [invite("no", { attendees: [{ self: true, responseStatus: "needsAction" }] }), invite("yes", { attendees: [{ self: true, responseStatus: "accepted" }] }), invite("own", { organizer: { self: true } })];
+  const http = async (o) => ({ items: new URL(o.url).searchParams.get("q") === "סטטיסטיקה" ? list : [] });
+  const out = await Gcal.markStudyBlocks(http, "t", "primary", list.map((e) => ({ id: e.id })), [{ id: "s", short: "סטטיסטיקה" }], "a", "b", L);
+  assert.deepEqual(out.map((e) => [e.id, !!e.title]), [["no", false], ["yes", true], ["own", true]]);
+});
