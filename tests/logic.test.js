@@ -49,6 +49,12 @@ test("lookup: מבחן לפי שם קורס עם אות שימוש", () => {
   assert.equal(a.courseId, "b");
   assert.ok(a.lines[0].includes("20.1"), a.lines[0]);
 });
+test("lookup: קורס שלא קיים לא נענה בקורס אחר", () => {
+  for (const q of ["מתי תרגיל 3 בפיזיקה?", "מתי ההרצאה באנגלית?"]) assert.ok(L.lookup(q, askCtx()).title.startsWith("לא מצאתי קורס"), q);
+  for (const q of ["מה יש לי בשבוע הקרוב", "מתי תרגיל בית 3", "כמה צריך במבחן בכלכלה"]) assert.ok(!L.lookup(q, askCtx()).title.startsWith("לא מצאתי קורס"), q);
+  assert.ok(L.lookup("כמה צריך במבחן בכלכלה", askCtx()).title.startsWith("ציונים"));
+});
+
 test("lookup: מה שלא בנתונים לא מומצא", () => {
   assert.equal(L.lookup("מתי תרגיל 9 באלגו", askCtx()).title, "לא מצאתי מועד כזה בנתונים");
   assert.equal(L.lookup("בננה", askCtx()).title, "לא הבנתי את השאלה");
