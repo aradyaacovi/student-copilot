@@ -1470,10 +1470,10 @@
   // שם קורס נחשב רק אחרי "בקורס", או מיד אחרי מבחן/תרגיל/הרצאה וכדומה. "בהמשך" או "בהקדם" אינם קורס
   const AFTER_NOUN = /(?:^| )ו?[המל]?(?:מבחן|בחינה|בוחן|תרגיל|עבודה|פרויקט|הרצאה|תרגול|שיעור|ציון|ציונים)(?: בית)?(?: \d+)?(?: מועד [אב])?(?: שלי)? (?:ב|של )([א-ת]{3,})/;
   function namedCourse(q, deadlines) {
-    const explicit = q.match(/(?:^| )בקורס ([א-ת]{2,})/);
+    const explicit = q.match(/(?:^| )(?:בקורס|של ה?קורס) ([א-ת]{2,})/);
     if (explicit) return explicit[1];
     const m = q.match(AFTER_NOUN);
-    if (!m || /היום|מחר|השבוע/.test(q) || NOT_A_COURSE.test("ב" + m[1])) return null;
+    if (!m || /היום|מחר|השבוע/.test(q) || NOT_A_COURSE.test("ב" + m[1]) || /^ה?(סמסטר|שנה|תואר|מועד|קורס)/.test(m[1])) return null;
     return hasWord(plainText((deadlines || []).map((d) => d.title).join(" ")), m[1]) ? null : m[1];
   }
 

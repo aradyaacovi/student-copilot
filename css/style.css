@@ -565,3 +565,8 @@ input.round:checked::after { content: "✓"; color: #17151f; font-size: 14px; fo
 /* ---------- פספסת מפגש ---------- */
 .makeup { border-bottom: 1px solid var(--line); padding-bottom: 12px; margin-bottom: 12px; }
 .makeup h4 { margin: 12px 0 4px; }
+
+/* טווח שעות ברשימת היומן נקרא משמאל לימין */
+#cal .fc-list-event-time { direction: ltr; unicode-bidi: isolate; text-align: right; }
+/* באייפון מותקן: הפעמון והצ'אט מתחת לשורת המצב */
+@media (max-width: 1080px) { .bell { margin-top: env(safe-area-inset-top); } }
