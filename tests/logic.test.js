@@ -895,3 +895,13 @@ test("shownBusy: משמרת ותור שחופפים לשיעור נשארים, �
   const busy = [{ start: "09:00", end: "17:00" }, { start: "10:00", end: "10:30" }, { start: "09:10", end: "11:50" }];
   assert.deepEqual(L.shownBusy(busy, sessions).map((b) => b.end), ["17:00", "10:30"]);
 });
+
+test("resetReviewsOnce: מצב ישן עם חזרות דלוקות נכבה פעם אחת, ובחירה מאוחרת נשמרת", () => {
+  const saved = { reviews: true };
+  assert.equal(L.resetReviewsOnce(saved), true);
+  assert.equal(saved.reviews, false);
+  saved.reviews = true;
+  assert.equal(L.resetReviewsOnce(saved), false);
+  assert.equal(saved.reviews, true);
+  assert.equal(L.resetReviewsOnce(null), false);
+});

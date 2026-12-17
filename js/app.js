@@ -6,10 +6,11 @@
 
   // ---------- state ----------
   const state = Object.assign(
-    { seen: {}, done: {}, reviewed: {}, grades: {}, tasks: [], notes: {}, moodle: { at: null, grades: {} }, previous: null, dataOverride: null, target: 85, assume: 85, tab: "today", theme: "auto", reviews: true, courseId: null, snooze: {}, dailyHours: 4, questions: {}, planned: {}, known: null, groups: {}, weights: {}, progress: {}, makeups: [], preferRec: {} },
+    { seen: {}, done: {}, reviewed: {}, grades: {}, tasks: [], notes: {}, moodle: { at: null, grades: {} }, previous: null, dataOverride: null, target: 85, assume: 85, tab: "today", theme: "auto", reviews: false, courseId: null, snooze: {}, dailyHours: 4, questions: {}, planned: {}, known: null, groups: {}, weights: {}, progress: {}, makeups: [], preferRec: {} },
     new URLSearchParams(location.search).has("demo") ? {} : JSON.parse(localStorage.getItem(STORE) || "{}")
   );
   if (new URLSearchParams(location.search).has("demo") && window.SAMPLE_DATA.demoState) Object.assign(state, JSON.parse(JSON.stringify(window.SAMPLE_DATA.demoState)));
+  if (!new URLSearchParams(location.search).has("demo")) L.resetReviewsOnce(state);
   { const q = new URLSearchParams(location.search); if (q.get("tab")) state.tab = q.get("tab"); if (q.get("theme")) state.theme = q.get("theme"); if (q.get("look")) state.look = q.get("look"); if (q.get("course")) state.courseId = q.get("course"); }
   let cloudPushTimer;
   const save = () => {
@@ -165,7 +166,7 @@
   // ---------- cloud (Supabase) ----------
   const cfg = window.COPILOT_CONFIG || {};
   const cloud = { client: null, user: null, status: "off", error: "" };
-  const STATE_KEYS = ["snooze", "dailyHours", "seen", "done", "reviewed", "grades", "tasks", "notes", "moodle", "previous", "target", "assume", "reviews", "log", "calWrite", "effortLog", "questions", "planned", "known", "groups", "weights", "progress", "makeups", "preferRec"];
+  const STATE_KEYS = ["snooze", "dailyHours", "seen", "done", "reviewed", "grades", "tasks", "notes", "moodle", "previous", "target", "assume", "reviews", "reviewsReset", "log", "calWrite", "effortLog", "questions", "planned", "known", "groups", "weights", "progress", "makeups", "preferRec"];
 
   async function cloudInit() {
     if (DEMO || !cfg.supabaseUrl || !cfg.supabaseAnonKey) return;
@@ -220,7 +221,12 @@
       if (!error) sd.data = { data: up };
     }
     if (sd.data && !state.dataOverride) { baseData = sd.data.data; source = "cloud"; }
-    if (us.data) { for (const k of STATE_KEYS) if (k in us.data.state) state[k] = us.data.state[k]; localStorage.setItem(STORE, JSON.stringify(state)); }
+    if (us.data) {
+      const reset = L.resetReviewsOnce(us.data.state); // גם למצב שנשמר בענן לפני האיפוס
+      for (const k of STATE_KEYS) if (k in us.data.state) state[k] = us.data.state[k];
+      localStorage.setItem(STORE, JSON.stringify(state));
+      if (reset) save();
+    }
     else cloudPushState(); // first sign-in: upload what this browser has
     remote.events = ev.data || [];
     remote.changes = (ch.data || []).filter((x) => x.status === "applied");
