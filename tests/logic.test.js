@@ -944,6 +944,23 @@ test("resetReviewsOnce: מצב ישן עם חזרות דלוקות נכבה פע
   assert.equal(L.resetReviewsOnce(null), false);
 });
 
+test("assignmentStatus: הוגשה, בעבודה, לא התחילה", () => {
+  const it = { id: "x" }, progress = { x: { remaining: 1 } };
+  assert.equal(L.assignmentStatus(it, {}), "new");
+  assert.equal(L.assignmentStatus(it, { progress }), "work");
+  assert.equal(L.assignmentStatus(it, { progress, done: { x: true } }), "done");
+});
+
+test("assignmentGroup: אתמול, היום, 7 ימים, 8 ימים ובלי תאריך", () => {
+  const g = (date) => L.assignmentGroup({ date }, "2026-12-17");
+  assert.deepEqual([g("2026-12-16"), g("2026-11-01"), g("2026-12-17"), g("2026-12-24"), g("2026-12-25"), g("")], ["late", "late", "urgent", "urgent", "later", "undated"]);
+});
+
+test("assignments: בלי בוחנים, מבחנים ומועד ב', לפי תאריך ובלי תאריך בסוף", () => {
+  const dl = [{ id: "q", kind: "quiz", date: "2026-11-25" }, { id: "e", kind: "exam", date: "2026-11-18" }, { id: "b", kind: "submission", moedB: true, date: "2026-11-18" }, { id: "s2", kind: "submission", date: "2026-11-28" }, { id: "s", kind: "submission", date: "2026-11-19" }];
+  assert.deepEqual(L.assignments(dl, [{ id: "n", title: "x" }], {}, "2026-11-17").map((x) => x.id), ["s", "s2", "n"]);
+});
+
 test("יומן חי: צפייה בהקלטה בזמן אחר מחליפה שיעור קמפוס, והצעה לא נופלת על מפגש מוקלט", () => {
   const semester = { start: "2026-11-01", end: "2027-01-31" };
   const courses = [{ id: "a", sessions: [{ type: "lecture", day: 2, start: "10:00", end: "12:00", from: "2026-11-01" }] }];

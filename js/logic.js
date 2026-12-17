@@ -1163,6 +1163,31 @@
     return true;
   }
 
+  // ---------- מסך "מטלות": הגשות ומשימות אישיות ----------
+  /** done = הוגשה, work = יש שעות שנשארו אחרי עבודה, new = לא התחילה. */
+  function assignmentStatus(item, st) {
+    const s = st || {};
+    if ((s.done || {})[item.id]) return "done";
+    return (((s.progress || {})[item.id] || {}).remaining || 0) > 0 ? "work" : "new";
+  }
+
+  /** late = התאריך עבר, urgent = היום ועד 7 ימים, later = 8 ימים והלאה, undated = בלי תאריך. */
+  function assignmentGroup(item, todayIso) {
+    if (!item.date) return "undated";
+    const days = Math.round((Date.parse(item.date) - Date.parse(todayIso)) / 86400000);
+    return days < 0 ? "late" : days <= 7 ? "urgent" : "later";
+  }
+
+  /** כל הגשה ומשימה אישית פעם אחת, לפי תאריך. בוחנים, מבחנים ומועד ב' אינם מטלות. סדר תצוגה בלבד, לא תעדוף. */
+  function assignments(deadlines, tasks, st, todayIso) {
+    const list = [
+      ...(deadlines || []).filter((d) => !d.moedB && d.kind !== "exam" && d.kind !== "quiz"),
+      ...(tasks || []).map((t) => ({ ...t, custom: true })),
+    ];
+    return list.map((x) => ({ ...x, status: assignmentStatus(x, st), group: assignmentGroup(x, todayIso) }))
+      .sort((a, b) => String(a.date || "9999").localeCompare(String(b.date || "9999")) || String(a.time || "").localeCompare(String(b.time || "")));
+  }
+
   // ---------- מה שלא ביומן: היא לא הולכת אליו ----------
   /** התאריכים שהסנכרון האחרון באמת מכסה: מתחילת השבוע (שלו ושל היום) ועד 13 יום אחריו. null כשאין ריצה מוצלחת. */
   function calendarWindow(lastSuccess, now) {
@@ -1735,7 +1760,7 @@
     sessionOccurrences, coursePace, paceStatus, seenKey, sessionsOnDate, weekSessions,
     courseGrade, courseStatus, neededExam, averages, prioritize, examPrepDays, buildIcs,
     weekLoad, semesterWeek, REVIEW_STEPS, dueReviews, layoutLanes,
-    deadlineId, nextSessionAfter, applyRemote, isLight, resetReviewsOnce, calendarWindow, attendedSessions,
+    deadlineId, nextSessionAfter, applyRemote, isLight, resetReviewsOnce, assignmentStatus, assignmentGroup, assignments, calendarWindow, attendedSessions,
     estimateEffort, paceMultiplier, paceMultipliers, effortSample, effortChoices, addEffortSample, PACE_LIMITS, missingWeights, withMissingWeightItems, learningStatus, buildPlan, freeHoursToday, busyMinutes, catchupItems,
     syncHealth, activeHoursBetween, calendarAgeText, SYNC_LABEL, calendarBusyForDay, dropSessionEchoes, shownBusy, busyFromRow, courseOfTitle, replacedSessions, shownTitled, sessionKey, suggestWeek, gcalLink, pickQuestion, questionOf, answerQuestion, postponeQuestion, assignSlots, applyPlanned, freeWindows, blockKey, blockEventId, writeWindow, plannedBlocks, dropCancelledBlocks, desiredBlocks, canWriteBlocks, diffBlockEvents, movedReserved, wallClock, hhmm, adherence, dueBadge,
     exportRows, toCsv, semesterWeekOf,
