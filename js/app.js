@@ -857,6 +857,9 @@
     const { start, end } = info.event;
     moved[info.event.extendedProps.item] = { date: dayOf(start), start: hhmmOf(start), end: hhmmOf(end) };
     calendarSide(calendar.view.currentStart, calendar.view.currentEnd);
+    // גם כרטיס ההגשות מציג את השעה, אז הוא מתעדכן יחד עם היומן
+    const card = document.querySelector(".next-subs");
+    if (card) card.outerHTML = nextSubmissionsCard();
   }
 
   document.addEventListener("click", (e) => {
