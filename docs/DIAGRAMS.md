@@ -54,7 +54,7 @@ flowchart TB
   end
 
   subgraph SB["Supabase"]
-    AU[Auth: magic link]
+    AU[Auth: password or emailed code]
     PG[(Postgres<br/>RLS on every table)]
   end
 

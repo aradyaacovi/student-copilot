@@ -34,7 +34,7 @@
   function setData() {
     const merged = L.applyRemote(baseData, remote);
     // משקל שהשלמת בעצמך משלים רק מה שחסר בנתונים, ולא דורס משקל שהגיע מהמקור
-    const filled = (merged.deadlines || []).map((d) => { const w = state.weights[`dl|${d.date}|${d.courseId}|${d.title}`]; return w !== undefined && !(Number(d.weight) > 0) ? { ...d, weight: w, userWeight: true } : d; });
+    const filled = (merged.deadlines || []).map((d) => { const w = state.weights[L.deadlineId(d)]; return w !== undefined && !(Number(d.weight) > 0) ? { ...d, weight: w, userWeight: true } : d; });
     data = L.withMissingWeightItems({ ...merged, deadlines: filled });
     courses = data.courses;
     byId = Object.fromEntries(courses.map((c) => [c.id, c]));
@@ -102,7 +102,7 @@
 
   // ---------- derived data ----------
   function deadlineItems() {
-    return data.deadlines.map((d) => ({ ...d, id: `dl|${d.date}|${d.courseId}|${d.title}` }));
+    return data.deadlines.map((d) => ({ ...d, id: L.deadlineId(d) }));
   }
   function allTaskItems() {
     const items = deadlineItems().filter((d) => !d.moedB).map((d) => ({ ...d, done: !!state.done[d.id] }));
@@ -1183,7 +1183,7 @@
         ? ` <label class="small weight-fill">משקל <input type="number" min="0" max="100" step="0.5" inputmode="decimal" data-weight="${esc(d.id)}" value="${esc(state.weights[d.id] != null ? state.weights[d.id] : "")}">%</label>`
         : d.weight ? ` <span class="muted small">${d.weight}%</span>` : "";
       return `<li class="dash-row ${done ? "done" : ""}">${d.kind === "exam" ? `<span class="mark">📝</span>` : `<input type="checkbox" class="round" data-done="${esc(d.id)}" ${done ? "checked" : ""} aria-label="הגשתי: ${esc(d.title)}">`}
-        <div><span class="title">${esc(d.title)}</span>${weight}<div class="small muted">${L.fmt(d.date)}${x >= 0 && !done ? " · " + daysText(x) : ""}${groupOf(d) ? ` · 👥 ${esc(groupOf(d))}` : ""}</div></div></li>`;
+        <div><span class="title">${esc(d.title)}</span>${weight}<div class="small muted">${L.fmt(d.date)}${d.otherDate ? ` · אצלך רשום ${L.fmt(d.otherDate)}, ב-Moodle מוקדם יותר` : ""}${x >= 0 && !done ? " · " + daysText(x) : ""}${groupOf(d) ? ` · 👥 ${esc(groupOf(d))}` : ""}</div></div></li>`;
     };
     return `<ul class="clean">${dls.map(row).join("") || `<li class="empty">אין הגשות או מבחנים</li>`}</ul>${groupBox(c, dls)}`;
   }
