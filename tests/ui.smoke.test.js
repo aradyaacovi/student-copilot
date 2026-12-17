@@ -405,6 +405,14 @@ async function scenarios() {
     noErrors();
   });
 
+  await test("a finished task no longer shows as scheduled in the calendar", async () => {
+    const seed = JSON.stringify({ tasks: [{ id: "t1", title: "משימת בדיקה", date: "2026-11-25" }], done: { t1: true }, planned: { t1: { date: "2026-11-17", start: "18:00", end: "19:00" } }, tab: "schedule" });
+    await open(PIN, { seed });
+    await until(() => evaluate(`document.querySelectorAll("#cal .fc-event").length > 0`), "calendar drawn");
+    ok(await evaluate(`!document.querySelector("#cal .fc-event.approved")`), "done task still on the calendar");
+    noErrors();
+  });
+
   await test("no horizontal scroll at 375px on any tab", async () => {
     for (const t of ["today", "schedule", "courses", "grades", "settings", "alerts", "course"]) {
       await open(`demo=1&${PIN}&tab=${t}`, { width: 375, height: 812, mobile: true });
