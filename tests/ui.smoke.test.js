@@ -443,6 +443,14 @@ async function scenarios() {
     noErrors();
   });
 
+  await test("next submissions card offers the same time as the calendar above it", async () => {
+    await open(`demo=1&${PIN}&tab=schedule`);
+    const bad = await evaluate(`(() => { const card = [...document.querySelectorAll(".next-subs [data-planlink]")]; const side = [...document.querySelectorAll("#calSide [data-planlink]")];
+      return card.filter((c) => { const same = side.filter((s) => s.dataset.planlink === c.dataset.planlink); return same.length && !same.some((s) => s.dataset.date === c.dataset.date && s.dataset.start === c.dataset.start); }).length; })()`);
+    ok(bad === 0, "card and calendar disagree: " + bad);
+    noErrors();
+  });
+
   await test("no horizontal scroll at 375px on any tab", async () => {
     for (const t of ["today", "schedule", "courses", "grades", "settings", "alerts", "course", "chat"]) {
       await open(`demo=1&${PIN}&tab=${t}`, { width: 375, height: 812, mobile: true });
