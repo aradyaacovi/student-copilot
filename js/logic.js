@@ -1071,13 +1071,35 @@
    * Merge what the automations wrote into the base semester data.
    * events: Moodle/email deadlines; changes: cancellations / make-ups / moves (status "applied" only).
    */
+  // אותה הגשה משני מקורות (הקובץ שלך ו-Moodle): אותה כותרת, או "תיבת הגשה" של אותו חלק בפרויקט
+  function sameSubmission(mine, e) {
+    if (mine.courseId !== e.course_id || (mine.kind || "submission") !== "submission" || (e.kind || "submission") !== "submission") return false;
+    const gap = Math.abs(parseDate(mine.date).getTime() - parseDate(e.date).getTime()) / 864e5;
+    const clean = (t) => String(t || "").replace(/['"׳״]/g, "").replace(/\s+/g, " ").trim();
+    if (clean(mine.title) === clean(e.title)) return gap <= 14;
+    const part = (t) => (clean(t).match(/חלק ([א-ד])(?![א-ת])/) || [])[1];
+    return /^תיבת הגש/.test(clean(e.title)) && !!part(mine.title) && part(mine.title) === part(e.title) && gap <= 3;
+  }
+
   function applyRemote(data, remote) {
     const out = JSON.parse(JSON.stringify(data));
     const events = (remote && remote.events) || [];
     const changes = (remote && remote.changes) || [];
     const have = new Set(out.deadlines.map((d) => `${d.courseId}|${d.date}`));
+    const manual = out.deadlines.slice();
     for (const e of events) {
       if (!e.date) continue;
+      const twin = e.course_id && manual.find((d) => sameSubmission(d, e));
+      if (twin) {
+        // מוצגת פעם אחת, במועד המוקדם מהשניים. המזהה הקודם נשמר כדי שהסימון שלך לא יאבד
+        if (e.date < twin.date) {
+          twin.aliases = [...(twin.aliases || []), deadlineId(twin)];
+          twin.otherDate = twin.date;
+          twin.date = e.date;
+          twin.time = e.time || twin.time;
+        }
+        continue;
+      }
       const key = `${e.course_id || ""}|${e.date}`;
       if (e.course_id && have.has(key)) continue; // already in the manual list
       have.add(key);

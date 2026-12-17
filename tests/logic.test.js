@@ -42,6 +42,18 @@ const askCtx = () => ({ now: new Date("2026-11-17T09:00:00"), semester: { start:
 const CAT = { groups: [{ n: 1, type: "שעור", lecturer: "א", meetings: [{ day: 2, start: "14:00", end: "17:00", place: "x" }, { day: 9, start: "14:00", end: "17:00" }],
   subs: [{ n: 11, type: "תרגיל", meetings: [{ day: 3, start: "9:00", end: "10:00" }] }, { n: 12, type: "תרגיל", meetings: [{ day: 3, start: "14:00", end: "15:00" }] }] },
   { n: 2, type: "שעור", meetings: [{ day: 3, start: "12:00", end: "15:00" }, { day: 3, start: "bad", end: "15:00" }] }] };
+test("applyRemote: אותה הגשה מ-Moodle לא מופיעה פעמיים, והמועד המוקדם נשאר", () => {
+  const base = { courses: [], deadlines: [{ courseId: "a", title: "תרגיל בית 4", kind: "submission", date: "2026-12-24" }, { courseId: "a", title: "פרויקט חלק ב׳: תרשים", kind: "submission", date: "2026-12-10" }] };
+  const ev = (title, date) => ({ course_id: "a", title, date, kind: "submission", source: "moodle" });
+  const out = L.applyRemote(base, { events: [ev("תרגיל בית 4", "2026-12-22"), ev("תיבת הגשה - חלק ב", "2026-12-11"), ev("תיבת ערעורים חלק ב׳", "2026-12-12"), ev("תרגיל בית 5", "2026-12-31")] });
+  assert.equal(out.deadlines.length, 4);
+  const four = out.deadlines.find((d) => d.title === "תרגיל בית 4");
+  assert.equal(four.date, "2026-12-22");
+  assert.equal(four.otherDate, "2026-12-24");
+  assert.equal(four.aliases[0], "dl|2026-12-24|a|תרגיל בית 4");
+  assert.equal(out.deadlines.find((d) => d.title.startsWith("פרויקט")).date, "2026-12-10");
+});
+
 test("makeup: ימים מהקטלוג מומרים, ורשומה לא תקינה נזרקת", () => {
   const m = L.catalogMeetings(CAT);
   assert.equal(m.length, 4);
