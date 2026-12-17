@@ -841,3 +841,18 @@ test("שאלות על פערים: פריט ״חסר משקל״ שנגזר מהנ
   assert.equal(data.openItems.length, 1);
   assert.equal(L.pickQuestion(data, "2026-11-17"), null);
 });
+
+test("applyRemote: כמה הגשות של אותו קורס באותו תאריך מוצגות כולן", () => {
+  const base = { courses: [], deadlines: [{ courseId: "a", title: "תרגיל 1", date: "2026-12-10" }, { courseId: "a", title: "מבחן מועד א", kind: "exam", date: "2027-01-20" }] };
+  const ev = (title, date, kind) => ({ course_id: "a", title, date, kind: kind || "submission", source: "moodle" });
+  const out = L.applyRemote(base, { events: [ev("דוח מעבדה", "2026-12-10"), ev("שאלון הכנה", "2026-12-10"), ev("שאלון הכנה", "2026-12-10"), ev("בחינה בקורס", "2027-01-20", "exam")] });
+  assert.deepEqual(out.deadlines.map((d) => d.title), ["תרגיל 1", "דוח מעבדה", "שאלון הכנה", "מבחן מועד א"]);
+});
+
+test("applyRemote: הארכה ב-Moodle מוצגת, והסימון נשאר על אותו מזהה", () => {
+  const base = { courses: [], deadlines: [{ courseId: "a", title: "תרגיל בית 4", kind: "submission", date: "2026-12-20" }] };
+  const out = L.applyRemote(base, { events: [{ course_id: "a", title: "תרגיל בית 4", date: "2026-12-27", source: "moodle" }] });
+  assert.equal(out.deadlines.length, 1);
+  const d = out.deadlines[0];
+  assert.deepEqual([d.date, d.otherDate, L.deadlineId(d)], ["2026-12-27", "2026-12-20", "dl|2026-12-20|a|תרגיל בית 4"]);
+});

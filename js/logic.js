@@ -1071,11 +1071,15 @@
    * Merge what the automations wrote into the base semester data.
    * events: Moodle/email deadlines; changes: cancellations / make-ups / moves (status "applied" only).
    */
+  const cleanTitle = (t) => String(t || "").replace(/['"׳״]/g, "").replace(/\s+/g, " ").trim();
+  // כפילות ודאית: אותו קורס, תאריך וכותרת. מבחן: אחד לקורס ביום, גם כשהנוסח שונה
+  const entryKeys = (courseId, date, title, kind) => [`${courseId}|${date}|${cleanTitle(title)}`, ...(kind === "exam" ? [`${courseId}|${date}|exam`] : [])];
+
   // אותה הגשה משני מקורות (הקובץ שלך ו-Moodle): אותה כותרת, או "תיבת הגשה" של אותו חלק בפרויקט
   function sameSubmission(mine, e) {
     if (mine.courseId !== e.course_id || (mine.kind || "submission") !== "submission" || (e.kind || "submission") !== "submission") return false;
     const gap = Math.abs(parseDate(mine.idDate || mine.date).getTime() - parseDate(e.date).getTime()) / 864e5;
-    const clean = (t) => String(t || "").replace(/['"׳״]/g, "").replace(/\s+/g, " ").trim();
+    const clean = cleanTitle;
     // כותרת ממוספרת מזהה מטלה. כותרת בלי מספר יכולה לחזור כל שבוע, ולכן רק מועד כמעט זהה
     if (clean(mine.title) === clean(e.title)) return gap <= (/\d/.test(clean(e.title)) ? 14 : 2);
     const part = (t) => (clean(t).match(/חלק ([א-ד])(?![א-ת])/) || [])[1];
@@ -1088,7 +1092,7 @@
     const out = JSON.parse(JSON.stringify(data));
     const events = (remote && remote.events) || [];
     const changes = (remote && remote.changes) || [];
-    const have = new Set(out.deadlines.map((d) => `${d.courseId}|${d.date}`));
+    const have = new Set(out.deadlines.flatMap((d) => entryKeys(d.courseId, d.date, d.title, d.kind)));
     const manual = out.deadlines.slice();
     const claimed = new Set(); // רשומה שלך קולטת מועד אחד מכל מקור
     for (const e of events) {
@@ -1097,7 +1101,9 @@
       if (twin) {
         claimed.add(`${deadlineId(twin)}|${e.source}`);
         // מוצגת פעם אחת, במועד המוקדם מהשניים. המזהה נשאר לפי המועד שלך, כדי שהסימון לא יאבד
-        if (e.date < twin.date) {
+        // מועד מאוחר יותר ב-Moodle הוא הארכה, ולכן גם הוא מוצג
+        const extended = e.source === "moodle" && e.date > twin.date && !twin.otherDate && cleanTitle(e.title) === cleanTitle(twin.title);
+        if (e.date < twin.date || extended) {
           twin.idDate = twin.idDate || twin.date;
           twin.otherDate = twin.idDate;
           twin.date = e.date;
@@ -1105,9 +1111,9 @@
         }
         continue;
       }
-      const key = `${e.course_id || ""}|${e.date}`;
-      if (e.course_id && have.has(key)) continue; // already in the manual list
-      have.add(key);
+      const keys = entryKeys(e.course_id || "", e.date, e.title, e.kind);
+      if (e.course_id && keys.some((k) => have.has(k))) continue; // already listed
+      keys.forEach((k) => have.add(k));
       out.deadlines.push({ date: e.date, time: e.time || undefined, courseId: e.course_id || null, title: e.title, weight: e.weight || undefined, kind: e.kind || "submission", source: e.source, url: e.url || undefined });
     }
     out.deadlines.sort((a, b) => a.date.localeCompare(b.date));
