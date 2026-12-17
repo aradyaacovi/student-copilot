@@ -37,7 +37,7 @@ This is my own problem. Whether other students share it has not been tested yet.
 
 | What | Result | When |
 | --- | --- | --- |
-| Automated tests passing | 160 | 16 Dec |
+| Automated tests passing | 183 | 17 Dec |
 | Demo performance, mobile and desktop | 57 and 88 out of 100 | 28 Nov |
 | Demo accessibility | 93 out of 100 | 28 Nov |
 

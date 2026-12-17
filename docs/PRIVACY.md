@@ -22,7 +22,9 @@ Not stored: passwords, email bodies (the email workflow reads them to extract a 
 | --- | --- | --- |
 | Supabase | All rows above | Hosting. Row-level security keeps each user to their own rows. |
 | GitHub | Code, and run logs | The repository and its logs are public, so logs carry counts and error codes only. A lint rule blocks `console.log` in the shared code. |
-| Anthropic API | Email text and the course list | Only when the email workflow is on. It is off. |
+| Anthropic API | Email text and the course list | Only when an API key is configured. The current deployment has none, so mail is parsed by rules in code. |
+| Gmail (IMAP) | A login with an app password from the email workflow, which adds a `copilot-done` label to processed mail | The workflow never sends mail. |
+| bgu-schedule (third party, GitHub Pages) | The course number in the request, and the visitor's IP address | Only after "missed a class" is opened on a course; cached in the browser for a day; never in the demo. |
 | Google | An OAuth read-only calendar token | Only when calendar sync is on. |
 | jsDelivr | The visitor's IP address, when the Supabase library loads | Pinned with a subresource integrity hash. Fonts are self-hosted, so Google receives nothing. |
 
