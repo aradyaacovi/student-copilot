@@ -218,7 +218,7 @@ const RE_EXTRA = /(השלמה|make-?up)/i;
 const RE_MOVED = /(הוזז|הזזה|נדחה|דחייה|שינוי מועד|שינוי חדר|מעבר לזום|בזום|rescheduled|moved|postpone|room change|zoom)/i;
 // ניסוחי הזזה עמומים ("הועברה", "תועבר", "יוזז"): נקלטים כהזזה, אבל תמיד בביטחון נמוך, כלומר לאישור ולא אוטומטית.
 const RE_MOVED_SOFT = /(הועבר|תועבר|יועבר|יוזז|תוזז)/;
-const RE_DEADLINE = /(הגשה|להגיש|בוחן|מבחן|deadline|due)/i;
+const RE_DEADLINE = /(הגשה|להגיש|מועד אחרון|דדליין|בוחן|מבחן|deadline|due)/i;
 
 function findDates(text, mailDate) {
   const out = [];
@@ -240,23 +240,41 @@ const DUE_WORDS = {
   deadline: /(להגיש|להגשה|הגשה|הגשת|מועד אחרון|דדליין|deadline|\bdue\b|submit|submission)/gi,
   exam_change: /(בוחן|מבחן|בחינה|\bexam\b|\bquiz\b)/gi,
 };
+const UNTIL = /(?<![א-ת])(?:עד|by|until|due)[^0-9]{0,18}$/i; // "עד ה-30.11", "עד יום ה׳ 30.11"
+const NUMBERING = /(?:גרסה|גרסת|סעיף|סעיפים|פרק|פרקים|עמוד|עמודים|version|sections?|chapters?)\s*(?:\d+(?:\.\d+)?\s*(?:עד|-|–|ו-?)\s*)?$/i; // "פרקים 1.1 עד 4.5" אינם תאריכים
+const FROM = /החל (?:מ|מתאריך |מיום [^0-9]{0,10})-?\s*$/; // "החל מ-22.11" הוא תאריך תחילה, לא מועד
+// מה שבין הניסוח לתאריך ומלמד שזה תאריך של משהו אחר
+const OTHER_DATE = /(תרגול|הרצאה|שיעור|מפגש|שאלות|פורס|עודכ|החל מ|ציון|ציוני|lecture|tutorial|class|published|updated)/i;
+const LABEL = /מועד (?:אחרון|ה?הגשה|ה?בוחן|ה?מבחן)[^:]{0,40}:\s*$|(?:due date|deadline)\s*:\s*$/i;
 
 function dueDate(text, mailDate, type) {
-  // שורה שנגמרת בנקודתיים ממשיכה בשורה הבאה; נקודה מפרידה משפטים רק כשאחריה רווח (ולא בתוך 30.11)
-  for (const part of text.replace(/:[ \t]*\r?\n\s*/g, ": ").split(/\r?\n|[.!?;]\s+/)) {
+  const pad = (n) => String(n).padStart(2, "0");
+  const sent = `${mailDate.getFullYear()}-${pad(mailDate.getMonth() + 1)}-${pad(mailDate.getDate())}`;
+  // תווית שהתאריך שלה בשורה הבאה מתחברת אליה; נקודה מפרידה משפטים רק כשאחריה רווח (ולא בתוך 30.11)
+  const parts = text
+    .replace(/(due date|deadline|מועד (?:אחרון|ה?הגשה))[ \t]*:?[ \t]*\r?\n\s*/gi, "$1: ")
+    .replace(/:[ \t]*\r?\n\s*/g, ": ")
+    .split(/\r?\n|[.!?;]\s+/);
+  const dates = [];
+  for (const part of parts) {
     for (const d of part.matchAll(/\d{1,2}[./]\d{1,2}(?:[./]\d{2,4})?/g)) {
       const found = findDates(d[0], mailDate)[0];
-      if (!found) continue;
-      const before = part.slice(0, d.index), after = part.slice(d.index + d[0].length);
-      // הניסוח לפני התאריך, בלי תרגול/הרצאה/שיעור ביניהם; או מיד אחריו ("30.11 – מועד אחרון להגשה")
-      const near = [...before.matchAll(DUE_WORDS[type])].some((w) => {
-        const gap = before.slice(w.index + w[0].length);
-        return gap.length <= 40 && !/(תרגול|הרצאה|שיעור|lecture|tutorial|class)/i.test(gap);
-      }) || [...after.matchAll(DUE_WORDS[type])].some((w) => w.index <= 15);
-      if (near) return found;
+      const before = part.slice(0, d.index);
+      // מועד לא יכול להיות לפני שהמייל נשלח
+      if (found && found >= sent && !NUMBERING.test(before) && !FROM.test(before)) dates.push({ found, before, after: part.slice(d.index + d[0].length), part });
     }
   }
-  return "";
+  const has = (s) => new RegExp(DUE_WORDS[type].source, "i").test(s);
+  // קודם "עד <תאריך>" (גם כשיש בהודעה גם תאריך פרסום), אחר כך תווית, ורק אז ניסוח קרוב
+  const until = dates.find((x) => UNTIL.test(x.before) && has(x.part));
+  if (until) return until.found;
+  const labelled = dates.find((x) => LABEL.test(x.before) && has(x.before));
+  if (labelled) return labelled.found;
+  const near = dates.find((x) => x.found > sent && ([...x.before.matchAll(DUE_WORDS[type])].some((w) => {
+    const gap = x.before.slice(w.index + w[0].length);
+    return gap.length <= 40 && !OTHER_DATE.test(gap);
+  }) || [...x.after.matchAll(DUE_WORDS[type])].some((w) => w.index <= 15)));
+  return near ? near.found : "";
 }
 
 function ruleExtract(e, data, L) {
