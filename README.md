@@ -60,7 +60,7 @@ A semester's obligations are scattered: syllabi, Moodle, the calendar, lecturer 
 - **Grades.** Weighted course grades with pass rules, credit-weighted semester and cumulative averages, and the exam grade needed to hit a target.
 - **Courses.** A card per course with what is left to watch and the next submission, filtered by "to catch up" or "due this week".
 - **Course dashboard.** Progress rings, the next thing to do, and tabs for submissions, grades, conditions and catch-up, with a what-if exam grade and your group members.
-- **Missed a class?** Offers other group times for the same course this week, or a free window to watch the recording. Group times come from [bgu-schedule](https://github.com/Plan-Schedule/bgu-schedule), a schedule planner by BGU students (a third-party project; its repository has no licence file). Only the course number is requested, and the demo does not call it.
+- **Missed a class?** Offers other group times for the same course in the next seven days, or a free window to watch the recording. Group times come from [bgu-schedule](https://github.com/Plan-Schedule/bgu-schedule), a schedule planner by BGU students (a third-party project; its repository has no licence file). Only the course number is requested, and the demo does not call it.
 - **Quick question.** A chat-style screen that answers about deadlines, classes, grades and what to catch up on. It is a rule-based lookup over your own data in the browser, not an AI model, and nothing is sent out.
 - **Automations.** Moodle sync, email-driven schedule changes (with job ads and promotions filtered out), a morning brief, deadline reminders and calendar sync.
 - **No postpone button.** A task stays until it is scheduled, done or dismissed as irrelevant.
