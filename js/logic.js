@@ -1071,11 +1071,15 @@
    * Merge what the automations wrote into the base semester data.
    * events: Moodle/email deadlines; changes: cancellations / make-ups / moves (status "applied" only).
    */
+  const cleanTitle = (t) => String(t || "").replace(/['"׳״]/g, "").replace(/\s+/g, " ").trim();
+  // כפילות ודאית: אותו קורס, תאריך וכותרת. מבחן: אחד לקורס ביום, גם כשהנוסח שונה
+  const entryKeys = (courseId, date, title, kind) => [`${courseId}|${date}|${cleanTitle(title)}`, ...(kind === "exam" ? [`${courseId}|${date}|exam`] : [])];
+
   // אותה הגשה משני מקורות (הקובץ שלך ו-Moodle): אותה כותרת, או "תיבת הגשה" של אותו חלק בפרויקט
   function sameSubmission(mine, e) {
     if (mine.courseId !== e.course_id || (mine.kind || "submission") !== "submission" || (e.kind || "submission") !== "submission") return false;
     const gap = Math.abs(parseDate(mine.idDate || mine.date).getTime() - parseDate(e.date).getTime()) / 864e5;
-    const clean = (t) => String(t || "").replace(/['"׳״]/g, "").replace(/\s+/g, " ").trim();
+    const clean = cleanTitle;
     // כותרת ממוספרת מזהה מטלה. כותרת בלי מספר יכולה לחזור כל שבוע, ולכן רק מועד כמעט זהה
     if (clean(mine.title) === clean(e.title)) return gap <= (/\d/.test(clean(e.title)) ? 14 : 2);
     const part = (t) => (clean(t).match(/חלק ([א-ד])(?![א-ת])/) || [])[1];
@@ -1088,7 +1092,7 @@
     const out = JSON.parse(JSON.stringify(data));
     const events = (remote && remote.events) || [];
     const changes = (remote && remote.changes) || [];
-    const have = new Set(out.deadlines.map((d) => `${d.courseId}|${d.date}`));
+    const have = new Set(out.deadlines.flatMap((d) => entryKeys(d.courseId, d.date, d.title, d.kind)));
     const manual = out.deadlines.slice();
     const claimed = new Set(); // רשומה שלך קולטת מועד אחד מכל מקור
     for (const e of events) {
@@ -1097,7 +1101,9 @@
       if (twin) {
         claimed.add(`${deadlineId(twin)}|${e.source}`);
         // מוצגת פעם אחת, במועד המוקדם מהשניים. המזהה נשאר לפי המועד שלך, כדי שהסימון לא יאבד
-        if (e.date < twin.date) {
+        // מועד מאוחר יותר ב-Moodle הוא הארכה, ולכן גם הוא מוצג
+        const extended = e.source === "moodle" && e.date > twin.date && !twin.otherDate && cleanTitle(e.title) === cleanTitle(twin.title);
+        if (e.date < twin.date || extended) {
           twin.idDate = twin.idDate || twin.date;
           twin.otherDate = twin.idDate;
           twin.date = e.date;
@@ -1105,9 +1111,9 @@
         }
         continue;
       }
-      const key = `${e.course_id || ""}|${e.date}`;
-      if (e.course_id && have.has(key)) continue; // already in the manual list
-      have.add(key);
+      const keys = entryKeys(e.course_id || "", e.date, e.title, e.kind);
+      if (e.course_id && keys.some((k) => have.has(k))) continue; // already listed
+      keys.forEach((k) => have.add(k));
       out.deadlines.push({ date: e.date, time: e.time || undefined, courseId: e.course_id || null, title: e.title, weight: e.weight || undefined, kind: e.kind || "submission", source: e.source, url: e.url || undefined });
     }
     out.deadlines.sort((a, b) => a.date.localeCompare(b.date));
@@ -1565,12 +1571,17 @@
       let items = (ctx.deadlines || []).filter((d) => (!course || d.courseId === course.id) && (exam ? d.kind === "exam" : quiz ? d.kind === "quiz" : true) && (has(/מועד ב/) || !d.moedB));
       const num = (q.match(/(?:תרגיל|עבודה|בוחן|פרויקט)(?: בית)? (\d+)/) || [])[1];
       if (num) items = items.filter((d) => plainText(d.title).split(" ").includes(num));
-      const words = q.split(" ").filter((w) => w.length > 3 && !/^(מתי|ההגשה|הגשה|להגיש|תרגיל|מבחן|בוחן|בקורס|הקרוב|הקרובה)$/.test(w));
+      // שם הקורס כבר סינן. אם משאירים אותו כמילת חיפוש, נבחרת הגשה ישנה שהכותרת שלה כוללת אותו
+      const courseWords = course ? plainText((course.name || "") + " " + (course.short || "")).split(" ") : [];
+      const words = q.split(" ").filter((w) => w.length > 3 && !/^(מתי|ההגשה|הגשה|להגיש|תרגיל|מבחן|בוחן|בקורס|ה?קרוב|ה?קרובה|ה?באה)$/.test(w)
+        && !courseWords.includes(w.replace(/^[בלה]/, "")) && !courseWords.includes(w));
       const named = items.filter((d) => words.some((w) => hasWord(plainText(d.title), w.replace(/^[בלה]/, ""))));
       if (named.length && !num && !exam && !quiz) items = named;
       items = items.slice().sort((a, b) => a.date.localeCompare(b.date));
-      const ahead = items.filter((d) => daysUntil(d.date, now) >= 0);
-      const shown = (ahead.length ? ahead : items.slice(-1)).slice(0, num || exam ? 2 : 3);
+      // "הבאה" או "הקרובה": רק מה שעוד פתוח. שאלה על מטלה מסוימת עונה עליה גם אם בוצעה או עברה
+      const next = !num && has(/(^| )ה?(באה|הבא|קרוב|קרובה|קרובים|קרובות)( |$)/);
+      const ahead = items.filter((d) => daysUntil(d.date, now) >= 0 && !(next && ctx.done && ctx.done[d.id]));
+      const shown = (ahead.length || next ? ahead : items.slice(-1)).slice(0, num || exam ? 2 : 3);
       if (!shown.length) return reply("לא מצאתי מועד כזה בנתונים", ["אם הוא קיים, אפשר להוסיף אותו במסך המשימות."]);
       const one = shown.length === 1 ? shown[0] : null;
       return reply(one ? "מצאתי" : "המועדים הקרובים", shown.map(deadlineLine), one ? one.courseId : null, one

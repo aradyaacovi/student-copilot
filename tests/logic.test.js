@@ -841,3 +841,29 @@ test("שאלות על פערים: פריט ״חסר משקל״ שנגזר מהנ
   assert.equal(data.openItems.length, 1);
   assert.equal(L.pickQuestion(data, "2026-11-17"), null);
 });
+
+test("applyRemote: כמה הגשות של אותו קורס באותו תאריך מוצגות כולן", () => {
+  const base = { courses: [], deadlines: [{ courseId: "a", title: "תרגיל 1", date: "2026-12-10" }, { courseId: "a", title: "מבחן מועד א", kind: "exam", date: "2027-01-20" }] };
+  const ev = (title, date, kind) => ({ course_id: "a", title, date, kind: kind || "submission", source: "moodle" });
+  const out = L.applyRemote(base, { events: [ev("דוח מעבדה", "2026-12-10"), ev("שאלון הכנה", "2026-12-10"), ev("שאלון הכנה", "2026-12-10"), ev("בחינה בקורס", "2027-01-20", "exam")] });
+  assert.deepEqual(out.deadlines.map((d) => d.title), ["תרגיל 1", "דוח מעבדה", "שאלון הכנה", "מבחן מועד א"]);
+});
+
+test("applyRemote: הארכה ב-Moodle מוצגת, והסימון נשאר על אותו מזהה", () => {
+  const base = { courses: [], deadlines: [{ courseId: "a", title: "תרגיל בית 4", kind: "submission", date: "2026-12-20" }] };
+  const out = L.applyRemote(base, { events: [{ course_id: "a", title: "תרגיל בית 4", date: "2026-12-27", source: "moodle" }] });
+  assert.equal(out.deadlines.length, 1);
+  const d = out.deadlines[0];
+  assert.deepEqual([d.date, d.otherDate, L.deadlineId(d)], ["2026-12-27", "2026-12-20", "dl|2026-12-20|a|תרגיל בית 4"]);
+});
+
+test("lookup: ״ההגשה הבאה״ בקורס היא הפתוחה הקרובה, לא ישנה שסומנה", () => {
+  const ctx = { now: new Date(2026, 10, 17, 9, 40), semester: { start: "2026-10-18", end: "2027-01-14" },
+    courses: [{ id: "a", name: "ניתוח מערכות", short: "ניתוח", sessions: [], components: [] }], done: { old: true, early: true }, planned: {},
+    deadlines: [{ id: "old", courseId: "a", title: "ניתוח: תרגיל 1", date: "2026-10-30" }, { id: "early", courseId: "a", title: "תרגיל 2", date: "2026-11-20" }, { id: "open", courseId: "a", title: "תרגיל 3", date: "2026-11-27" }] };
+  const a = L.lookup("מתי ההגשה הבאה בניתוח?", ctx);
+  assert.ok(a.lines.join(" ").includes("תרגיל 3"));
+  assert.ok(!/תרגיל [12]/.test(a.lines.join(" ")));
+  assert.ok(!L.lookup("מתי ההגשה הבאה בניתוח?", { ...ctx, done: { old: true, early: true, open: true } }).lines.join(" ").includes("תרגיל"));
+  assert.ok(L.lookup("מתי תרגיל 1 בניתוח?", ctx).lines.join(" ").includes("תרגיל 1"));
+});
