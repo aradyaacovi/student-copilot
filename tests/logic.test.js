@@ -884,3 +884,9 @@ test("applyPlanned: ״היום״ מציג את השעות ששובצו ולא מ
   const at = Object.fromEntries(slots.map((x) => [x.id, x.start]));
   assert.deepEqual(at, { lec: "15:00", free: "12:00", hw: "13:00" });
 });
+
+test("shownBusy: משמרת ותור שחופפים לשיעור נשארים, ורק אירוע בשעות של השיעור מוסתר", () => {
+  const sessions = [{ start: "09:00", end: "12:00", session: {} }];
+  const busy = [{ start: "09:00", end: "17:00" }, { start: "10:00", end: "10:30" }, { start: "09:10", end: "11:50" }];
+  assert.deepEqual(L.shownBusy(busy, sessions).map((b) => b.end), ["17:00", "10:30"]);
+});
