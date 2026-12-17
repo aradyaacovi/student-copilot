@@ -275,19 +275,10 @@ code.uid { display: block; direction: ltr; text-align: left; padding: 8px 12px; 
 .warn { color: var(--now); font-weight: 600; }
 .empty { color: var(--muted); }
 
-/* a question about an open item: floats in a corner, the page stays usable around it */
-#ask {
-  position: fixed; bottom: 22px; inset-inline-start: 100px; width: min(340px, calc(100vw - 32px)); z-index: 25;
-  background: var(--card); color: var(--ink); border: 1px solid var(--accent); border-radius: 14px;
-  padding: 12px 14px; box-shadow: var(--shadow-lift); font-size: .9rem;
-}
-#ask p { margin: 0 0 8px; font-weight: 600; }
+/* a question about an open item: folded inside today, so it never hides the schedule */
+#ask { margin-bottom: 16px; }
+#ask p { margin: 8px 0; font-weight: 600; }
 #ask .row { flex-wrap: wrap; }
-body.asking .work { padding-bottom: 140px; }
-@media (max-width: 1080px) {
-  #ask { inset-inline: 16px; width: auto; bottom: calc(76px + env(safe-area-inset-bottom)); }
-  body.asking .work { padding-bottom: 210px; }
-}
 @media print { #ask { display: none; } }
 
 #toast {
@@ -403,9 +394,6 @@ button.chip::after, button.link.sm::after { content: ""; position: absolute; ins
 #toast .took span { flex-basis: 100%; }
 #toast .took button { border: 1px solid currentColor; background: none; color: inherit; font: inherit; border-radius: 99px; padding: 4px 12px; min-height: 44px; cursor: pointer; }
 @media (max-width: 1080px) { #toast.ask { bottom: calc(76px + env(safe-area-inset-bottom)); } }
-/* while a question is open, the toast sits above it instead of covering it */
-body.asking #toast { bottom: calc(32px + var(--ask-h, 0px)); }
-@media (max-width: 1080px) { body.asking #toast { bottom: calc(86px + var(--ask-h, 0px) + env(safe-area-inset-bottom)); } }
 #toast .undo { background: none; border: 0; color: var(--accent); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; padding: 6px 4px; min-height: 44px; }
 
 /* sign-in screen: one centred column, nothing else */

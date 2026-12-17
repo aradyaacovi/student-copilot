@@ -275,14 +275,13 @@ async function scenarios() {
     noErrors();
   });
 
-  await test("the toast does not cover the open question", async () => {
+  await test("the open question is folded inside today and hides nothing", async () => {
     await open(PIN, { width: 375, height: 812, mobile: true });
-    await until(() => evaluate(`!!document.getElementById("ask")`), "question shown");
-    await click("#focus .focus-actions [data-plandone]");
-    await until(() => evaluate(`(() => {
-      const t = document.getElementById("toast").getBoundingClientRect(), a = document.getElementById("ask").getBoundingClientRect();
-      return t.height > 0 && t.bottom <= a.top;
-    })()`), "toast above the question");
+    await until(() => evaluate(`!!document.querySelector("#view details#ask")`), "question shown");
+    ok(await evaluate(`!document.getElementById("ask").open && getComputedStyle(document.getElementById("ask")).position === "static"`), "question floats or is open");
+    await click("#ask summary");
+    await click("#ask [data-later]");
+    await until(() => evaluate(`!document.getElementById("ask")`), "question gone");
     noErrors();
   });
 
