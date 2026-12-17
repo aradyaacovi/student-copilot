@@ -1436,7 +1436,7 @@
       const nowMin = now.getHours() * 60 + now.getMinutes();
       for (let i = 0; i < 21; i++) {
         const date = iso(addDays(now, i));
-        const found = sessionsOnDate(list, ctx.semester, date).filter((x) => !x.cancelled && (!type || x.session.type === type) && (i > 0 || hmMin(x.end) > nowMin))
+        const found = sessionsOnDate(list, ctx.semester, date).filter((x) => !/** @type {any} */ (x).cancelled && (!type || x.session.type === type) && (i > 0 || hmMin(x.end) > nowMin))
           .sort((a, b) => a.start.localeCompare(b.start))[0];
         if (found) return reply("המפגש הבא", [(found.course.short || found.course.name) + " · " + SESSION_LABEL[found.session.type], when(date) + " · " + found.start + "–" + found.end, found.session.location || "המקום לא ידוע"], found.course.id);
       }
@@ -1448,7 +1448,7 @@
       const lines = [];
       for (let i = from; i < from + days; i++) {
         const date = iso(addDays(now, i));
-        if (days === 1) sessionsOnDate(list, ctx.semester, date).filter((x) => !x.cancelled).sort((a, b) => a.start.localeCompare(b.start))
+        if (days === 1) sessionsOnDate(list, ctx.semester, date).filter((x) => !/** @type {any} */ (x).cancelled).sort((a, b) => a.start.localeCompare(b.start))
           .forEach((x) => lines.push(x.start + " " + (x.course.short || x.course.name) + " · " + SESSION_LABEL[x.session.type] + (x.session.location ? " · " + x.session.location : "")));
         (ctx.deadlines || []).filter((d) => d.date === date && !d.moedB && (!course || d.courseId === course.id)).forEach((d) => lines.push(deadlineLine(d)));
       }
