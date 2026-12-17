@@ -174,7 +174,7 @@ async function scenarios() {
     ok(n.titles === 1 && n.primary === 1, `expected one focus task, got ${n.titles} titles / ${n.primary} actions`);
     ok(title.length > 0, "focus task has no title");
     ok(n.ribbon >= 1, "today's plan (ribbon) is empty");
-    ok(n.pageTitle === "היום", "page title: " + n.pageTitle);
+    ok(n.pageTitle === "בוקר טוב, נועה", "page title: " + n.pageTitle); // 09:40 in the pinned day
   });
 
   await test("switching tabs works and keeps the focus panel", async () => {
@@ -183,7 +183,7 @@ async function scenarios() {
     ok(list.length >= 4, "expected at least 4 tabs, got " + list.join(","));
     for (const t of list) {
       await click(`#tabs [data-tab="${t}"]`);
-      const title = await evaluate(`document.querySelector("#tabs [data-tab='${t}']").title`);
+      const title = t === "today" ? "בוקר טוב, נועה" : await evaluate(`document.querySelector("#tabs [data-tab='${t}']").title`);
       await until(() => evaluate(`document.getElementById("pageTitle").textContent === ${JSON.stringify(title)}`), `tab ${t} title`);
       ok(await evaluate(`document.getElementById("view").innerHTML.trim().length > 0`), `tab ${t} is empty`);
       ok(await evaluate(`document.querySelectorAll("#focus .focus-title").length === 1`), `focus panel gone on tab ${t}`);
