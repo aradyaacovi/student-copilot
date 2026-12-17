@@ -530,7 +530,7 @@
       if (it.bucket === "later" && it.slack > 10) continue;
       if (it.snoozed) continue; // "לא היום" holds for urgent items too; they stay listed under the week
       // כבר עבדת על זה היום: ההמשך ישובץ בימים הבאים, אלא אם המועד הוא היום
-      if (it.workedToday && !(it.daysLeft !== null && it.daysLeft <= 0)) continue;
+      if (/** @type {any} */ (it).workedToday && !(it.daysLeft !== null && it.daysLeft <= 0)) continue;
       const chunk = Math.min(it.effort, o.maxChunk);
       const urgentNow = it.daysLeft !== null && it.daysLeft <= 1;
       if (left >= Math.min(chunk, 0.5)) {
@@ -1494,7 +1494,7 @@
       const nowMin = now.getHours() * 60 + now.getMinutes();
       for (let i = 0; i < 21; i++) {
         const date = iso(addDays(now, i));
-        const found = sessionsOnDate(list, ctx.semester, date).filter((x) => !x.cancelled && (!type || x.session.type === type) && (i > 0 || hmMin(x.end) > nowMin))
+        const found = sessionsOnDate(list, ctx.semester, date).filter((x) => !/** @type {any} */ (x).cancelled && (!type || x.session.type === type) && (i > 0 || hmMin(x.end) > nowMin))
           .sort((a, b) => a.start.localeCompare(b.start))[0];
         if (found) return reply("המפגש הבא", [(found.course.short || found.course.name) + " · " + SESSION_LABEL[found.session.type], when(date) + " · " + found.start + "–" + found.end, found.session.location || "המקום לא ידוע"], found.course.id);
       }
@@ -1506,7 +1506,7 @@
       const lines = [], rows = [];
       for (let i = from; i < from + days; i++) {
         const date = iso(addDays(now, i));
-        if (days === 1) sessionsOnDate(list, ctx.semester, date).filter((x) => !x.cancelled).sort((a, b) => a.start.localeCompare(b.start))
+        if (days === 1) sessionsOnDate(list, ctx.semester, date).filter((x) => !/** @type {any} */ (x).cancelled).sort((a, b) => a.start.localeCompare(b.start))
           .forEach((x) => { lines.push(x.start + " " + (x.course.short || x.course.name) + " · " + SESSION_LABEL[x.session.type] + (x.session.location ? " · " + x.session.location : "")); rows.push(sessionRow(x)); });
         (ctx.deadlines || []).filter((d) => d.date === date && !d.moedB && (!course || d.courseId === course.id)).forEach((d) => { lines.push(deadlineLine(d)); rows.push(deadlineRow(d)); });
       }
