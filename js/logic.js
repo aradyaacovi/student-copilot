@@ -1382,6 +1382,114 @@
     return out;
   }
 
+  // ---------- שליפה מהירה: תשובה לשאלה מתוך הנתונים בלבד ----------
+  // בלי מודל שפה ובלי רשת. מה שלא ידוע – נאמר שלא ידוע, ולא מנחשים.
+  const plainText = (t) => String(t || "").toLowerCase().replace(/['"׳״]/g, "").replace(/[^0-9a-zא-ת.]+/g, " ").trim();
+  // מילה בשאלה יכולה להגיע עם אות שימוש: "בכלכלה", "לאלגו", "וההגשה"
+  const hasWord = (q, w) => q.split(" ").some((x) => x === w || x.replace(/^[ובלהשמכ]{1,2}/, "") === w);
+
+  // "בפיזיקה" כשאין קורס כזה: עדיף לומר שלא נמצא מאשר לענות על קורס אחר
+  const NOT_A_COURSE = /^(בית|בוחן|בחינה|בחינות|בקרוב|בקרובה|בקרובים|בשבוע|בקורס|בציון|ביום|ביומן|במבחן|בהגשה|בהגשות|בתרגיל|בעבודה|בפרויקט|בסמסטר|בחודש|בבית|בקמפוס|בזום|בממוצע|בהרצאה|בתרגול|בשיעור|בוטל|בוטלה|בבוקר|בערב|בסוף|בתחילת|באיזה|באיזו|בעוד|ביותר|בכלל|בכל|בדיוק|בבקשה|בחדר|בבניין|בניין|בראשון|בשני|בשלישי|ברביעי|בחמישי|בשישי|בפעם|בינתיים|ביחד|בערך)$/;
+  // שם קורס נחשב רק אחרי "בקורס", או מיד אחרי מבחן/תרגיל/הרצאה וכדומה. "בהמשך" או "בהקדם" אינם קורס
+  const AFTER_NOUN = /(?:^| )ו?[המל]?(?:מבחן|בחינה|בוחן|תרגיל|עבודה|פרויקט|הרצאה|תרגול|שיעור|ציון|ציונים)(?: בית)?(?: \d+)?(?: מועד [אב])?(?: שלי)? (?:ב|של )([א-ת]{3,})/;
+  function namedCourse(q, deadlines) {
+    const explicit = q.match(/(?:^| )בקורס ([א-ת]{2,})/);
+    if (explicit) return explicit[1];
+    const m = q.match(AFTER_NOUN);
+    if (!m || /היום|מחר|השבוע/.test(q) || NOT_A_COURSE.test("ב" + m[1])) return null;
+    return hasWord(plainText((deadlines || []).map((d) => d.title).join(" ")), m[1]) ? null : m[1];
+  }
+
+  function lookupCourse(q, courses) {
+    const full = courses.find((c) => [c.name, c.short].some((n) => n && plainText(n).length > 1 && (" " + q + " ").includes(plainText(n))));
+    if (full) return full;
+    return courses.find((c) => plainText((c.name || "") + " " + (c.short || "")).split(" ").some((w) => w.length > 3 && hasWord(q, w))) || null;
+  }
+
+  function lookup(question, ctx) {
+    const q = plainText(question);
+    const now = ctx.now, today = iso(now);
+    const courses = ctx.courses || [];
+    let course = lookupCourse(q, courses);
+    // קיצור של קורס קיים ("בסטט") נחשב כמו השם עצמו
+    const named = course ? null : namedCourse(q, ctx.deadlines);
+    if (named) course = courses.find((c) => plainText((c.name || "") + " " + (c.short || "")).split(" ").some((w) => w.startsWith(named))) || null;
+    const nameOf = (id) => { const c = courses.find((x) => x.id === id); return c ? c.short || c.name : ""; };
+    const list = course ? [course] : courses;
+    const has = (re) => re.test(q);
+    const reply = (title, lines, courseId) => ({ title, lines: lines || [], courseId: courseId || (course && course.id) || null });
+    const when = (date) => { const d = daysUntil(date, now); return fmtLong(date) + " · " + (d === 0 ? "היום" : d === 1 ? "מחר" : d < 0 ? "עבר לפני " + -d + " ימים" : "בעוד " + d + " ימים"); };
+    const deadlineLine = (d) => [d.title + (course ? "" : " (" + nameOf(d.courseId) + ")"), when(d.date), d.weight > 0 ? d.weight + "% מהציון" : "",
+      ctx.done && ctx.done[d.id] ? "סומן שבוצע" : ctx.planned && ctx.planned[d.id] ? "שובץ ל-" + fmt(ctx.planned[d.id].date) + " " + ctx.planned[d.id].start : ""].filter(Boolean).join(" · ");
+    if (!q) return reply("על מה לבדוק?");
+    if (named && !course) return reply("לא מצאתי קורס בשם \"" + named + "\"", ["הקורסים שלך: " + courses.map((c) => c.short || c.name).join(", ")]);
+
+    if (has(/ציון|ציונים|ממוצע|כמה (אני )?צרי|צרי(ך|כה) ב?ה?מבחן/)) {
+      const lines = list.map((c) => {
+        const g = (ctx.grades || {})[c.id] || {};
+        const s = courseStatus(c, g, []);
+        const moodle = ctx.moodle && ctx.moodle[c.id];
+        const need = course && (c.components || []).every((k) => k.weight > 0) ? neededExam(c, g, Number(ctx.target), Number(ctx.assume)) : null;
+        const parts = [s.average === null ? "עוד לא הוזנו ציונים" : "ממוצע במה שנקבע: " + s.average + " (" + s.determined + "% מהציון)",
+          moodle !== undefined && moodle !== null ? "ב-Moodle: " + moodle : "",
+          need && s.determined < 100 ? "ל-" + ctx.target + " צריך " + (need.possible ? Math.round(need.needed * 10) / 10 : "יותר מ-100") + " במבחן" + (need.assumed.length ? " (בהנחת " + ctx.assume + " ב: " + need.assumed.join(", ") + ")" : "") : ""];
+        return (course ? "" : (c.short || c.name) + ": ") + parts.filter(Boolean).join(" · ");
+      });
+      return reply(course ? "ציונים ב" + course.name : "ציונים", lines);
+    }
+
+    if (has(/להשלים|לא ראיתי|פספסתי|פיגור|מאחור/)) {
+      const lines = list.map((c) => ({ c, open: paceStatus(c, ctx.semester, now, ctx.seen).items.filter((i) => !i.seen) })).filter((x) => x.open.length)
+        .map((x) => (course ? "" : (x.c.short || x.c.name) + ": ") + x.open.map((i) => i.label).join(", "));
+      return reply(lines.length ? "מה שנשאר להשלים" : "אין מה להשלים, הכול מסומן כנצפה", lines);
+    }
+
+    const deadlineWords = has(/הגש|להגיש|תרגיל|עבודה|פרויקט|בוחן|מבחן|בחינה|מועד|דדליין/);
+    const classWords = has(/איפה|חדר|בניין|הרצאה|תרגול|שיעור/) && !has(/תרגיל|הגש|להגיש/);
+
+    if (classWords && !(has(/היום|מחר/) && !course)) {
+      const type = has(/הרצאה/) ? "lecture" : has(/תרגול/) ? "tutorial" : null;
+      const nowMin = now.getHours() * 60 + now.getMinutes();
+      for (let i = 0; i < 21; i++) {
+        const date = iso(addDays(now, i));
+        const found = sessionsOnDate(list, ctx.semester, date).filter((x) => !/** @type {any} */ (x).cancelled && (!type || x.session.type === type) && (i > 0 || hmMin(x.end) > nowMin))
+          .sort((a, b) => a.start.localeCompare(b.start))[0];
+        if (found) return reply("המפגש הבא", [(found.course.short || found.course.name) + " · " + SESSION_LABEL[found.session.type], when(date) + " · " + found.start + "–" + found.end, found.session.location || "המקום לא ידוע"], found.course.id);
+      }
+      return reply("לא מצאתי מפגש כזה בשלושת השבועות הקרובים");
+    }
+
+    if (!deadlineWords && has(/היום|מחר|השבוע/)) {
+      const days = has(/השבוע/) ? 7 : 1, from = has(/מחר/) && !has(/השבוע/) ? 1 : 0;
+      const lines = [];
+      for (let i = from; i < from + days; i++) {
+        const date = iso(addDays(now, i));
+        if (days === 1) sessionsOnDate(list, ctx.semester, date).filter((x) => !/** @type {any} */ (x).cancelled).sort((a, b) => a.start.localeCompare(b.start))
+          .forEach((x) => lines.push(x.start + " " + (x.course.short || x.course.name) + " · " + SESSION_LABEL[x.session.type] + (x.session.location ? " · " + x.session.location : "")));
+        (ctx.deadlines || []).filter((d) => d.date === date && !d.moedB && (!course || d.courseId === course.id)).forEach((d) => lines.push(deadlineLine(d)));
+      }
+      const label = days === 7 ? "בשבוע הקרוב" : from ? "מחר" : "היום";
+      return reply(lines.length ? label : label + " אין שיעורים או מועדים", lines);
+    }
+
+    if (deadlineWords || has(/מתי/)) {
+      const exam = has(/מבחן|בחינה/), quiz = has(/בוחן/);
+      let items = (ctx.deadlines || []).filter((d) => (!course || d.courseId === course.id) && (exam ? d.kind === "exam" : quiz ? d.kind === "quiz" : true) && (has(/מועד ב/) || !d.moedB));
+      const num = (q.match(/(?:תרגיל|עבודה|בוחן|פרויקט)(?: בית)? (\d+)/) || [])[1];
+      if (num) items = items.filter((d) => plainText(d.title).split(" ").includes(num));
+      const words = q.split(" ").filter((w) => w.length > 3 && !/^(מתי|ההגשה|הגשה|להגיש|תרגיל|מבחן|בוחן|בקורס|הקרוב|הקרובה)$/.test(w));
+      const named = items.filter((d) => words.some((w) => hasWord(plainText(d.title), w.replace(/^[בלה]/, ""))));
+      if (named.length && !num && !exam && !quiz) items = named;
+      items = items.slice().sort((a, b) => a.date.localeCompare(b.date));
+      const ahead = items.filter((d) => daysUntil(d.date, now) >= 0);
+      const shown = (ahead.length ? ahead : items.slice(-1)).slice(0, num || exam ? 2 : 3);
+      if (!shown.length) return reply("לא מצאתי מועד כזה בנתונים", ["אם הוא קיים, אפשר להוסיף אותו במסך המשימות."]);
+      return reply(shown.length === 1 ? "מצאתי" : "המועדים הקרובים", shown.map(deadlineLine), shown.length === 1 ? shown[0].courseId : null);
+    }
+
+    return reply("לא הבנתי את השאלה", ["אפשר לשאול על מועדים, מפגשים, ציונים, מה יש היום או מה להשלים."]);
+  }
+
   const api = {
     escapeHtml, safeUrl,
     DAY_NAMES, SESSION_LABEL, TIERS,
@@ -1394,6 +1502,7 @@
     syncHealth, activeHoursBetween, calendarAgeText, SYNC_LABEL, calendarBusyForDay, dropSessionEchoes, busyFromRow, suggestWeek, gcalLink, pickQuestion, questionOf, answerQuestion, postponeQuestion, assignSlots, freeWindows, blockKey, blockEventId, writeWindow, plannedBlocks, dropCancelledBlocks, desiredBlocks, canWriteBlocks, diffBlockEvents, movedReserved, wallClock, hhmm, adherence, dueBadge,
     exportRows, toCsv, semesterWeekOf,
   };
+  api.lookup = lookup;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Logic = api;
 })(typeof window !== "undefined" ? window : globalThis);

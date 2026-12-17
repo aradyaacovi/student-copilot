@@ -399,6 +399,7 @@
   // ---------- views ----------
   const VIEWS = {
     alerts: { title: "התראות", render: viewAlerts, hidden: true, parent: "today" },
+    chat: { title: "שאלה מהירה", render: viewChat, hidden: true, parent: "today" },
     today: { title: "היום", render: viewToday },
     schedule: { title: "יומן", render: viewSchedule },
     courses: { title: "קורסים", render: viewCourses },
@@ -862,6 +863,26 @@
     return `<div class="card next-subs" style="margin-top:16px"><h3>📌 ההגשות הבאות</h3><ul class="clean">${next.map(row).join("")}</ul></div>`;
   }
 
+  // שאלה ותשובה מתוך הנתונים (L.lookup). השיחה נשמרת רק עד לרענון הדף
+  const chatLog = [];
+  const CHAT_CHIPS = ["מה יש לי היום?", "מה ההגשות הקרובות?", "מתי המבחן הקרוב?", "מה יש לי להשלים?"];
+  function askChat(text) {
+    const q = String(text || "").trim();
+    if (!q) return;
+    chatLog.push({ q, a: L.lookup(q, { now, semester: data.semester, courses, deadlines: deadlineItems(), done: state.done, planned: state.planned, seen: state.seen, grades: state.grades, moodle: state.moodle.grades, target: state.target, assume: state.assume }) });
+    if (chatLog.length > 20) chatLog.shift();
+  }
+  function viewChat() {
+    return `<div class="chat">
+      <p class="small muted">תשובות מהנתונים שבאפליקציה בלבד. שום דבר לא נשלח החוצה.</p>
+      <div class="chat-log" aria-live="polite">${chatLog.map((m) => `<div class="chat-q">${esc(m.q)}</div>
+        <div class="chat-a" style="--c:${m.a.courseId ? ccolor(m.a.courseId) : "var(--accent)"}"><b>${esc(m.a.title)}</b>${m.a.lines.map((x) => `<div>${esc(x)}</div>`).join("")}
+          ${m.a.courseId ? `<button class="link small" data-course="${esc(m.a.courseId)}">לדף הקורס ←</button>` : ""}</div>`).join("")}</div>
+      <div class="chat-chips">${CHAT_CHIPS.map((x) => `<button data-ask="${esc(x)}">${esc(x)}</button>`).join("")}</div>
+      <form id="askForm" class="chat-form"><input name="q" autocomplete="off" placeholder="למשל: מתי ההגשה של תרגיל 3?" aria-label="שאלה"><button class="btn">שליחה</button></form>
+    </div>`;
+  }
+
   function viewSchedule() {
     const cal = L.syncHealth(remote.sync, now).items.find((i) => i.source === "5-calendar-sync");
     const state_ = !cal ? "" : cal.status === "ok" ? "היומן מסתנכרן. שעות תפוסות נלקחות בחשבון בתוכנית היומית." : "סנכרון היומן לא עדכני. התוכנית היומית לא מתחשבת בו כרגע.";
@@ -1265,6 +1286,7 @@
   }
 
   function drawBell(count) {
+    document.getElementById("chatBtn").classList.toggle("active", state.tab === "chat");
     const bell = document.getElementById("bell");
     bell.innerHTML = `🔔${count ? `<em class="dotn">${count > 9 ? "9+" : count}</em>` : ""}`;
     bell.setAttribute("aria-label", count ? `התראות, ${count} חדשות` : "התראות");
@@ -1323,7 +1345,7 @@
       save(); toast("נשמר ✓", snap);
       return render();
     }
-    const t = e.target.closest("[data-plandone],[data-seenall],[data-ctab],[data-cfilter],[data-progress],[data-need],[data-progress-save],[data-progress-cancel],[data-slots],[data-course],[data-tab],[data-action],[data-deltask],[data-sumcourse],[data-delnote]");
+    const t = e.target.closest("[data-plandone],[data-seenall],[data-ctab],[data-cfilter],[data-ask],[data-progress],[data-need],[data-progress-save],[data-progress-cancel],[data-slots],[data-course],[data-tab],[data-action],[data-deltask],[data-sumcourse],[data-delnote]");
     if (!t) return;
     if (t.dataset.plandone) {
       const id = t.dataset.plandone, snap = snapState();
@@ -1347,6 +1369,7 @@
       if (it) state.progress[id] = { remaining: need, spent: ((state.progress[id] || {}).spent || 0) + it.hours, date: todayIso };
       progressFor = null; save(); toast(`נשמר ✓ נשאר לשבץ ${hoursText(need)}`, snap);
     }
+    else if (t.dataset.ask) askChat(t.dataset.ask);
     else if (t.dataset.ctab) courseTab = t.dataset.ctab;
     else if (t.dataset.cfilter) courseFilter = t.dataset.cfilter;
     else if (t.dataset.slots) slotsFor = slotsFor === t.dataset.slots ? null : t.dataset.slots;
@@ -1447,7 +1470,8 @@
   document.addEventListener("submit", (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
-    if (e.target.id === "addTask") {
+    if (e.target.id === "askForm") askChat(f.get("q"));
+    else if (e.target.id === "addTask") {
       state.tasks.push({
         id: "t" + Date.now(), title: f.get("title"), courseId: f.get("courseId") || null,
         date: f.get("date") || null, time: f.get("time") || null, weight: Number(f.get("weight")) || 0, hours: Number(f.get("hours")) || 0,
@@ -1462,6 +1486,7 @@
     }
     save();
     render();
+    if (e.target.id === "askForm") { const box = document.querySelector("#askForm input"); box.focus(); box.scrollIntoView({ block: "nearest" }); }
   });
 
   document.addEventListener("keydown", (e) => {

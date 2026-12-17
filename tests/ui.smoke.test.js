@@ -413,8 +413,19 @@ async function scenarios() {
     noErrors();
   });
 
+  await test("quick question: a chip and a typed question both get an answer", async () => {
+    await open(`demo=1&${PIN}&tab=today`, { width: 375, height: 812, mobile: true });
+    ok(await click("#chatBtn"), "no chat button");
+    ok(await click(".chat-chips [data-ask]"), "no chip");
+    ok((await evaluate(`document.querySelectorAll(".chat-a").length`)) === 1, "no answer for chip");
+    await evaluate(`(() => { const i = document.querySelector("#askForm input"); i.value = "<b>מתי המבחן</b>"; document.querySelector("#askForm button").click(); })()`);
+    ok((await evaluate(`document.querySelectorAll(".chat-a").length`)) === 2, "no answer for typed question");
+    ok(await evaluate(`!document.querySelector(".chat-q b")`), "question rendered as HTML");
+    noErrors();
+  });
+
   await test("no horizontal scroll at 375px on any tab", async () => {
-    for (const t of ["today", "schedule", "courses", "grades", "settings", "alerts", "course"]) {
+    for (const t of ["today", "schedule", "courses", "grades", "settings", "alerts", "course", "chat"]) {
       await open(`demo=1&${PIN}&tab=${t}`, { width: 375, height: 812, mobile: true });
       await wait(150);
       const m = await evaluate(`({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth })`);

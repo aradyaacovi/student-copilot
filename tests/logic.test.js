@@ -35,6 +35,38 @@ testMine("ההרצאה הבאה בקבלת החלטות מדלגת על 3.11", (
 testMine("סדנה: 5 מפגשים בלבד", () =>
   assert.equal(L.sessionOccurrences(c("comm").sessions[0], data.semester, null).length, 5));
 
+const askCtx = () => ({ now: new Date("2026-11-17T09:00:00"), semester: { start: "2026-10-18", end: "2027-01-15" },
+  courses: [{ id: "a", name: "אלגוריתמים", short: "אלגו", components: [], sessions: [] }, { id: "b", name: "כלכלה הנדסית", short: "כלכלה", components: [], sessions: [] }],
+  deadlines: [{ id: "1", courseId: "a", title: "תרגיל בית 3", kind: "submission", date: "2026-11-20" }, { id: "2", courseId: "a", title: "תרגיל בית 4", kind: "submission", date: "2026-11-27" }, { id: "3", courseId: "b", title: "מבחן מועד א", kind: "exam", date: "2027-01-20" }],
+  done: {}, planned: {}, seen: {}, grades: {}, moodle: {}, target: 85, assume: 85 });
+test("lookup: מתי ההגשה של תרגיל מסוים בקורס", () => {
+  const a = L.lookup("מתי ההגשה של תרגיל 4 באלגו?", askCtx());
+  assert.equal(a.lines.length, 1);
+  assert.ok(a.lines[0].startsWith("תרגיל בית 4"), a.lines[0]);
+});
+test("lookup: מבחן לפי שם קורס עם אות שימוש", () => {
+  const a = L.lookup("מתי המבחן בכלכלה", askCtx());
+  assert.equal(a.courseId, "b");
+  assert.ok(a.lines[0].includes("20.1"), a.lines[0]);
+});
+test("lookup: קורס שלא קיים לא נענה בקורס אחר", () => {
+  for (const q of ["מתי תרגיל 3 בפיזיקה?", "מתי ההרצאה באנגלית?"]) assert.ok(L.lookup(q, askCtx()).title.startsWith("לא מצאתי קורס"), q);
+  for (const q of ["מה יש לי בשבוע הקרוב", "מתי תרגיל בית 3", "כמה צריך במבחן בכלכלה"]) assert.ok(!L.lookup(q, askCtx()).title.startsWith("לא מצאתי קורס"), q);
+  assert.ok(L.lookup("כמה צריך במבחן בכלכלה", askCtx()).title.startsWith("ציונים"));
+});
+
+test("lookup: מילה רגילה שמתחילה ב-ב אינה שם קורס", () => {
+  for (const q of ["מה יש לי בהמשך השבוע?", "מה ההגשות בהמשך?", "מה להגיש בדחיפות?", "מה להגיש בהקדם?", "מה יש בלוז היום?", "מה יש בלימודים", "מה יש בשעות הקרובות", "מה יש בצהריים", "מתי ההגשה הבאה בתור?", "מתי ההגשה בזמן הקרוב", "מתי ההגשה בתאריך הקרוב", "מה נשאר לי להשלים בהרצאות?"])
+    assert.ok(!L.lookup(q, askCtx()).title.startsWith("לא מצאתי קורס"), q);
+  assert.equal(L.lookup("איפה ההרצאה באלגור?", askCtx()).courseId, "a");
+  for (const q of ["מתי המבחן של פיזיקה?", "מה הציון שלי בפיזיקה?"]) assert.ok(L.lookup(q, askCtx()).title.startsWith("לא מצאתי קורס"), q);
+});
+
+test("lookup: מה שלא בנתונים לא מומצא", () => {
+  assert.equal(L.lookup("מתי תרגיל 9 באלגו", askCtx()).title, "לא מצאתי מועד כזה בנתונים");
+  assert.equal(L.lookup("בננה", askCtx()).title, "לא הבנתי את השאלה");
+});
+
 test("buildPlan: מה שהתקדמת בו היום לא משובץ שוב היום, אלא אם המועד היום", () => {
   const now = new Date("2026-11-17T09:00:00");
   const item = (id, due) => ({ id, title: id, kind: "submission", courseId: "a", due, effort: 2, workedToday: true });
