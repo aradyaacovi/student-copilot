@@ -1359,22 +1359,16 @@
 
   // one question at a time about something only she knows; a small popup that never blocks the screen
   let asked = null;
+  // שאלה מקופלת בתוך מסך היום, כדי שלא תסתיר את הלו״ז. נקרא אחרי שהמסך צויר
   function renderQuestion() {
-    let el = document.getElementById("ask");
     // not in the demo, and only on "today"
     asked = DEMO || state.tab !== "today" ? null : L.pickQuestion({ ...data, courses }, todayIso, state.questions, state.done);
-    document.body.classList.toggle("asking", !!asked);
-    if (!asked) { if (el) el.remove(); return; }
-    if (!el) {
-      el = document.createElement("div"); el.id = "ask";
-      el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "שאלה קצרה");
-      document.body.appendChild(el);
-    }
+    const hero = asked && document.querySelector("#view .today-hero");
+    if (!hero) return;
     const q = L.questionOf(asked);
-    el.innerHTML = `<p>${chip(asked.courseId)} ${esc(q.text)}</p>
+    hero.insertAdjacentHTML("afterend", `<details id="ask" class="fold"><summary>שאלה קצרה ${chip(asked.courseId)}</summary><p>${esc(q.text)}</p>
       <div class="row">${q.answers.map((a, i) => `<button class="btn sm" data-answer="${i}">${esc(a)}</button>`).join("")}
-        <button class="link small" data-later="1">לא עכשיו</button></div>`;
-    document.body.style.setProperty("--ask-h", el.offsetHeight + "px"); // the toast moves above the question
+        <button class="link small" data-later="1">לא עכשיו</button></div></details>`);
   }
 
   function drawBell(count) {
@@ -1407,10 +1401,10 @@
     banner.classList.toggle("intro", DEMO);
     banner.textContent = DEMO ? "כל הסמסטר במקום אחד: מה לעשות עכשיו, ומה אחר כך. נתוני הדגמה." : "מוצגים נתוני דוגמה. עוד אין נתוני סמסטר משלך: אפשר לטעון קובץ בהגדרות.";
     renderFocus();
-    renderQuestion();
     const v = VIEWS[state.tab];
     notifyNew(fresh);
     document.getElementById("view").innerHTML = `<h2 class="sr-only">${v.title}</h2>` + (v.parent ? `<button class="link back" data-tab="${v.parent}">→ חזרה ל${VIEWS[v.parent].title}</button>` : "") + v.render();
+    renderQuestion();
     mountCalendar();
   }
 
