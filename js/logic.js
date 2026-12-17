@@ -829,6 +829,15 @@
     });
   }
 
+  /**
+   * מה שמוצג בלו״ז: אירוע ביומן שהוא בעצם שיעור שכבר מוצג לא מוצג שוב מעליו.
+   * "בעצם שיעור" = מתחיל וגם נגמר עד רבע שעה ממנו. אירוע שרק חופף (משמרת, תור לרופא) נשאר.
+   */
+  function shownBusy(busy, sessions) {
+    const near = (a, b) => Math.abs(hmMin(a) - hmMin(b)) <= 15;
+    return (busy || []).filter((b) => !(sessions || []).some((s) => near(b.start, s.start) && near(b.end, s.end)));
+  }
+
   // ---------- כתיבת בלוקים ליומן ייעודי (שלב 3, כתיבה) ----------
   // הכול טהור: האפליקציה בונה את מה שיכתב ומציגה אותו, והאוטומציה משתמשת באותן פונקציות בדיוק.
 
@@ -1601,7 +1610,7 @@
     weekLoad, semesterWeek, REVIEW_STEPS, dueReviews, layoutLanes,
     deadlineId, nextSessionAfter, applyRemote,
     estimateEffort, paceMultiplier, paceMultipliers, effortSample, effortChoices, addEffortSample, PACE_LIMITS, missingWeights, withMissingWeightItems, learningStatus, buildPlan, freeHoursToday, busyMinutes, catchupItems,
-    syncHealth, activeHoursBetween, calendarAgeText, SYNC_LABEL, calendarBusyForDay, dropSessionEchoes, busyFromRow, suggestWeek, gcalLink, pickQuestion, questionOf, answerQuestion, postponeQuestion, assignSlots, freeWindows, blockKey, blockEventId, writeWindow, plannedBlocks, dropCancelledBlocks, desiredBlocks, canWriteBlocks, diffBlockEvents, movedReserved, wallClock, hhmm, adherence, dueBadge,
+    syncHealth, activeHoursBetween, calendarAgeText, SYNC_LABEL, calendarBusyForDay, dropSessionEchoes, shownBusy, busyFromRow, suggestWeek, gcalLink, pickQuestion, questionOf, answerQuestion, postponeQuestion, assignSlots, freeWindows, blockKey, blockEventId, writeWindow, plannedBlocks, dropCancelledBlocks, desiredBlocks, canWriteBlocks, diffBlockEvents, movedReserved, wallClock, hhmm, adherence, dueBadge,
     exportRows, toCsv, semesterWeekOf,
   };
   api.lookup = lookup;

@@ -867,3 +867,15 @@ test("lookup: ״ההגשה הבאה״ בקורס היא הפתוחה הקרוב�
   assert.ok(!L.lookup("מתי ההגשה הבאה בניתוח?", { ...ctx, done: { old: true, early: true, open: true } }).lines.join(" ").includes("תרגיל"));
   assert.ok(L.lookup("מתי תרגיל 1 בניתוח?", ctx).lines.join(" ").includes("תרגיל 1"));
 });
+
+test("shownBusy: אירוע יומן באותן שעות של שיעור בקמפוס לא מכסה אותו, אירוע אחר נשאר", () => {
+  const sessions = [{ start: "09:00", end: "12:00", session: {} }];
+  const out = L.shownBusy([{ start: "09:00", end: "12:00" }, { start: "14:00", end: "15:00" }], sessions);
+  assert.deepEqual(out.map((b) => b.start), ["14:00"]);
+});
+
+test("shownBusy: משמרת ותור שחופפים לשיעור נשארים, ורק אירוע בשעות של השיעור מוסתר", () => {
+  const sessions = [{ start: "09:00", end: "12:00", session: {} }];
+  const busy = [{ start: "09:00", end: "17:00" }, { start: "10:00", end: "10:30" }, { start: "09:10", end: "11:50" }];
+  assert.deepEqual(L.shownBusy(busy, sessions).map((b) => b.end), ["17:00", "10:30"]);
+});
