@@ -790,13 +790,14 @@
   const MOVED_WORDS = /הועבר|הוזז|נדחה|במקום/;
 
   /**
-   * לאיזה קורס שייכת כותרת של אירוע. שם מלא או מספר קורס מספיקים. שם קצר (גם כשהוא זהה לשם המלא) מספיק
-   * רק כשזו כל הכותרת או כשיש בה גם מילת לימוד. שני קורסים או אף אחד: null, והכותרת לא נשמרת.
+   * לאיזה קורס שייכת כותרת של אירוע. מספר קורס מספיק. שם (מלא או קצר) מספיק רק כשזו כל הכותרת
+   * או כשיש בה גם מילת לימוד. שני קורסים או אף אחד: null, והכותרת לא נשמרת.
    */
   function courseOfTitle(title, courses) {
     const t = String(title || "").trim();
     const hit = (term) => !!term && new RegExp("(^|[^\\p{L}\\p{N}])" + String(term).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "($|[^\\p{L}\\p{N}])", "u").test(t);
-    const found = (courses || []).filter((c) => (c.name !== c.short && hit(c.name)) || hit(c.code) || (hit(c.short) && (t === c.short || STUDY_WORDS.test(t.replace(c.short, "")))));
+    const named = (n) => hit(n) && (t === n || STUDY_WORDS.test(t.replace(n, "")));
+    const found = (courses || []).filter((c) => hit(c.code) || named(c.name) || named(c.short));
     return found.length === 1 ? found[0].id : null;
   }
 
@@ -804,7 +805,8 @@
 
   /**
    * אילו מפגשים קבועים בשבוע של dateStr מוחלפים באירוע מהיומן, כדי שלא יופיעו שניהם.
-   * מוחלף: אותו קורס באותן שעות, או (אם הכותרת אומרת הרצאה או תרגול) מפגש מוקלט/בזום, או אירוע שכתוב בו שהועבר.
+   * שיעור בקמפוס באותן שעות נשאר (עם החדר) והאירוע הוא שמוסתר, ראי shownTitled.
+   * מוחלף: מפגש מוקלט או בזום באותן שעות, או (אם הכותרת אומרת הרצאה או תרגול) מפגש מוקלט/בזום, או אירוע שכתוב בו שהועבר.
    * דף עבודה, תרגיל ומבחן לא מחליפים כלום. מפגש בלי אירוע מתאים נשאר.
    */
   function replacedSessions(courses, semester, events, dateStr) {
@@ -815,20 +817,28 @@
       .map((e) => ({ ...e, type: Object.keys(SESSION_WORDS).find((k) => SESSION_WORDS[k].test(e.title)) }))
       .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
     const used = new Set();
+    const movedClasses = []; // אירועים שהחליפו שיעור בקמפוס: הם תופסים זמן בשעה החדשה
+    const flexible = (s) => !!(s.session.recorded || s.session.online);
     const sameKind = (e, s) => s.course.id === e.courseId && (!e.type || s.session.type === e.type) && !used.has(sessionKey(s));
     const sameTime = (e, s) => s.date === e.date && Math.min(hmMin(e.end), hmMin(s.end)) - Math.max(hmMin(e.start), hmMin(s.start)) >= (hmMin(s.end) - hmMin(s.start)) / 2;
     const rest = todo.filter((e) => {
       const s = sessions.find((x) => sameKind(e, x) && sameTime(e, x));
-      if (s) used.add(sessionKey(s));
+      if (s && flexible(s)) used.add(sessionKey(s));
       return !s;
     });
     for (const e of rest) {
       if (!e.type) continue;
       const gap = (s) => Math.abs(parseDate(s.date).getTime() - parseDate(e.date).getTime());
-      const s = sessions.filter((x) => sameKind(e, x) && (x.session.recorded || x.session.online || MOVED_WORDS.test(e.title))).sort((a, b) => gap(a) - gap(b))[0];
+      const s = sessions.filter((x) => sameKind(e, x) && (flexible(x) || MOVED_WORDS.test(e.title))).sort((a, b) => gap(a) - gap(b))[0];
       if (s) used.add(sessionKey(s));
+      if (s && !flexible(s)) movedClasses.push(e);
     }
-    return used;
+    return Object.assign(used, { movedClasses });
+  }
+
+  /** אירועים עם כותרת שמוצגים: בלי אלה שהם בעצם שיעור שכבר מוצג (אותו קורס, אותן שעות). */
+  function shownTitled(events, sessions) {
+    return (events || []).filter((e) => NEVER_A_SESSION.test(e.title) || shownBusy([e], sessions.filter((s) => s.course.id === e.courseId)).length);
   }
 
   /**
@@ -1686,7 +1696,7 @@
     weekLoad, semesterWeek, REVIEW_STEPS, dueReviews, layoutLanes,
     deadlineId, nextSessionAfter, applyRemote, isLight,
     estimateEffort, paceMultiplier, paceMultipliers, effortSample, effortChoices, addEffortSample, PACE_LIMITS, missingWeights, withMissingWeightItems, learningStatus, buildPlan, freeHoursToday, busyMinutes, catchupItems,
-    syncHealth, activeHoursBetween, calendarAgeText, SYNC_LABEL, calendarBusyForDay, dropSessionEchoes, shownBusy, busyFromRow, courseOfTitle, replacedSessions, sessionKey, suggestWeek, gcalLink, pickQuestion, questionOf, answerQuestion, postponeQuestion, assignSlots, applyPlanned, freeWindows, blockKey, blockEventId, writeWindow, plannedBlocks, dropCancelledBlocks, desiredBlocks, canWriteBlocks, diffBlockEvents, movedReserved, wallClock, hhmm, adherence, dueBadge,
+    syncHealth, activeHoursBetween, calendarAgeText, SYNC_LABEL, calendarBusyForDay, dropSessionEchoes, shownBusy, busyFromRow, courseOfTitle, replacedSessions, shownTitled, sessionKey, suggestWeek, gcalLink, pickQuestion, questionOf, answerQuestion, postponeQuestion, assignSlots, applyPlanned, freeWindows, blockKey, blockEventId, writeWindow, plannedBlocks, dropCancelledBlocks, desiredBlocks, canWriteBlocks, diffBlockEvents, movedReserved, wallClock, hhmm, adherence, dueBadge,
     exportRows, toCsv, semesterWeekOf,
   };
   api.lookup = lookup;

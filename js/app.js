@@ -481,6 +481,8 @@
     const gone = L.replacedSessions(courses, data.semester, titledEvents(), date);
     return L.sessionsOnDate(courses, data.semester, date).filter((s) => !gone.has(L.sessionKey(s)));
   }
+  // שיעור בקמפוס שהוזז ביומן תופס את הזמן החדש, גם שהאירוע מסומן כבלוק לימוד
+  const movedClassesOn = (date) => L.replacedSessions(courses, data.semester, titledEvents(), date).movedClasses.filter((e) => e.date === date);
   // כל מה שתפוס ביום: שיעורים בקמפוס, אירועים מהיומן, שיבוצים והשלמות
   function takenOn(date) {
     const cal = L.syncHealth(remote.sync, now).items.find((i) => i.source === "5-calendar-sync");
@@ -488,7 +490,7 @@
     const busy = cal && cal.status === "ok" ? remote.busy.filter((r) => r.date === date).map(L.busyFromRow).filter((b) => !b.study) : [];
     return [
       ...sessions.map((x) => ({ start: x.start, end: x.end, label: (x.course.short || x.course.name) + " · " + L.SESSION_LABEL[x.session.type] })),
-      ...L.dropSessionEchoes(busy, sessions).map((x) => ({ start: x.start, end: x.end, label: "אירוע ביומן" })),
+      ...[...L.dropSessionEchoes(busy.filter((b) => !b.title), sessions), ...busy.filter((b) => b.title), ...movedClassesOn(date)].map((x) => ({ start: x.start, end: x.end, label: "אירוע ביומן" })),
       ...Object.values(state.planned).filter((p) => p.date === date).map((p) => ({ start: p.start, end: p.end, label: "זמן ששיבצת" })),
       ...makeupsOn(date).map((m) => ({ start: m.start, end: m.end, label: m.title })),
     ];
@@ -558,7 +560,7 @@
 
   function currentPlan() {
     const todays = sessionsFor(todayIso);
-    const busy = [...calendarBusyToday(todays), ...makeupsOn(todayIso)];
+    const busy = [...calendarBusyToday(todays), ...movedClassesOn(todayIso), ...makeupsOn(todayIso)];
     const capacity = L.freeHoursToday(todays, now, data.semester.dayEnd, Number(state.dailyHours) || 4, busy);
     const plan = L.buildPlan(planItems(), now, { capacity, hoursPerDay: Math.max(1, (Number(state.dailyHours) || 4) - 1), paceMult: L.paceMultipliers(state.effortLog) });
     // שעות בפועל: מוסיפות start/end לכל פריט, בלי לשנות את הסדר
@@ -572,8 +574,9 @@
   function calendarBusyToday(todays) {
     const cal = L.syncHealth(remote.sync, now).items.find((i) => i.source === "5-calendar-sync");
     if (!cal || cal.status !== "ok") return [];
-    const busy = remote.busy.filter((r) => r.date === todayIso).map(L.busyFromRow).filter((b) => !b.study && !b.title);
-    return L.dropSessionEchoes(busy, todays);
+    const busy = remote.busy.filter((r) => r.date === todayIso).map(L.busyFromRow).filter((b) => !b.study);
+    // מבחן עם כותרת תופס זמן תמיד, גם כשהוא חופף להרצאה מוקלטת
+    return [...L.dropSessionEchoes(busy.filter((b) => !b.title), todays), ...busy.filter((b) => b.title)];
   }
   // מצלמים את תוכנית הבוקר פעם אחת ביום, כדי שאפשר יהיה למדוד כמה ממנה בוצע. לא בדמו ולא בתאריך מקובע.
   function logTodaysPlan(plan) {
@@ -709,9 +712,9 @@
     const workRow = (t) => ({ kind: "tl-work", start: t.start, end: t.end, title: t.title, note: cname(t.courseId), color: ccolor(t.courseId), id: t.id, done: doneLabel(t) });
     const blocks = [
       ...todays.filter((x) => !x.cancelled).map((x) => ({ kind: "tl-class", start: x.start, end: x.end, title: x.course.short + " · " + L.SESSION_LABEL[x.session.type], note: x.session.location || "", color: x.course.color })),
-      ...L.shownBusy(calendarBusyToday(todays), todays.filter((x) => !x.cancelled)).map((x) => ({ kind: "tl-busy", start: x.start, end: x.end, title: "תפוס ביומן", note: "", color: "#8a8794" })),
+      ...L.shownBusy(calendarBusyToday(todays).filter((b) => !b.title), todays.filter((x) => !x.cancelled)).map((x) => ({ kind: "tl-busy", start: x.start, end: x.end, title: "תפוס ביומן", note: "", color: "#8a8794" })),
       ...makeupsOn(todayIso).map((m) => ({ kind: "tl-class", start: m.start, end: m.end, title: m.title, note: m.place, color: ccolor(m.courseId) })),
-      ...titledEvents().filter((e) => e.date === todayIso).map((e) => ({ kind: "tl-class", start: e.start, end: e.end, title: e.title, note: "מהיומן", color: ccolor(e.courseId) })),
+      ...L.shownTitled(titledEvents().filter((e) => e.date === todayIso), todays).map((e) => ({ kind: "tl-class", start: e.start, end: e.end, title: e.title, note: "מהיומן", color: ccolor(e.courseId) })),
       ...work.map(workRow),
     ].sort((x, y) => x.start.localeCompare(y.start));
     if (!blocks.length) return "";
@@ -863,7 +866,7 @@
       sessions.forEach((x) => add(date, x, `${x.course.short} · ${L.SESSION_LABEL[x.session.type]}`, x.course.color, "class", { extendedProps: { movable: !!(x.session.recorded || x.session.online) } }));
       const busy = cal && cal.status === "ok" ? remote.busy.filter((r) => r.date === date).map(L.busyFromRow) : [];
       // אירוע ביומן שהוא בעצם השיעור עצמו לא מוצג פעמיים
-      busy.filter((x) => x.title && byId[x.courseId]).forEach((x) => add(date, x, x.title, ccolor(x.courseId), "class"));
+      L.shownTitled(busy.filter((x) => x.title && byId[x.courseId]), sessions).forEach((x) => add(date, x, x.title, ccolor(x.courseId), "class"));
       L.shownBusy(busy.filter((x) => !(x.title && byId[x.courseId])), sessions)
         .forEach((x) => add(date, x, x.study ? "לימוד ביומן" : "תפוס", "#8a8794", x.study ? "study" : "busy"));
       approvedOn(date).forEach((p) => add(date, p, "✓ " + p.title, "#e0457b", "approved"));

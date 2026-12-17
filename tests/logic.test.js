@@ -900,7 +900,8 @@ test("courseOfTitle: כותרת של קורס בלבד; שם קצר צריך מ�
   const cs = [{ id: "a", name: "אלגברה לינארית", short: "אלגברה", code: "000-1" }, { id: "s", name: "סטטיסטיקה", short: "סטט" }];
   assert.equal(L.courseOfTitle("תרגול אלגברה", cs), "a");
   assert.equal(L.courseOfTitle("אלגברה", cs), "a");
-  assert.equal(L.courseOfTitle("פגישה על אלגברה לינארית", cs), "a");
+  assert.equal(L.courseOfTitle("פגישה על אלגברה לינארית", cs), null);
+  assert.equal(L.courseOfTitle("ראיון עבודה בצוות אלגברה לינארית", cs), null);
   assert.equal(L.courseOfTitle("קפה עם אלגברה", cs), null);
   assert.equal(L.courseOfTitle("הרצאה סטטיסטיקה ותרגול אלגברה", cs), null);
   assert.equal(L.courseOfTitle("תור לרופא", cs), null);
@@ -909,10 +910,16 @@ test("replacedSessions: מפגש שהוזז או הוקלט מוחלף, דף ע�
   const semester = { start: "2026-11-01", end: "2027-01-31" };
   const session = (type, day, start, end, extra) => ({ type, day, start, end, from: "2026-11-01", ...extra });
   const courses = [{ id: "a", sessions: [session("lecture", 2, "10:00", "12:00", { recorded: true }), session("tutorial", 3, "10:00", "11:00")] }];
+  // שיעור בקמפוס באותן שעות נשאר, והאירוע מוסתר; מבחן מוצג
+  const atClass = { date: "2026-11-18", start: "10:00", end: "11:00", title: "תרגול", courseId: "a" };
+  const todays = L.sessionsOnDate(courses, semester, "2026-11-18");
+  assert.equal(L.shownTitled([atClass], todays).length, 0);
+  assert.equal(L.shownTitled([{ ...atClass, title: "מבחן" }], todays).length, 1);
   const ev = (date, start, end, title) => ({ date, start, end, title, courseId: "a" });
   const gone = (e) => [...L.replacedSessions(courses, semester, [e], "2026-11-17")];
   assert.deepEqual(gone(ev("2026-11-15", "18:00", "20:00", "צפייה בהרצאה")), ["2026-11-17|a|10:00"]);
-  assert.deepEqual(gone(ev("2026-11-18", "10:00", "11:00", "תרגול")), ["2026-11-18|a|10:00"]);
+  assert.deepEqual(gone(ev("2026-11-18", "10:00", "11:00", "תרגול")), []);
+  assert.deepEqual(L.replacedSessions(courses, semester, [ev("2026-11-19", "14:00", "15:00", "תרגול שהועבר")], "2026-11-17").movedClasses.length, 1);
   assert.deepEqual(gone(ev("2026-11-19", "14:00", "15:00", "תרגול")), []);
   assert.deepEqual(gone(ev("2026-11-19", "14:00", "15:00", "תרגול שהועבר")), ["2026-11-18|a|10:00"]);
   assert.deepEqual(gone(ev("2026-11-17", "10:00", "12:00", "דף עבודה")), []);
