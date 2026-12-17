@@ -889,3 +889,9 @@ test("isLight: צהוב מקבל טקסט כהה, צבעים כהים וערך �
   assert.equal(L.isLight("#ffc400"), true);
   for (const c of ["#3b5bff", "#ff2d6f", "var(--accent)", "", undefined]) assert.equal(L.isLight(c), false, String(c));
 });
+
+test("shownBusy: משמרת ותור שחופפים לשיעור נשארים, ורק אירוע בשעות של השיעור מוסתר", () => {
+  const sessions = [{ start: "09:00", end: "12:00", session: {} }];
+  const busy = [{ start: "09:00", end: "17:00" }, { start: "10:00", end: "10:30" }, { start: "09:10", end: "11:50" }];
+  assert.deepEqual(L.shownBusy(busy, sessions).map((b) => b.end), ["17:00", "10:30"]);
+});
