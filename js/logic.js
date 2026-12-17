@@ -709,6 +709,21 @@
   }
 
   /**
+   * מכבד את מה ששובץ ידנית (planned: {id: {date,start,end}}), בלי לשנות את הסדר של buildPlan:
+   * מה ששובץ להיום נכנס לרשימת היום עם השעות שלה, ומה ששובץ ליום אחר לא מקבל שעה היום.
+   */
+  function applyPlanned(plan, planned, todayIso) {
+    const p = planned || {};
+    const elsewhere = (it) => p[it.id] && p[it.id].date > todayIso;
+    const here = (it) => p[it.id] && p[it.id].date === todayIso;
+    const fixed = (it) => (here(it) ? { ...it, fixedStart: p[it.id].start, fixedEnd: p[it.id].end, hours: (hmMin(p[it.id].end) - hmMin(p[it.id].start)) / 60 } : it);
+    const today = [...plan.today.filter((it) => !elsewhere(it)), ...[...plan.week, ...plan.later].filter(here)].map(fixed);
+    const inToday = new Set(today.map((it) => it.id));
+    const week = [...plan.today.filter(elsewhere), ...plan.week.filter((it) => !inToday.has(it.id))];
+    return { ...plan, today, week, later: plan.later.filter((it) => !inToday.has(it.id)), planned: today.reduce((s, it) => s + (it.hours || 0), 0) };
+  }
+
+  /**
    * נותן לכל פריט בתוכנית (בסדר שקבע buildPlan, בלי לשנות אותו) שעת התחלה וסיום בתוך חלון פנוי.
    * opts: { now, from ("HH:MM", ליום עתידי), dayEnd, sessions (כמו sessionsOnDate), busy ([{start,end}]), reserved ([{start,end}]) }.
    * תפוס: שיעור בקמפוס שלא בוטל (מוקלט או זום לא תופס), אירועי יומן, בלוקים שמורים. הכול בשעון קיר (בלי הזזת שעון).
@@ -728,6 +743,7 @@
       taken.push([hmMin(s.start), hmMin(s.end)]);
     }
     for (const b of [...(o.busy || []), ...(o.reserved || [])]) taken.push([hmMin(b.start), hmMin(b.end)]);
+    for (const it of items) if (it.fixedStart) taken.push([hmMin(it.fixedStart), hmMin(it.fixedEnd)]);
     let windows = freeWindows(from, end, taken);
     const ends = {};   // קורס -> דרגה -> סוף הבלוק האחרון ששובץ
     const stuck = {};  // קורס -> הדרגה הנמוכה ביותר שלא שובצה
@@ -735,6 +751,10 @@
       const rank = courseRank(it), cid = it.courseId;
       const seq = !!cid && rank !== null;
       let notBefore = from;
+      if (it.fixedStart) {
+        if (seq) { ends[cid] = ends[cid] || {}; ends[cid][rank] = Math.max(ends[cid][rank] || 0, hmMin(it.fixedEnd)); }
+        return { ...it, start: it.fixedStart, end: it.fixedEnd, unscheduled: false };
+      }
       if (seq) {
         if (stuck[cid] !== undefined && stuck[cid] < rank) return { ...it, unscheduled: true };
         for (const [r, e] of Object.entries(ends[cid] || {})) if (Number(r) < rank) notBefore = Math.max(notBefore, e);
@@ -827,6 +847,15 @@
         return overlap > 0 && overlap / Math.min(z - a, sz - sa) >= 0.7;
       });
     });
+  }
+
+  /**
+   * מה שמוצג בלו״ז: אירוע ביומן שהוא בעצם שיעור שכבר מוצג לא מוצג שוב מעליו.
+   * "בעצם שיעור" = מתחיל וגם נגמר עד רבע שעה ממנו. אירוע שרק חופף (משמרת, תור לרופא) נשאר.
+   */
+  function shownBusy(busy, sessions) {
+    const near = (a, b) => Math.abs(hmMin(a) - hmMin(b)) <= 15;
+    return (busy || []).filter((b) => !(sessions || []).some((s) => near(b.start, s.start) && near(b.end, s.end)));
   }
 
   // ---------- כתיבת בלוקים ליומן ייעודי (שלב 3, כתיבה) ----------
@@ -1049,6 +1078,25 @@
     }
     if (cluster.length) flush();
     return evs;
+  }
+
+  /** צבע בהיר מדי לטקסט לבן (ניגודיות נמוכה מ-3 מול לבן), למשל צהוב. מקבל "#rrggbb"; כל ערך אחר נחשב כהה. */
+  function isLight(color) {
+    const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(color || "").trim());
+    if (!m) return false;
+    const [r, g, b] = m.slice(1).map((h) => { const c = parseInt(h, 16) / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.5;
+  }
+
+  /**
+   * חזרות מרווחות כבויות: איפוס חד-פעמי, כי ברירת המחדל הישנה (דלוקות) נשמרה במצב של מי שכבר השתמשה.
+   * אחרי האיפוס הבחירה שלה נשמרת. מחזיר true אם המצב השתנה.
+   */
+  function resetReviewsOnce(saved) {
+    if (!saved || saved.reviewsReset) return false;
+    saved.reviews = false;
+    saved.reviewsReset = true;
+    return true;
   }
 
   // ---------- remote data (Supabase / automations) ----------
@@ -1599,9 +1647,9 @@
     sessionOccurrences, coursePace, paceStatus, seenKey, sessionsOnDate, weekSessions,
     courseGrade, courseStatus, neededExam, averages, prioritize, examPrepDays, buildIcs,
     weekLoad, semesterWeek, REVIEW_STEPS, dueReviews, layoutLanes,
-    deadlineId, nextSessionAfter, applyRemote,
+    deadlineId, nextSessionAfter, applyRemote, isLight, resetReviewsOnce,
     estimateEffort, paceMultiplier, paceMultipliers, effortSample, effortChoices, addEffortSample, PACE_LIMITS, missingWeights, withMissingWeightItems, learningStatus, buildPlan, freeHoursToday, busyMinutes, catchupItems,
-    syncHealth, activeHoursBetween, calendarAgeText, SYNC_LABEL, calendarBusyForDay, dropSessionEchoes, busyFromRow, suggestWeek, gcalLink, pickQuestion, questionOf, answerQuestion, postponeQuestion, assignSlots, freeWindows, blockKey, blockEventId, writeWindow, plannedBlocks, dropCancelledBlocks, desiredBlocks, canWriteBlocks, diffBlockEvents, movedReserved, wallClock, hhmm, adherence, dueBadge,
+    syncHealth, activeHoursBetween, calendarAgeText, SYNC_LABEL, calendarBusyForDay, dropSessionEchoes, shownBusy, busyFromRow, suggestWeek, gcalLink, pickQuestion, questionOf, answerQuestion, postponeQuestion, assignSlots, applyPlanned, freeWindows, blockKey, blockEventId, writeWindow, plannedBlocks, dropCancelledBlocks, desiredBlocks, canWriteBlocks, diffBlockEvents, movedReserved, wallClock, hhmm, adherence, dueBadge,
     exportRows, toCsv, semesterWeekOf,
   };
   api.lookup = lookup;
