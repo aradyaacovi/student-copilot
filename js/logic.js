@@ -1157,24 +1157,28 @@
     return true;
   }
 
-  // ---------- מסך "מטלות": הגשות, בחנים ומטלות אישיות, סטטוס אחד לכל אחת ----------
-  /** הראשון שמתאים קובע: הוגשה, באיחור, בתהליך, משובצת, לא התחילה. */
-  function assignmentStatus(item, st, todayIso) {
+  // ---------- מסך "מטלות": הגשות ומשימות אישיות ----------
+  /** done = הוגשה, work = יש שעות שנשארו אחרי עבודה, new = לא התחילה. */
+  function assignmentStatus(item, st) {
     const s = st || {};
     if ((s.done || {})[item.id]) return "done";
-    if (item.date && item.date < todayIso) return "late";
-    if ((((s.progress || {})[item.id] || {}).remaining || 0) > 0) return "progress";
-    const p = (s.planned || {})[item.id];
-    return p && p.date >= todayIso ? "planned" : "new";
+    return (((s.progress || {})[item.id] || {}).remaining || 0) > 0 ? "work" : "new";
   }
 
-  /** כל מטלה פעם אחת, לפי תאריך (בלי תאריך בסוף). מבחנים ומועד ב' אינם מטלות. זה סדר תצוגה בלבד, לא תעדוף. */
+  /** late = התאריך עבר, urgent = היום ועד 7 ימים, later = 8 ימים והלאה, undated = בלי תאריך. */
+  function assignmentGroup(item, todayIso) {
+    if (!item.date) return "undated";
+    const days = Math.round((Date.parse(item.date) - Date.parse(todayIso)) / 86400000);
+    return days < 0 ? "late" : days <= 7 ? "urgent" : "later";
+  }
+
+  /** כל הגשה ומשימה אישית פעם אחת, לפי תאריך. בוחנים, מבחנים ומועד ב' אינם מטלות. סדר תצוגה בלבד, לא תעדוף. */
   function assignments(deadlines, tasks, st, todayIso) {
     const list = [
-      ...(deadlines || []).filter((d) => !d.moedB && d.kind !== "exam"),
+      ...(deadlines || []).filter((d) => !d.moedB && d.kind !== "exam" && d.kind !== "quiz"),
       ...(tasks || []).map((t) => ({ ...t, custom: true })),
     ];
-    return list.map((x) => ({ ...x, status: assignmentStatus(x, st, todayIso) }))
+    return list.map((x) => ({ ...x, status: assignmentStatus(x, st), group: assignmentGroup(x, todayIso) }))
       .sort((a, b) => String(a.date || "9999").localeCompare(String(b.date || "9999")) || String(a.time || "").localeCompare(String(b.time || "")));
   }
 
@@ -1726,7 +1730,7 @@
     sessionOccurrences, coursePace, paceStatus, seenKey, sessionsOnDate, weekSessions,
     courseGrade, courseStatus, neededExam, averages, prioritize, examPrepDays, buildIcs,
     weekLoad, semesterWeek, REVIEW_STEPS, dueReviews, layoutLanes,
-    deadlineId, nextSessionAfter, applyRemote, isLight, resetReviewsOnce, assignmentStatus, assignments,
+    deadlineId, nextSessionAfter, applyRemote, isLight, resetReviewsOnce, assignmentStatus, assignmentGroup, assignments,
     estimateEffort, paceMultiplier, paceMultipliers, effortSample, effortChoices, addEffortSample, PACE_LIMITS, missingWeights, withMissingWeightItems, learningStatus, buildPlan, freeHoursToday, busyMinutes, catchupItems,
     syncHealth, activeHoursBetween, calendarAgeText, SYNC_LABEL, calendarBusyForDay, dropSessionEchoes, shownBusy, busyFromRow, courseOfTitle, replacedSessions, shownTitled, sessionKey, suggestWeek, gcalLink, pickQuestion, questionOf, answerQuestion, postponeQuestion, assignSlots, applyPlanned, freeWindows, blockKey, blockEventId, writeWindow, plannedBlocks, dropCancelledBlocks, desiredBlocks, canWriteBlocks, diffBlockEvents, movedReserved, wallClock, hhmm, adherence, dueBadge,
     exportRows, toCsv, semesterWeekOf,

@@ -789,37 +789,43 @@
       <div class="row small" style="margin-top:14px"><button class="link" data-tab="reqs">טבלת הדרישות המלאה</button></div></div>`;
   }
 
-  const STATUS_LABEL = { done: "הוגשה", late: "באיחור", progress: "בתהליך", planned: "משובצת", new: "לא התחילה" };
   function taskRow(t) {
     const days = t.date ? L.daysUntil(t.date, now) : null;
-    const when = t.date ? `${L.fmtLong(t.date)}${t.time ? " " + t.time : ""} · ${daysText(days)}` : "בלי תאריך";
+    const done = t.status === "done";
+    const count = !t.date ? "" : days < 0 ? `<b>${-days}</b><span>${days === -1 ? "יום איחור" : "ימים איחור"}</span>`
+      : days === 0 ? `<b class="word">היום</b>` : days === 1 ? `<b class="word">מחר</b>` : `<span>בעוד</span><b>${days}</b><span>ימים</span>`;
     const weight = Number(t.weight) > 0 ? `${t.weight}%` : t.custom ? "" : "חסר משקל";
+    const course = byId[t.courseId] ? byId[t.courseId].short : "";
+    const meta = [course, t.date ? L.fmt(t.date) + (t.time ? " " + t.time : "") : "", weight].filter(Boolean).map(esc).join(" · ");
+    const pr = state.progress[t.id] || {};
+    const total = (pr.spent || 0) + (pr.remaining || 0);
+    const status = done ? "" : t.status === "work"
+      ? `<span class="st work">בעבודה · נשארו ${pr.remaining} מתוך ${total} שעות</span><div class="prog"><div style="width:${Math.round(((total - pr.remaining) / total) * 100)}%"></div></div>`
+      : `<span class="st">לא התחלתי</span>`;
+    const p = state.planned[t.id];
+    const planned = !done && p && p.date >= todayIso ? `<div class="when">מתוכנן ל${L.fmtLong(p.date)}, ${p.start}</div>` : "";
     const del = t.custom ? `<button class="link small" data-deltask="${esc(t.id)}">מחיקה</button>` : "";
-    return `<div class="task asg ${t.status === "done" ? "done" : ""}" style="--c:${ccolor(t.courseId)}"><input type="checkbox" data-done="${esc(t.id)}" ${t.status === "done" ? "checked" : ""} aria-label="הוגשה: ${esc(t.title)}">
-      <div><div class="t">${chip(t.courseId)} ${esc(t.title)}</div><div class="meta">${[when, weight].filter(Boolean).join(" · ")} ${del}</div></div>
-      <span class="status st-${t.status}">${STATUS_LABEL[t.status]}</span></div>`;
+    return `<div class="asg ${done ? "done" : t.group}" style="--c:${ccolor(t.courseId)}">
+      ${count ? `<div class="count">${count}</div>` : ""}
+      <div class="txt"><div class="name">${esc(t.title)}</div><div class="meta"><i></i>${meta} ${del}</div>${status}${planned}</div>
+      <label class="check"><input type="checkbox" data-done="${esc(t.id)}" ${done ? "checked" : ""} aria-label="הגשתי את ${esc(t.title)}"><span>הגשתי</span></label></div>`;
   }
 
   function viewTasks() {
     const all = L.assignments(deadlineItems(), state.tasks, state, todayIso);
-    const pick = courses.some((c) => c.id === state.taskCourse) ? state.taskCourse : "";
-    const list = pick ? all.filter((t) => t.courseId === pick) : all;
-    const open = list.filter((t) => t.status !== "done");
-    const late = open.filter((t) => t.status === "late").length;
-    const dated = list.filter((t) => t.date);
-    const group = (title, items) => `<div class="tier"><h3>${title} <span class="muted small">(${items.length})</span></h3>${items.length ? items.map(taskRow).join("") : `<div class="empty">אין</div>`}</div>`;
-    const done = dated.filter((t) => t.status === "done");
-    const undated = list.filter((t) => !t.date);
-    const other = pick ? [] : data.undated || [];
+    const open = all.filter((t) => t.status !== "done");
+    const of = (g) => open.filter((t) => t.group === g);
+    const done = all.filter((t) => t.status === "done");
+    const section = (g, title, note) => (of(g).length ? `<section class="asg-group ${g}"><h3>${title} <small>${note}</small></h3>${of(g).map(taskRow).join("")}</section>` : "");
+    const undated = of("undated"), other = data.undated || [];
     const imported = (state.moodle || {}).subsAt;
-    const filter = (id, label) => `<button data-taskcourse="${esc(id)}" class="${pick === id ? "active" : ""}" aria-pressed="${pick === id}">${esc(label)}</button>`;
     return `
-      <p class="task-sum"><b>${open.length}</b> פתוחות · <b class="${late ? "warn" : ""}">${late}</b> באיחור</p>
-      <div class="tabs-inline task-filter">${filter("", "הכול")}${courses.map((c) => filter(c.id, c.short)).join("")}</div>
-      ${group("באיחור", dated.filter((t) => t.status === "late"))}
-      ${group("בתהליך ומשובצות", dated.filter((t) => t.status === "progress" || t.status === "planned"))}
-      ${group("לא התחילו", dated.filter((t) => t.status === "new"))}
-      ${done.length ? `<details class="fold" ${foldAttr("tasks-done")}><summary>הוגשו (${done.length})</summary>${done.map(taskRow).join("")}</details>` : ""}
+      <p class="asg-week"><span><b class="soon">${of("urgent").length}</b> להגשה בשבוע הקרוב</span><span><b class="late">${of("late").length}</b> באיחור</span></p>
+      ${open.length ? "" : `<div class="empty">אין מטלות פתוחות</div>`}
+      ${section("late", "באיחור", "להגיש או לבקש הארכה")}
+      ${section("urgent", "דחוף", "עד שבוע מהיום")}
+      ${section("later", "יש זמן", of("later").length === 1 ? "מטלה אחת" : of("later").length + " מטלות")}
+      ${undated.length + other.length ? `<details class="fold" ${foldAttr("tasks-undated")}><summary>בלי תאריך (${undated.length + other.length})</summary>${undated.map(taskRow).join("")}${other.length ? `<ul>${other.map((u) => `<li>${esc(u)}</li>`).join("")}</ul>` : ""}</details>` : ""}
       <details class="fold" ${foldAttr("tasks-add")}><summary>${icon("plus")} משימה חדשה</summary>
         <form class="row" id="addTask">
           <input name="title" placeholder="מה לעשות" required style="flex:2;min-width:200px">
@@ -831,8 +837,8 @@
           <button class="btn">הוספה</button>
         </form>
       </details>
-      ${undated.length || other.length ? `<div class="tier"><h3>${icon("folder")} בלי תאריך</h3>${undated.map(taskRow).join("")}${other.length ? `<ul>${other.map((u) => `<li>${esc(u)}</li>`).join("")}</ul>` : ""}</div>` : ""}
-      <p class="small muted">${imported ? "ייבוא ההגשות האחרון מ-Moodle: " + L.fmt(imported) : "עוד לא יובאו הגשות מ-Moodle"}</p>`;
+      ${done.length ? `<details class="fold" ${foldAttr("tasks-done")}><summary>הוגשו (${done.length})</summary>${done.map(taskRow).join("")}</details>` : ""}
+      <p class="small muted">${imported ? "הגשות מ-Moodle: עודכן " + L.fmt(imported) : "עוד לא יובאו הגשות מ-Moodle"}</p>`;
   }
 
   // ---------- הצעות שיבוץ: האפליקציה מציעה, את מאשרת במסך של Google ----------
@@ -1508,7 +1514,7 @@
       save(); toast("נשמר ✓", snap);
       return render();
     }
-    const t = e.target.closest("[data-plandone],[data-seenall],[data-ctab],[data-cfilter],[data-ask],[data-makeup],[data-mkadd],[data-mkdel],[data-progress],[data-need],[data-progress-save],[data-progress-cancel],[data-slots],[data-course],[data-tab],[data-action],[data-deltask],[data-sumcourse],[data-delnote],[data-taskcourse]");
+    const t = e.target.closest("[data-plandone],[data-seenall],[data-ctab],[data-cfilter],[data-ask],[data-makeup],[data-mkadd],[data-mkdel],[data-progress],[data-need],[data-progress-save],[data-progress-cancel],[data-slots],[data-course],[data-tab],[data-action],[data-deltask],[data-sumcourse],[data-delnote]");
     if (!t) return;
     if (t.dataset.plandone) {
       const id = t.dataset.plandone, snap = snapState();
@@ -1545,7 +1551,6 @@
     else if (t.dataset.slots) slotsFor = slotsFor === t.dataset.slots ? null : t.dataset.slots;
     else if (t.dataset.course) { e.preventDefault(); courseTab = "subs"; slotsFor = null; examGuess = null; state.tab = "course"; state.courseId = t.dataset.course; save(); window.scrollTo(0, 0); }
     else if (t.dataset.tab) { if (t.dataset.sumcourse) summaryCourse = t.dataset.sumcourse; state.tab = t.dataset.tab; save(); window.scrollTo(0, 0); }
-    else if (t.dataset.taskcourse !== undefined) { state.taskCourse = t.dataset.taskcourse; save(); }
     else if (t.dataset.deltask) { state.tasks = state.tasks.filter((x) => x.id !== t.dataset.deltask); save(); }
     else if (t.dataset.sumcourse) summaryCourse = t.dataset.sumcourse;
     else if (t.dataset.delnote !== undefined) { (state.notes[summaryCourse] || []).splice(Number(t.dataset.delnote), 1); save(); }
