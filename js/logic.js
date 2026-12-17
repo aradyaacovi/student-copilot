@@ -529,6 +529,8 @@
       // free hours left? pull ahead the next items too – but nothing more than ~10 days from its start date
       if (it.bucket === "later" && it.slack > 10) continue;
       if (it.snoozed) continue; // "לא היום" holds for urgent items too; they stay listed under the week
+      // כבר עבדת על זה היום: ההמשך ישובץ בימים הבאים, אלא אם המועד הוא היום
+      if (/** @type {any} */ (it).workedToday && !(it.daysLeft !== null && it.daysLeft <= 0)) continue;
       const chunk = Math.min(it.effort, o.maxChunk);
       const urgentNow = it.daysLeft !== null && it.daysLeft <= 1;
       if (left >= Math.min(chunk, 0.5)) {
