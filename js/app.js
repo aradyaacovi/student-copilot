@@ -797,7 +797,7 @@
     const del = t.custom ? `<button class="link small" data-deltask="${esc(t.id)}">מחיקה</button>` : "";
     return `<div class="task ${t.status === "done" ? "done" : ""}" style="--c:${ccolor(t.courseId)}"><input type="checkbox" data-done="${esc(t.id)}" ${t.status === "done" ? "checked" : ""} aria-label="הוגשה: ${esc(t.title)}">
       <div><div class="t">${chip(t.courseId)} ${esc(t.title)}</div><div class="meta">${[when, weight].filter(Boolean).join(" · ")} ${del}</div></div>
-      <span class="status ${t.status}">${STATUS_LABEL[t.status]}</span></div>`;
+      <span class="status st-${t.status}">${STATUS_LABEL[t.status]}</span></div>`;
   }
 
   function viewTasks() {
