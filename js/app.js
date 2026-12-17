@@ -1444,9 +1444,9 @@
       save(); toast("יפה! ✓", snap, planned);
     }
     else if (t.dataset.seenall) {
-      const c = byId[t.dataset.seenall];
+      const c = byId[t.dataset.seenall], snap = snapState();
       for (const it of L.paceStatus(c, data.semester, now, state.seen).items) if (!it.seen) state.seen[it.key] = true;
-      save(); toast("סומן: ראיתי הכול ✓");
+      save(); toast("סומן: ראיתי הכול ✓", snap);
     }
     else if (t.dataset.progress) { const it = currentPlan().plan.today.find((i) => i.id === t.dataset.progress); if (it) { progressFor = it.id; need = remainingGuess(it); } }
     else if (t.dataset.need) need = Math.max(0.5, need + Number(t.dataset.need));
