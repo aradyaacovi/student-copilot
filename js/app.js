@@ -485,7 +485,12 @@
   }
   function sessionsFor(date) {
     const gone = L.replacedSessions(courses, data.semester, titledEvents(), date);
-    return L.sessionsOnDate(courses, data.semester, date).filter((s) => !gone.has(L.sessionKey(s)));
+    const kept = L.sessionsOnDate(courses, data.semester, date).filter((s) => !gone.has(L.sessionKey(s)));
+    // יומן מסונכרן ועדכני: מפגש בלי אירוע באותו יום לא מוצג ולא תופס זמן. טבלה ריקה לגמרי היא תקלה, לא "אין שיעורים"
+    const cal = L.syncHealth(remote.sync, now).items.find((i) => i.source === "5-calendar-sync");
+    if (!cal || cal.status !== "ok" || !remote.busy.length) return kept;
+    const row = remote.sync.find((r) => r.source === "5-calendar-sync");
+    return L.attendedSessions(kept, date, remote.busy.map((r) => ({ date: r.date, ...L.busyFromRow(r) })), L.calendarWindow(row.last_success, now));
   }
   // שיעור בקמפוס שהוזז ביומן תופס את הזמן החדש, גם שהאירוע מסומן כבלוק לימוד
   const movedClassesOn = (date) => L.replacedSessions(courses, data.semester, titledEvents(), date).movedClasses.filter((e) => e.date === date);
@@ -495,9 +500,11 @@
   };
   // בלוקי לימוד מהיומן בלי כותרת: מוצגים ב"היום", ולא משבצים עליהם משימה נוספת
   const studyOn = (date, sessions) => L.shownBusy(calendarOn(date).filter((b) => b.study && !b.title), sessions.filter((s) => !s.cancelled));
-  // "שובצה" רק כשהאירוע באמת נמצא ביומן. לחיצה על "לשבץ" רק פותחת אירוע מוכן, ולא שומרת אותו
+  // "שובצה ✓" רק כשהאירוע באמת נמצא ביומן. לחיצה על "לשבץ" רק פותחת אירוע מוכן, ולא שומרת אותו.
+  // בלי יומן מסונכרן אין מול מה לבדוק, ולכן לא טוענים שהוא חסר
+  const canCheck = () => L.syncHealth(remote.sync, now).items.some((i) => i.source === "5-calendar-sync" && i.status === "ok");
   const inCalendar = (p) => calendarOn(p.date).some((b) => b.start === p.start && b.end === p.end);
-  const scheduledText = (p) => `${inCalendar(p) ? "שובצה ✓" : "עוד לא נמצאה ביומן:"} ${L.fmt(p.date)} ${p.start}`;
+  const scheduledText = (p) => `${inCalendar(p) ? "שובצה ✓" : canCheck() ? "עוד לא נמצאה ביומן:" : "שיבצת:"} ${L.fmt(p.date)} ${p.start}`;
   // כל מה שתפוס ביום: שיעורים בקמפוס, אירועים מהיומן, שיבוצים והשלמות
   function takenOn(date) {
     const cal = L.syncHealth(remote.sync, now).items.find((i) => i.source === "5-calendar-sync");
@@ -888,7 +895,7 @@
       L.shownTitled(busy.filter((x) => x.title && byId[x.courseId]), sessions).forEach((x) => add(date, x, x.title, ccolor(x.courseId), "class"));
       L.shownBusy(busy.filter((x) => !(x.title && byId[x.courseId])), sessions)
         .forEach((x) => add(date, x, x.study ? "לימוד ביומן" : "תפוס", "#8a8794", x.study ? "study" : "busy"));
-      approvedOn(date).forEach((p) => add(date, p, (inCalendar(p) ? "✓ " : "ממתין: ") + p.title, "#e0457b", "approved"));
+      approvedOn(date).forEach((p) => add(date, p, (inCalendar(p) ? "✓ " : canCheck() ? "ממתין: " : "") + p.title, "#e0457b", "approved"));
       makeupsOn(date).forEach((m) => add(date, m, m.title, ccolor(m.courseId), "class"));
       ideasOn(date).forEach((it) => add(date, it, `הצעה: ${studyTitle(it)}`, ccolor(it.courseId), "idea", { editable: true, extendedProps: { item: it.id } }));
     }
@@ -903,7 +910,7 @@
     for (let d = new Date(start); d < end; d = L.addDays(d, 1)) {
       const date = dayOf(d), day = L.fmtLong(date).replace("יום ", "");
       makeupsOn(date).forEach((m) => rows.push(`<div class="row slot"><span class="muted small">${day} <bdi dir="ltr">${esc(m.start)}–${esc(m.end)}</bdi></span><span>${esc(m.title)}</span><span class="spacer"></span><button class="link small" data-mkdel="${esc(m.id)}">ביטול</button></div>`));
-      approvedOn(date).forEach((p) => rows.push(`<div class="row slot"><span class="muted small">${day} <bdi dir="ltr">${p.start}–${p.end}</bdi></span><span>${inCalendar(p) ? "✓" : "ממתין לשמירה ביומן:"} ${esc(p.title)}</span><span class="spacer"></span><button class="link small" data-unplan="${esc(p.id)}">ביטול</button></div>`));
+      approvedOn(date).forEach((p) => rows.push(`<div class="row slot"><span class="muted small">${day} <bdi dir="ltr">${p.start}–${p.end}</bdi></span><span>${inCalendar(p) ? "✓ " : canCheck() ? "ממתין לשמירה ביומן: " : ""}${esc(p.title)}</span><span class="spacer"></span><button class="link small" data-unplan="${esc(p.id)}">ביטול</button></div>`));
       ideasOn(date).forEach((it) => rows.push(`<div class="row slot"><span class="muted small">${day} <bdi dir="ltr">${it.start}–${it.end}</bdi></span>${chip(it.courseId)}<span>${esc(it.title)}</span><span class="spacer"></span>${planButton(it, date, "לשבץ")}</div>`));
     }
     box.innerHTML = rows.join("") || `<p class="small muted">אין הצעות בתצוגה הזאת.</p>`;

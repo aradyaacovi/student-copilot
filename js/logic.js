@@ -789,7 +789,9 @@
   const STUDY_WORDS = /הרצאה|צפייה|הקלטה|תרגול|מפגש|מעבדה|שיעור|לימוד|תרגיל|דף עבודה|הגשת עבודה|חזרה|מבחן|בוחן|בחינה|הגנה/;
   const MOVED_WORDS = /הועבר|הוזז|נדחה|במקום/;
   // צפייה בהקלטה בזמן אחר מחליפה את המפגש של אותו שבוע, גם כשהוא בקמפוס
-  const RECORDING_WORDS = /הקלטה|צפייה/;
+  const RECORDING_WORDS = /הקלטה|מוקלט|צפייה/;
+  // "השלמה" היא על מפגש שכבר עבר: לא מורידה את המפגש הקרוב
+  const MAKEUP_WORDS = /השלמה|להשלים/;
 
   /**
    * לאיזה קורס שייכת כותרת של אירוע. מספר קורס מספיק. שם (מלא או קצר) מספיק רק כשזו כל הכותרת
@@ -823,15 +825,16 @@
     const flexible = (s) => !!(s.session.recorded || s.session.online);
     const sameKind = (e, s) => s.course.id === e.courseId && (!e.type || s.session.type === e.type) && !used.has(sessionKey(s));
     const sameTime = (e, s) => s.date === e.date && Math.min(hmMin(e.end), hmMin(s.end)) - Math.max(hmMin(e.start), hmMin(s.start)) >= (hmMin(s.end) - hmMin(s.start)) / 2;
+    const attending = new Set(); // שיעור בקמפוס שיש לו אירוע באותן שעות: היא שם, ושום אירוע אחר לא מחליף אותו
     const rest = todo.filter((e) => {
       const s = sessions.find((x) => sameKind(e, x) && sameTime(e, x));
-      if (s && flexible(s)) used.add(sessionKey(s));
+      if (s) (flexible(s) ? used : attending).add(sessionKey(s));
       return !s;
     });
     for (const e of rest) {
-      if (!e.type) continue;
+      if (!e.type || MAKEUP_WORDS.test(e.title)) continue;
       const gap = (s) => Math.abs(parseDate(s.date).getTime() - parseDate(e.date).getTime());
-      const s = sessions.filter((x) => sameKind(e, x) && (flexible(x) || MOVED_WORDS.test(e.title) || RECORDING_WORDS.test(e.title))).sort((a, b) => gap(a) - gap(b))[0];
+      const s = sessions.filter((x) => sameKind(e, x) && !attending.has(sessionKey(x)) && (flexible(x) || MOVED_WORDS.test(e.title) || RECORDING_WORDS.test(e.title))).sort((a, b) => gap(a) - gap(b))[0];
       if (s) used.add(sessionKey(s));
       if (s && !flexible(s)) movedClasses.push(e);
     }
@@ -1158,6 +1161,30 @@
     saved.reviews = false;
     saved.reviewsReset = true;
     return true;
+  }
+
+  // ---------- מה שלא ביומן: היא לא הולכת אליו ----------
+  /** התאריכים שהסנכרון האחרון באמת מכסה: מתחילת השבוע (שלו ושל היום) ועד 13 יום אחריו. null כשאין ריצה מוצלחת. */
+  function calendarWindow(lastSuccess, now) {
+    const last = lastSuccess ? new Date(lastSuccess) : null;
+    if (!last || Number.isNaN(last.getTime())) return null;
+    const sunday = (d) => iso(addDays(d, -d.getDay()));
+    return { from: sunday(last > now ? last : now), to: iso(addDays(last, 13)) };
+  }
+
+  /**
+   * המפגשים של תאריך שיש להם אירוע תואם ביומן: אותן שעות (עד רבע שעה), או אירוע של אותו קורס שחופף לפחות חצי.
+   * אירוע של קורס אחר לא נחשב. מחוץ לחלון, או בלי חלון, כל המפגשים נשארים. זה לא משנה את מעקב הצפייה.
+   */
+  function attendedSessions(sessions, dateStr, events, window) {
+    if (!window || dateStr < window.from || dateStr > window.to) return sessions;
+    const today = (events || []).filter((e) => e.date === dateStr);
+    const near = (a, b) => Math.abs(hmMin(a) - hmMin(b)) <= 15;
+    return sessions.filter((s) => today.some((e) => {
+      if (e.courseId && e.courseId !== s.course.id) return false;
+      if (near(e.start, s.start) && near(e.end, s.end)) return true;
+      return !!e.courseId && Math.min(hmMin(e.end), hmMin(s.end)) - Math.max(hmMin(e.start), hmMin(s.start)) >= (hmMin(s.end) - hmMin(s.start)) / 2;
+    }));
   }
 
   // ---------- remote data (Supabase / automations) ----------
@@ -1708,7 +1735,7 @@
     sessionOccurrences, coursePace, paceStatus, seenKey, sessionsOnDate, weekSessions,
     courseGrade, courseStatus, neededExam, averages, prioritize, examPrepDays, buildIcs,
     weekLoad, semesterWeek, REVIEW_STEPS, dueReviews, layoutLanes,
-    deadlineId, nextSessionAfter, applyRemote, isLight, resetReviewsOnce,
+    deadlineId, nextSessionAfter, applyRemote, isLight, resetReviewsOnce, calendarWindow, attendedSessions,
     estimateEffort, paceMultiplier, paceMultipliers, effortSample, effortChoices, addEffortSample, PACE_LIMITS, missingWeights, withMissingWeightItems, learningStatus, buildPlan, freeHoursToday, busyMinutes, catchupItems,
     syncHealth, activeHoursBetween, calendarAgeText, SYNC_LABEL, calendarBusyForDay, dropSessionEchoes, shownBusy, busyFromRow, courseOfTitle, replacedSessions, shownTitled, sessionKey, suggestWeek, gcalLink, pickQuestion, questionOf, answerQuestion, postponeQuestion, assignSlots, applyPlanned, freeWindows, blockKey, blockEventId, writeWindow, plannedBlocks, dropCancelledBlocks, desiredBlocks, canWriteBlocks, diffBlockEvents, movedReserved, wallClock, hhmm, adherence, dueBadge,
     exportRows, toCsv, semesterWeekOf,
