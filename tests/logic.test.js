@@ -943,3 +943,20 @@ test("resetReviewsOnce: מצב ישן עם חזרות דלוקות נכבה פע
   assert.equal(saved.reviews, true);
   assert.equal(L.resetReviewsOnce(null), false);
 });
+
+test("assignmentStatus: כל סטטוס, והקדימות ביניהם", () => {
+  const it = { id: "x", date: "2026-11-20" };
+  const at = (st, date) => L.assignmentStatus({ ...it, date: date || it.date }, st, "2026-11-17");
+  const progress = { x: { remaining: 1 } }, planned = { x: { date: "2026-11-18" } };
+  assert.equal(at({}), "new");
+  assert.equal(at({ planned }), "planned");
+  assert.equal(at({ planned: { x: { date: "2026-11-01" } } }), "new");
+  assert.equal(at({ planned, progress }), "progress");
+  assert.equal(at({ planned, progress }, "2026-10-01"), "late");
+  assert.equal(at({ done: { x: true }, progress }, "2026-10-01"), "done");
+});
+
+test("assignments: בלי מבחנים ומועד ב', כל מטלה פעם אחת, לפי תאריך ובלי תאריך בסוף", () => {
+  const dl = [{ id: "q", kind: "quiz", date: "2026-11-25" }, { id: "e", kind: "exam", date: "2026-11-18" }, { id: "b", kind: "submission", moedB: true, date: "2026-11-18" }, { id: "s", kind: "submission", date: "2026-11-19" }];
+  assert.deepEqual(L.assignments(dl, [{ id: "n", title: "x" }], {}, "2026-11-17").map((x) => x.id), ["s", "q", "n"]);
+});

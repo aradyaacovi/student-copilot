@@ -441,9 +441,9 @@
     chat: { title: "שאלה מהירה", render: viewChat, hidden: true, parent: "today" },
     today: { title: "היום", render: viewToday },
     schedule: { title: "יומן", render: viewSchedule },
+    tasks: { title: "מטלות", render: viewTasks },
     courses: { title: "קורסים", render: viewCourses },
     grades: { title: "ממוצע", render: viewGrades },
-    tasks: { title: "כל המשימות", render: viewTasks, hidden: true, parent: "today" },
     reqs: { title: "דרישות", render: viewReqs, hidden: true, parent: "courses" },
     summaries: { title: "סיכומים", render: viewSummaries, hidden: true, parent: "courses" },
     course: { title: "קורס", render: viewCourse, hidden: true, parent: "courses" },
@@ -615,6 +615,7 @@
   }
 
   const ICONS = {
+    tasks: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l2 2 3-3M4 17l2 2 3-3M12 7h8M12 18h8"/></svg>',
     today: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="9"/></svg>',
     schedule: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
     courses: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h7v14H4zM13 5h7v9h-7z"/></svg>',
@@ -750,7 +751,7 @@
       ${plan.overload ? `<div class="warn small">${icon("alert")} יש היום יותר ממה שנכנס בזמן הפנוי (עוד ${hoursText(plan.overload)}). להתחיל ממה שקרוב ליום-יומיים.</div>` : ""}
       ${fold("בהמשך השבוע", plan.week, false)}
       ${fold("יכול לחכות", plan.later, false)}
-      <div class="row small" style="margin-top:14px"><button class="link" data-tab="tasks">+ משימה חדשה / כל המשימות</button>
+      <div class="row small" style="margin-top:14px"><button class="link" data-tab="tasks">+ משימה חדשה / כל המטלות</button>
         <span class="spacer"></span><button class="link" data-action="why">איך נקבע הסדר?</button></div>
       <div id="why" class="card small" hidden style="margin-top:10px">
         <b>איך נקבע הסדר:</b> לכל משימה יש הערכת שעות (לפי הסוג והמשקל בציון). מזה נגזר <b>מתי חייבים להתחיל</b> כדי להספיק.
@@ -788,29 +789,38 @@
       <div class="row small" style="margin-top:14px"><button class="link" data-tab="reqs">טבלת הדרישות המלאה</button></div></div>`;
   }
 
+  const STATUS_LABEL = { done: "הוגשה", late: "באיחור", progress: "בתהליך", planned: "משובצת", new: "לא התחילה" };
   function taskRow(t) {
-    const when = t.date ? `${L.fmtLong(t.date)}${t.time ? " " + t.time : ""} · ${daysText(t.days)}` : "בלי תאריך";
-    const extra = [
-      t.weight && !String(t.kind).startsWith("pace") ? `${t.weight}%` : "",
-      t.flag ? `<b class="warn">${esc(t.flag)}</b>` : "",
-      t.prepStart ? `להתחיל ללמוד מ-${L.fmt(t.prepStart)}` : "",
-    ].filter(Boolean).join(" · ");
-    const box = t.kind === "pace"
-      ? `<input type="checkbox" data-seen="${esc(t.paceKey)}" title="ראיתי">`
-      : t.kind === "review" ? `<input type="checkbox" data-review="${esc(t.reviewKey)}" title="עשיתי חזרה">`
-      : t.kind === "paceGroup" ? `<button class="link" data-tab="pace" title="לסמן במעקב הקצב">${icon("clock")}</button>`
-      : t.kind === "exam" ? `<span>${icon("doc")}</span>` : `<input type="checkbox" data-done="${esc(t.id)}" ${t.done ? "checked" : ""}>`;
-    const del = t.kind === "custom" ? `<button class="link small" data-deltask="${esc(t.id)}">מחיקה</button>` : "";
-    return `<div class="task ${t.done ? "done" : ""}" style="--c:${ccolor(t.courseId)}">${box}
-      <div><div class="t">${chip(t.courseId)} ${esc(t.title)}</div><div class="meta">${when}${extra ? " · " + extra : ""} ${del}</div></div></div>`;
+    const days = t.date ? L.daysUntil(t.date, now) : null;
+    const when = t.date ? `${L.fmtLong(t.date)}${t.time ? " " + t.time : ""} · ${daysText(days)}` : "בלי תאריך";
+    const weight = Number(t.weight) > 0 ? `${t.weight}%` : t.custom ? "" : "חסר משקל";
+    const del = t.custom ? `<button class="link small" data-deltask="${esc(t.id)}">מחיקה</button>` : "";
+    return `<div class="task ${t.status === "done" ? "done" : ""}" style="--c:${ccolor(t.courseId)}"><input type="checkbox" data-done="${esc(t.id)}" ${t.status === "done" ? "checked" : ""} aria-label="הוגשה: ${esc(t.title)}">
+      <div><div class="t">${chip(t.courseId)} ${esc(t.title)}</div><div class="meta">${[when, weight].filter(Boolean).join(" · ")} ${del}</div></div>
+      <span class="status ${t.status}">${STATUS_LABEL[t.status]}</span></div>`;
   }
 
   function viewTasks() {
-    const tiers = L.prioritize(allTaskItems(), now);
-    const icons = Object.fromEntries(["now", "soon", "week", "later"].map((k) => [k, `<i class="dot" style="--c:var(--${k})"></i>`]));
+    const all = L.assignments(deadlineItems(), state.tasks, state, todayIso);
+    const pick = courses.some((c) => c.id === state.taskCourse) ? state.taskCourse : "";
+    const list = pick ? all.filter((t) => t.courseId === pick) : all;
+    const open = list.filter((t) => t.status !== "done");
+    const late = open.filter((t) => t.status === "late").length;
+    const dated = list.filter((t) => t.date);
+    const group = (title, items) => `<div class="tier"><h3>${title} <span class="muted small">(${items.length})</span></h3>${items.length ? items.map(taskRow).join("") : `<div class="empty">אין</div>`}</div>`;
+    const done = dated.filter((t) => t.status === "done");
+    const undated = list.filter((t) => !t.date);
+    const other = pick ? [] : data.undated || [];
+    const imported = (state.moodle || {}).subsAt;
+    const filter = (id, label) => `<button data-taskcourse="${esc(id)}" class="${pick === id ? "active" : ""}" aria-pressed="${pick === id}">${esc(label)}</button>`;
     return `
-      <div class="card" style="margin-bottom:16px">
-        <h3>${icon("plus")} משימה חדשה</h3>
+      <p class="task-sum"><b>${open.length}</b> פתוחות · <b class="${late ? "warn" : ""}">${late}</b> באיחור</p>
+      <div class="tabs-inline task-filter">${filter("", "הכול")}${courses.map((c) => filter(c.id, c.short)).join("")}</div>
+      ${group("באיחור", dated.filter((t) => t.status === "late"))}
+      ${group("בתהליך ומשובצות", dated.filter((t) => t.status === "progress" || t.status === "planned"))}
+      ${group("לא התחילו", dated.filter((t) => t.status === "new"))}
+      ${done.length ? `<details class="fold" ${foldAttr("tasks-done")}><summary>הוגשו (${done.length})</summary>${done.map(taskRow).join("")}</details>` : ""}
+      <details class="fold" ${foldAttr("tasks-add")}><summary>${icon("plus")} משימה חדשה</summary>
         <form class="row" id="addTask">
           <input name="title" placeholder="מה לעשות" required style="flex:2;min-width:200px">
           <select name="courseId"><option value="">כללי</option>${courses.map((c) => `<option value="${c.id}">${esc(c.short)}</option>`).join("")}</select>
@@ -820,12 +830,9 @@
           <input type="number" name="hours" placeholder="שעות" min="0" step="0.5">
           <button class="btn">הוספה</button>
         </form>
-        <div class="muted small">התעדוף: קודם לפי כמה ימים נשארו, ובתוך זה לפי המשקל בציון. מבחנים עולים לרשימה כשמגיע הזמן להתחיל ללמוד אליהם.</div>
-      </div>
-      ${tiers.map((t) => `
-        <div class="tier"><h3>${icons[t.id]} ${t.title} <span class="muted small">(${t.items.length})</span></h3>
-        ${t.items.length ? t.items.map(taskRow).join("") : `<div class="empty">אין</div>`}</div>`).join("")}
-      ${data.undated && data.undated.length ? `<div class="card"><h3>${icon("folder")} עוד בלי תאריך</h3><ul>${data.undated.map((u) => `<li>${esc(u)}</li>`).join("")}</ul></div>` : ""}`;
+      </details>
+      ${undated.length || other.length ? `<div class="tier"><h3>${icon("folder")} בלי תאריך</h3>${undated.map(taskRow).join("")}${other.length ? `<ul>${other.map((u) => `<li>${esc(u)}</li>`).join("")}</ul>` : ""}</div>` : ""}
+      <p class="small muted">${imported ? "ייבוא ההגשות האחרון מ-Moodle: " + L.fmt(imported) : "עוד לא יובאו הגשות מ-Moodle"}</p>`;
   }
 
   // ---------- הצעות שיבוץ: האפליקציה מציעה, את מאשרת במסך של Google ----------
@@ -1383,11 +1390,14 @@
     const rows = (Array.isArray(payload) ? payload : payload.rows || []).slice(0, 200);
     const grades = L.matchMoodleGrades(rows, courses);
     const subs = L.matchSubmitted((payload.submitted || []).slice(0, 300), courses, deadlineItems()).filter((x) => !state.done[x.id]);
-    if (!grades.length && !subs.length) { toast("לא נמצא ב-Moodle משהו שמתאים לקורסים שלך"); return; }
+    // תאריך ייבוא ההגשות נשמר גם כשאין ציונים וגם כשהכול כבר מסומן
+    const subsAt = (payload.submitted || []).length ? todayIso : (state.moodle || {}).subsAt;
+    if (!grades.length && !subs.length) { state.moodle = { ...state.moodle, subsAt }; save(); toast("לא נמצא ב-Moodle משהו שמתאים לקורסים שלך"); return; }
     const nl = String.fromCharCode(10);
     const msg = ["לשמור מ-Moodle?", "", ...(grades.length ? ["ציונים:", ...grades.map((x) => x.courseName + ": " + x.grade)] : []), ...(subs.length ? ["", "הגשות שיסומנו כבוצעו:", ...subs.map((x) => x.courseName + " – " + x.title)] : [])].join(nl);
     if (!confirm(msg)) return;
-    if (grades.length) state.moodle = { at: todayIso, grades: Object.fromEntries(grades.map((x) => [x.courseId, x.grade])) };
+    if (grades.length) state.moodle = { ...state.moodle, at: todayIso, grades: Object.fromEntries(grades.map((x) => [x.courseId, x.grade])) };
+    if (subsAt) state.moodle = { ...state.moodle, subsAt };
     subs.forEach((x) => { state.done[x.id] = true; });
     save();
     toast("נשמר מ-Moodle ✓");
@@ -1498,7 +1508,7 @@
       save(); toast("נשמר ✓", snap);
       return render();
     }
-    const t = e.target.closest("[data-plandone],[data-seenall],[data-ctab],[data-cfilter],[data-ask],[data-makeup],[data-mkadd],[data-mkdel],[data-progress],[data-need],[data-progress-save],[data-progress-cancel],[data-slots],[data-course],[data-tab],[data-action],[data-deltask],[data-sumcourse],[data-delnote]");
+    const t = e.target.closest("[data-plandone],[data-seenall],[data-ctab],[data-cfilter],[data-ask],[data-makeup],[data-mkadd],[data-mkdel],[data-progress],[data-need],[data-progress-save],[data-progress-cancel],[data-slots],[data-course],[data-tab],[data-action],[data-deltask],[data-sumcourse],[data-delnote],[data-taskcourse]");
     if (!t) return;
     if (t.dataset.plandone) {
       const id = t.dataset.plandone, snap = snapState();
@@ -1535,6 +1545,7 @@
     else if (t.dataset.slots) slotsFor = slotsFor === t.dataset.slots ? null : t.dataset.slots;
     else if (t.dataset.course) { e.preventDefault(); courseTab = "subs"; slotsFor = null; examGuess = null; state.tab = "course"; state.courseId = t.dataset.course; save(); window.scrollTo(0, 0); }
     else if (t.dataset.tab) { if (t.dataset.sumcourse) summaryCourse = t.dataset.sumcourse; state.tab = t.dataset.tab; save(); window.scrollTo(0, 0); }
+    else if (t.dataset.taskcourse !== undefined) { state.taskCourse = t.dataset.taskcourse; save(); }
     else if (t.dataset.deltask) { state.tasks = state.tasks.filter((x) => x.id !== t.dataset.deltask); save(); }
     else if (t.dataset.sumcourse) summaryCourse = t.dataset.sumcourse;
     else if (t.dataset.delnote !== undefined) { (state.notes[summaryCourse] || []).splice(Number(t.dataset.delnote), 1); save(); }

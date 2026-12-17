@@ -1157,6 +1157,27 @@
     return true;
   }
 
+  // ---------- מסך "מטלות": הגשות, בחנים ומטלות אישיות, סטטוס אחד לכל אחת ----------
+  /** הראשון שמתאים קובע: הוגשה, באיחור, בתהליך, משובצת, לא התחילה. */
+  function assignmentStatus(item, st, todayIso) {
+    const s = st || {};
+    if ((s.done || {})[item.id]) return "done";
+    if (item.date && item.date < todayIso) return "late";
+    if ((((s.progress || {})[item.id] || {}).remaining || 0) > 0) return "progress";
+    const p = (s.planned || {})[item.id];
+    return p && p.date >= todayIso ? "planned" : "new";
+  }
+
+  /** כל מטלה פעם אחת, לפי תאריך (בלי תאריך בסוף). מבחנים ומועד ב' אינם מטלות. זה סדר תצוגה בלבד, לא תעדוף. */
+  function assignments(deadlines, tasks, st, todayIso) {
+    const list = [
+      ...(deadlines || []).filter((d) => !d.moedB && d.kind !== "exam"),
+      ...(tasks || []).map((t) => ({ ...t, custom: true })),
+    ];
+    return list.map((x) => ({ ...x, status: assignmentStatus(x, st, todayIso) }))
+      .sort((a, b) => String(a.date || "9999").localeCompare(String(b.date || "9999")) || String(a.time || "").localeCompare(String(b.time || "")));
+  }
+
   // ---------- remote data (Supabase / automations) ----------
   /** Stable id for a deadline – the app stores "done" marks under it, reminders use it too. */
   function deadlineId(d) {
@@ -1705,7 +1726,7 @@
     sessionOccurrences, coursePace, paceStatus, seenKey, sessionsOnDate, weekSessions,
     courseGrade, courseStatus, neededExam, averages, prioritize, examPrepDays, buildIcs,
     weekLoad, semesterWeek, REVIEW_STEPS, dueReviews, layoutLanes,
-    deadlineId, nextSessionAfter, applyRemote, isLight, resetReviewsOnce,
+    deadlineId, nextSessionAfter, applyRemote, isLight, resetReviewsOnce, assignmentStatus, assignments,
     estimateEffort, paceMultiplier, paceMultipliers, effortSample, effortChoices, addEffortSample, PACE_LIMITS, missingWeights, withMissingWeightItems, learningStatus, buildPlan, freeHoursToday, busyMinutes, catchupItems,
     syncHealth, activeHoursBetween, calendarAgeText, SYNC_LABEL, calendarBusyForDay, dropSessionEchoes, shownBusy, busyFromRow, courseOfTitle, replacedSessions, shownTitled, sessionKey, suggestWeek, gcalLink, pickQuestion, questionOf, answerQuestion, postponeQuestion, assignSlots, applyPlanned, freeWindows, blockKey, blockEventId, writeWindow, plannedBlocks, dropCancelledBlocks, desiredBlocks, canWriteBlocks, diffBlockEvents, movedReserved, wallClock, hhmm, adherence, dueBadge,
     exportRows, toCsv, semesterWeekOf,
