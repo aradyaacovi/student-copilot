@@ -867,3 +867,31 @@ test("lookup: ״ההגשה הבאה״ בקורס היא הפתוחה הקרוב�
   assert.ok(!L.lookup("מתי ההגשה הבאה בניתוח?", { ...ctx, done: { old: true, early: true, open: true } }).lines.join(" ").includes("תרגיל"));
   assert.ok(L.lookup("מתי תרגיל 1 בניתוח?", ctx).lines.join(" ").includes("תרגיל 1"));
 });
+
+test("shownBusy: אירוע יומן באותן שעות של שיעור בקמפוס לא מכסה אותו, אירוע אחר נשאר", () => {
+  const sessions = [{ start: "09:00", end: "12:00", session: {} }];
+  const out = L.shownBusy([{ start: "09:00", end: "12:00" }, { start: "14:00", end: "15:00" }], sessions);
+  assert.deepEqual(out.map((b) => b.start), ["14:00"]);
+});
+
+test("applyPlanned: ״היום״ מציג את השעות ששובצו ולא מזיז אותן", () => {
+  const item = (id, hours) => ({ id, courseId: "a" + id, hours });
+  const plan = { today: [item("lec", 2), item("moved", 1), item("free", 1)], week: [item("hw", undefined)], later: [], planned: 4 };
+  const planned = { hw: { date: "2026-11-17", start: "13:00", end: "15:00" }, lec: { date: "2026-11-17", start: "15:00", end: "17:00" }, moved: { date: "2026-11-19", start: "10:00", end: "11:00" } };
+  const out = L.applyPlanned(plan, planned, "2026-11-17");
+  assert.deepEqual(out.week.map((x) => x.id), ["moved"]);
+  const slots = L.assignSlots(out.today, { now: new Date(2026, 10, 17, 12, 0), dayEnd: "19:30" });
+  const at = Object.fromEntries(slots.map((x) => [x.id, x.start]));
+  assert.deepEqual(at, { lec: "15:00", free: "12:00", hw: "13:00" });
+});
+
+test("isLight: צהוב מקבל טקסט כהה, צבעים כהים וערך לא תקין לא", () => {
+  assert.equal(L.isLight("#ffc400"), true);
+  for (const c of ["#3b5bff", "#ff2d6f", "var(--accent)", "", undefined]) assert.equal(L.isLight(c), false, String(c));
+});
+
+test("shownBusy: משמרת ותור שחופפים לשיעור נשארים, ורק אירוע בשעות של השיעור מוסתר", () => {
+  const sessions = [{ start: "09:00", end: "12:00", session: {} }];
+  const busy = [{ start: "09:00", end: "17:00" }, { start: "10:00", end: "10:30" }, { start: "09:10", end: "11:50" }];
+  assert.deepEqual(L.shownBusy(busy, sessions).map((b) => b.end), ["17:00", "10:30"]);
+});

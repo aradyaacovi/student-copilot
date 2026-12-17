@@ -174,7 +174,7 @@ async function scenarios() {
     ok(n.titles === 1 && n.primary === 1, `expected one focus task, got ${n.titles} titles / ${n.primary} actions`);
     ok(title.length > 0, "focus task has no title");
     ok(n.ribbon >= 1, "today's plan (ribbon) is empty");
-    ok(n.pageTitle === "היום", "page title: " + n.pageTitle);
+    ok(n.pageTitle === "בוקר טוב, נועה", "page title: " + n.pageTitle); // 09:40 in the pinned day
   });
 
   await test("switching tabs works and keeps the focus panel", async () => {
@@ -183,7 +183,7 @@ async function scenarios() {
     ok(list.length >= 4, "expected at least 4 tabs, got " + list.join(","));
     for (const t of list) {
       await click(`#tabs [data-tab="${t}"]`);
-      const title = await evaluate(`document.querySelector("#tabs [data-tab='${t}']").title`);
+      const title = t === "today" ? "בוקר טוב, נועה" : await evaluate(`document.querySelector("#tabs [data-tab='${t}']").title`);
       await until(() => evaluate(`document.getElementById("pageTitle").textContent === ${JSON.stringify(title)}`), `tab ${t} title`);
       ok(await evaluate(`document.getElementById("view").innerHTML.trim().length > 0`), `tab ${t} is empty`);
       ok(await evaluate(`document.querySelectorAll("#focus .focus-title").length === 1`), `focus panel gone on tab ${t}`);
@@ -275,14 +275,25 @@ async function scenarios() {
     noErrors();
   });
 
-  await test("the toast does not cover the open question", async () => {
+  await test("the open question is folded inside today and hides nothing", async () => {
     await open(PIN, { width: 375, height: 812, mobile: true });
-    await until(() => evaluate(`!!document.getElementById("ask")`), "question shown");
-    await click("#focus .focus-actions [data-plandone]");
-    await until(() => evaluate(`(() => {
-      const t = document.getElementById("toast").getBoundingClientRect(), a = document.getElementById("ask").getBoundingClientRect();
-      return t.height > 0 && t.bottom <= a.top;
-    })()`), "toast above the question");
+    await until(() => evaluate(`!!document.querySelector("#view details#ask")`), "question shown");
+    ok(await evaluate(`!document.getElementById("ask").open && getComputedStyle(document.getElementById("ask")).position === "static"`), "question floats or is open");
+    await click("#ask summary");
+    await click("#ask [data-later]");
+    await until(() => evaluate(`!document.getElementById("ask")`), "question gone");
+    noErrors();
+  });
+
+  await test("'seen it all' on a course page can be undone", async () => {
+    await open(PIN);
+    await click('.rail nav [data-tab="courses"]');
+    await click("#view [data-course]");
+    if (await evaluate(`!document.querySelector("#view [data-seenall]")`)) await click('#view [data-ctab="seen"]');
+    await click("#view [data-seenall]");
+    await until(() => evaluate(`!document.querySelector("#view [data-seenall]")`), "marked");
+    await click("#toast .undo");
+    await until(() => evaluate(`!!document.querySelector("#view [data-seenall]")`), "restored");
     noErrors();
   });
 
