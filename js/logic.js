@@ -1417,7 +1417,7 @@
     const deadlineLine = (d) => [d.title + (course ? "" : " (" + nameOf(d.courseId) + ")"), when(d.date), d.weight > 0 ? d.weight + "% מהציון" : "",
       ctx.done && ctx.done[d.id] ? "סומן שבוצע" : ctx.planned && ctx.planned[d.id] ? "שובץ ל-" + fmt(ctx.planned[d.id].date) + " " + ctx.planned[d.id].start : ""].filter(Boolean).join(" · ");
     if (!q) return reply("על מה לבדוק?");
-    const missing = !course && unknownCourse(q, ctx.deadlines);
+    const missing = !course && q.includes(" ") && unknownCourse(q, ctx.deadlines);
     if (missing) return reply("לא מצאתי קורס בשם \"" + missing + "\"", ["הקורסים שלך: " + courses.map((c) => c.short || c.name).join(", ")]);
 
     if (has(/ציון|ציונים|ממוצע|כמה (אני )?צרי|צרי(ך|כה) ב?ה?מבחן/)) {
