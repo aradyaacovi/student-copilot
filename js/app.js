@@ -489,6 +489,15 @@
   }
   // שיעור בקמפוס שהוזז ביומן תופס את הזמן החדש, גם שהאירוע מסומן כבלוק לימוד
   const movedClassesOn = (date) => L.replacedSessions(courses, data.semester, titledEvents(), date).movedClasses.filter((e) => e.date === date);
+  const calendarOn = (date) => {
+    const cal = L.syncHealth(remote.sync, now).items.find((i) => i.source === "5-calendar-sync");
+    return cal && cal.status === "ok" ? remote.busy.filter((r) => r.date === date).map(L.busyFromRow) : [];
+  };
+  // בלוקי לימוד מהיומן בלי כותרת: מוצגים ב"היום", ולא משבצים עליהם משימה נוספת
+  const studyOn = (date, sessions) => L.shownBusy(calendarOn(date).filter((b) => b.study && !b.title), sessions.filter((s) => !s.cancelled));
+  // "שובצה" רק כשהאירוע באמת נמצא ביומן. לחיצה על "לשבץ" רק פותחת אירוע מוכן, ולא שומרת אותו
+  const inCalendar = (p) => calendarOn(p.date).some((b) => b.start === p.start && b.end === p.end);
+  const scheduledText = (p) => `${inCalendar(p) ? "שובצה ✓" : "עוד לא נמצאה ביומן:"} ${L.fmt(p.date)} ${p.start}`;
   // כל מה שתפוס ביום: שיעורים בקמפוס, אירועים מהיומן, שיבוצים והשלמות
   function takenOn(date) {
     const cal = L.syncHealth(remote.sync, now).items.find((i) => i.source === "5-calendar-sync");
@@ -571,7 +580,7 @@
     const plan = L.buildPlan(planItems(), now, { capacity, hoursPerDay: Math.max(1, (Number(state.dailyHours) || 4) - 1), paceMult: L.paceMultipliers(state.effortLog) });
     // שעות בפועל: מוסיפות start/end לכל פריט, בלי לשנות את הסדר
     Object.assign(plan, L.applyPlanned(plan, state.planned, todayIso));
-    plan.today = L.assignSlots(plan.today, { now, dayEnd: data.semester.dayEnd, sessions: todays, busy: [...busy, ...titledEvents().filter((e) => e.date === todayIso)], reserved: L.movedReserved(remote.blocks, todayIso) });
+    plan.today = L.assignSlots(plan.today, { now, dayEnd: data.semester.dayEnd, sessions: todays, busy: [...busy, ...titledEvents().filter((e) => e.date === todayIso), ...studyOn(todayIso, todays)], reserved: L.movedReserved(remote.blocks, todayIso) });
     logTodaysPlan(plan);
     return { todays, plan };
   }
@@ -639,6 +648,9 @@
         note: s.extra ? s.note : s.session.location || "", color: s.course.color,
         live: toMin(s.start) <= nowMin,
       })),
+      ...[...L.shownTitled(titledEvents().filter((e) => e.date === todayIso), todays), ...studyOn(todayIso, todays)]
+        .filter((e) => toMin(e.end) > nowMin)
+        .map((e) => ({ time: e.start, title: e.title || "לימוד ביומן", note: "עד " + e.end, color: e.courseId ? ccolor(e.courseId) : "#8a8794", live: toMin(e.start) <= nowMin })),
       ...plan.today.map((t) => ({ time: t.start || null, title: t.title, note: t.unscheduled ? hoursText(t.hours) + " · אין חלון פנוי" : `עד ${t.end} · ${hoursText(t.hours)}`, color: ccolor(t.courseId), task: true })),
     ].sort((a, b) => (a.time ? 0 : 1) - (b.time ? 0 : 1) || (a.time && b.time ? a.time.localeCompare(b.time) : 0));
     const behind = courses.reduce((s, x) => s + L.paceStatus(x, data.semester, now, state.seen).behind, 0);
@@ -721,6 +733,7 @@
       ...L.shownBusy(calendarBusyToday(todays).filter((b) => !b.title), todays.filter((x) => !x.cancelled)).map((x) => ({ kind: "tl-busy", start: x.start, end: x.end, title: "תפוס ביומן", note: "", color: "#8a8794" })),
       ...makeupsOn(todayIso).map((m) => ({ kind: "tl-class", start: m.start, end: m.end, title: m.title, note: m.place, color: ccolor(m.courseId) })),
       ...L.shownTitled(titledEvents().filter((e) => e.date === todayIso), todays).map((e) => ({ kind: "tl-class", start: e.start, end: e.end, title: e.title, note: "מהיומן", color: ccolor(e.courseId) })),
+      ...studyOn(todayIso, todays).map((e) => ({ kind: "tl-busy", start: e.start, end: e.end, title: "לימוד ביומן", note: "", color: "#8a8794" })),
       ...work.map(workRow),
     ].sort((x, y) => x.start.localeCompare(y.start));
     if (!blocks.length) return "";
@@ -875,7 +888,7 @@
       L.shownTitled(busy.filter((x) => x.title && byId[x.courseId]), sessions).forEach((x) => add(date, x, x.title, ccolor(x.courseId), "class"));
       L.shownBusy(busy.filter((x) => !(x.title && byId[x.courseId])), sessions)
         .forEach((x) => add(date, x, x.study ? "לימוד ביומן" : "תפוס", "#8a8794", x.study ? "study" : "busy"));
-      approvedOn(date).forEach((p) => add(date, p, "✓ " + p.title, "#e0457b", "approved"));
+      approvedOn(date).forEach((p) => add(date, p, (inCalendar(p) ? "✓ " : "ממתין: ") + p.title, "#e0457b", "approved"));
       makeupsOn(date).forEach((m) => add(date, m, m.title, ccolor(m.courseId), "class"));
       ideasOn(date).forEach((it) => add(date, it, `הצעה: ${studyTitle(it)}`, ccolor(it.courseId), "idea", { editable: true, extendedProps: { item: it.id } }));
     }
@@ -890,7 +903,7 @@
     for (let d = new Date(start); d < end; d = L.addDays(d, 1)) {
       const date = dayOf(d), day = L.fmtLong(date).replace("יום ", "");
       makeupsOn(date).forEach((m) => rows.push(`<div class="row slot"><span class="muted small">${day} <bdi dir="ltr">${esc(m.start)}–${esc(m.end)}</bdi></span><span>${esc(m.title)}</span><span class="spacer"></span><button class="link small" data-mkdel="${esc(m.id)}">ביטול</button></div>`));
-      approvedOn(date).forEach((p) => rows.push(`<div class="row slot"><span class="muted small">${day} <bdi dir="ltr">${p.start}–${p.end}</bdi></span><span>✓ ${esc(p.title)}</span><span class="spacer"></span><button class="link small" data-unplan="${esc(p.id)}">ביטול</button></div>`));
+      approvedOn(date).forEach((p) => rows.push(`<div class="row slot"><span class="muted small">${day} <bdi dir="ltr">${p.start}–${p.end}</bdi></span><span>${inCalendar(p) ? "✓" : "ממתין לשמירה ביומן:"} ${esc(p.title)}</span><span class="spacer"></span><button class="link small" data-unplan="${esc(p.id)}">ביטול</button></div>`));
       ideasOn(date).forEach((it) => rows.push(`<div class="row slot"><span class="muted small">${day} <bdi dir="ltr">${it.start}–${it.end}</bdi></span>${chip(it.courseId)}<span>${esc(it.title)}</span><span class="spacer"></span>${planButton(it, date, "לשבץ")}</div>`));
     }
     box.innerHTML = rows.join("") || `<p class="small muted">אין הצעות בתצוגה הזאת.</p>`;
@@ -1003,7 +1016,7 @@
     const row = (d) => {
       const planned = state.planned[d.id];
       const day = !planned && [...shown, ...wider].map((x) => ({ date: x.date, items: x.items.filter((i) => i.id === d.id) })).find((x) => x.items.length);
-      const action = planned ? `<span class="small">שובצה ✓ ${L.fmt(planned.date)} ${planned.start}</span> <button class="link small" data-unplan="${esc(d.id)}">לבטל</button>`
+      const action = planned ? `<span class="small">${scheduledText(planned)}</span> <button class="link small" data-unplan="${esc(d.id)}">לבטל</button>`
         : day ? planButton(day.items[0], day.date, `לשבץ · ${L.fmt(day.date)} ${day.items[0].start}`)
         : `<span class="small muted">לא נמצא זמן פנוי לפני המועד</span>`;
       return `<li class="row next-sub">${chip(d.courseId)}<div><b>${esc(d.title)}</b><div class="small muted">${L.fmt(d.date)} · ${daysText(L.daysUntil(d.date, now))}</div></div><span class="spacer"></span>${action}</li>`;
@@ -1236,7 +1249,7 @@
     const slots = item ? weekSuggestions([item], true, true).filter((d) => d.items.length).slice(0, 3) : [];
     const open = slotsFor === next.id;
     return `<div class="next-card"><div><div class="small muted">הדבר הבא</div><b>${esc(next.title)}</b>
-        <div class="small muted">${L.fmt(next.date)} · ${daysText(L.daysUntil(next.date, now))}${planned ? ` · בלוז: ${L.fmt(planned.date)} ${planned.start}` : ""}</div></div>
+        <div class="small muted">${L.fmt(next.date)} · ${daysText(L.daysUntil(next.date, now))}${planned ? ` · ${scheduledText(planned)}` : ""}</div></div>
       ${planned ? `<button class="link small" data-unplan="${esc(next.id)}">לבטל שיבוץ</button>` : slots.length ? `<button class="btn" data-slots="${esc(next.id)}" aria-expanded="${open}">לשבץ</button>` : ""}</div>
       ${open && slots.length ? `<div class="slots">${slots.map((d) => planButton(d.items[0], d.date, `${L.fmtLong(d.date).replace("יום ", "")} · ${d.items[0].start}`)).join("")}</div>` : ""}`;
   }

@@ -943,3 +943,12 @@ test("resetReviewsOnce: מצב ישן עם חזרות דלוקות נכבה פע
   assert.equal(saved.reviews, true);
   assert.equal(L.resetReviewsOnce(null), false);
 });
+
+test("יומן חי: צפייה בהקלטה בזמן אחר מחליפה שיעור קמפוס, והצעה לא נופלת על מפגש מוקלט", () => {
+  const semester = { start: "2026-11-01", end: "2027-01-31" };
+  const courses = [{ id: "a", sessions: [{ type: "lecture", day: 2, start: "10:00", end: "12:00", from: "2026-11-01" }] }];
+  const rec = { date: "2026-11-15", start: "18:00", end: "20:00", title: "צפייה בהקלטה", courseId: "a" };
+  assert.deepEqual([...L.replacedSessions(courses, semester, [rec], "2026-11-17")], ["2026-11-17|a|10:00"]);
+  const week = L.suggestWeek([{ id: "x", kind: "custom", title: "x", due: null }], { now: new Date(2026, 10, 17, 7, 0), days: 1, sessionsOn: () => [{ start: "08:00", end: "12:00", session: { recorded: true } }] });
+  assert.ok(week.flatMap((d) => d.items).every((i) => i.start >= "12:00"));
+});

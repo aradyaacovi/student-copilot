@@ -788,6 +788,8 @@
   const NEVER_A_SESSION = /דף|תרגיל|עבודה|שיעורי בית|חזרה|מבחן|בוחן|בחינה|מועד|הגנה/;
   const STUDY_WORDS = /הרצאה|צפייה|הקלטה|תרגול|מפגש|מעבדה|שיעור|לימוד|תרגיל|דף עבודה|הגשת עבודה|חזרה|מבחן|בוחן|בחינה|הגנה/;
   const MOVED_WORDS = /הועבר|הוזז|נדחה|במקום/;
+  // צפייה בהקלטה בזמן אחר מחליפה את המפגש של אותו שבוע, גם כשהוא בקמפוס
+  const RECORDING_WORDS = /הקלטה|צפייה/;
 
   /**
    * לאיזה קורס שייכת כותרת של אירוע. מספר קורס מספיק. שם (מלא או קצר) מספיק רק כשזו כל הכותרת
@@ -829,7 +831,7 @@
     for (const e of rest) {
       if (!e.type) continue;
       const gap = (s) => Math.abs(parseDate(s.date).getTime() - parseDate(e.date).getTime());
-      const s = sessions.filter((x) => sameKind(e, x) && (flexible(x) || MOVED_WORDS.test(e.title))).sort((a, b) => gap(a) - gap(b))[0];
+      const s = sessions.filter((x) => sameKind(e, x) && (flexible(x) || MOVED_WORDS.test(e.title) || RECORDING_WORDS.test(e.title))).sort((a, b) => gap(a) - gap(b))[0];
       if (s) used.add(sessionKey(s));
       if (s && !flexible(s)) movedClasses.push(e);
     }
@@ -857,7 +859,8 @@
       const sessions = (o.sessionsOn ? o.sessionsOn(date) : []).filter((s) => !s.cancelled);
       const busy = o.busyOn ? o.busyOn(date) : [];
       const approved = Object.entries(o.planned).filter(([, p]) => p.date === date).map(([id, p]) => ({ id, ...p }));
-      const taken = sessions.filter((s) => !(s.session && (s.session.recorded || s.session.online))).map((s) => [hmMin(s.start), hmMin(s.end)]);
+      // גם מפגש מוקלט או בזום תופס את השעה שלו: הוא מצויר ביומן, והצעה מעליו נראית כהתנגשות
+      const taken = sessions.map((s) => [hmMin(s.start), hmMin(s.end)]);
       for (const b of [...busy, ...approved]) taken.push([hmMin(b.start), hmMin(b.end)]);
       const nowMin = o.now.getHours() * 60 + o.now.getMinutes();
       const from = date === today ? Math.max(Math.ceil(nowMin / 30) * 30, 8 * 60) : 8 * 60;
