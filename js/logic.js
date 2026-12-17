@@ -1146,6 +1146,17 @@
     return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.5;
   }
 
+  /**
+   * חזרות מרווחות כבויות: איפוס חד-פעמי, כי ברירת המחדל הישנה (דלוקות) נשמרה במצב של מי שכבר השתמשה.
+   * אחרי האיפוס הבחירה שלה נשמרת. מחזיר true אם המצב השתנה.
+   */
+  function resetReviewsOnce(saved) {
+    if (!saved || saved.reviewsReset) return false;
+    saved.reviews = false;
+    saved.reviewsReset = true;
+    return true;
+  }
+
   // ---------- remote data (Supabase / automations) ----------
   /** Stable id for a deadline – the app stores "done" marks under it, reminders use it too. */
   function deadlineId(d) {
@@ -1694,7 +1705,7 @@
     sessionOccurrences, coursePace, paceStatus, seenKey, sessionsOnDate, weekSessions,
     courseGrade, courseStatus, neededExam, averages, prioritize, examPrepDays, buildIcs,
     weekLoad, semesterWeek, REVIEW_STEPS, dueReviews, layoutLanes,
-    deadlineId, nextSessionAfter, applyRemote, isLight,
+    deadlineId, nextSessionAfter, applyRemote, isLight, resetReviewsOnce,
     estimateEffort, paceMultiplier, paceMultipliers, effortSample, effortChoices, addEffortSample, PACE_LIMITS, missingWeights, withMissingWeightItems, learningStatus, buildPlan, freeHoursToday, busyMinutes, catchupItems,
     syncHealth, activeHoursBetween, calendarAgeText, SYNC_LABEL, calendarBusyForDay, dropSessionEchoes, shownBusy, busyFromRow, courseOfTitle, replacedSessions, shownTitled, sessionKey, suggestWeek, gcalLink, pickQuestion, questionOf, answerQuestion, postponeQuestion, assignSlots, applyPlanned, freeWindows, blockKey, blockEventId, writeWindow, plannedBlocks, dropCancelledBlocks, desiredBlocks, canWriteBlocks, diffBlockEvents, movedReserved, wallClock, hhmm, adherence, dueBadge,
     exportRows, toCsv, semesterWeekOf,

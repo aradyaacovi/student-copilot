@@ -933,3 +933,13 @@ test("courseOfTitle: כששם הקורס הוא גם השם הקצר צריך מ
   assert.equal(L.courseOfTitle("דף עבודה חשמל", cs), "el");
   assert.equal(L.courseOfTitle("תרגול סימולציה", cs), "sim");
 });
+
+test("resetReviewsOnce: מצב ישן עם חזרות דלוקות נכבה פעם אחת, ובחירה מאוחרת נשמרת", () => {
+  const saved = { reviews: true };
+  assert.equal(L.resetReviewsOnce(saved), true);
+  assert.equal(saved.reviews, false);
+  saved.reviews = true;
+  assert.equal(L.resetReviewsOnce(saved), false);
+  assert.equal(saved.reviews, true);
+  assert.equal(L.resetReviewsOnce(null), false);
+});

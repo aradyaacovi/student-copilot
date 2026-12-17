@@ -342,7 +342,7 @@ code.uid { display: block; direction: ltr; text-align: left; padding: 8px 12px; 
 .chip { background: color-mix(in srgb, var(--c, var(--accent)) 70%, #000); }
 .badge.week { background: #007a91; }
 .focus { background: color-mix(in srgb, var(--c, var(--accent)) 70%, #000); }
-.focus-nums b.hot { color: #ffd166; }
+.focus-nums b.hot { color: var(--on, #ffd166); }
 .focus .muted, .focus-head .muted { color: rgba(255, 255, 255, .88); }
 .focus-eyebrow, .focus-why, .ribbon .rb-time, .ribbon i { opacity: .92; }
 :root { --accent-text: #d90f55; --accent-strong: #d90f55; }
