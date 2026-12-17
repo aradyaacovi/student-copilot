@@ -171,7 +171,7 @@
       c.from("schedule_changes").select("*").neq("status", "rejected"),
       c.from("inbox").select("*").order("created_at", { ascending: false }).limit(40),
       c.from("sync_state").select("*"), // אם הטבלה עוד לא נוצרה: מתעלמים בשקט ולא מציגים חיווי
-      c.from("calendar_busy").select("date,start_time,end_time").gte("date", todayIso),
+      c.from("calendar_busy").select("*").gte("date", L.iso(L.addDays(now, -now.getDay()))),
       c.from("accepted_blocks").select("*").gte("date", todayIso), // טבלאות הכתיבה ליומן: אם עוד לא נוצרו, מתעלמים בשקט
       c.from("block_events").select("*").gte("date", todayIso),
     ]);
@@ -438,10 +438,20 @@
     return items;
   }
   const makeupsOn = (date) => (state.makeups || []).filter((m) => m.date === date);
+  // אירועי לימוד מהיומן שיש להם כותרת (רק של קורסים). מפגש קבוע שאירוע כזה מחליף לא מוצג
+  function titledEvents() {
+    const cal = L.syncHealth(remote.sync, now).items.find((i) => i.source === "5-calendar-sync");
+    if (!cal || cal.status !== "ok") return [];
+    return remote.busy.filter((r) => r.title && byId[r.course_id]).map((r) => ({ date: r.date, ...L.busyFromRow(r) }));
+  }
+  function sessionsFor(date) {
+    const gone = L.replacedSessions(courses, data.semester, titledEvents(), date);
+    return L.sessionsOnDate(courses, data.semester, date).filter((s) => !gone.has(L.sessionKey(s)));
+  }
   // כל מה שתפוס ביום: שיעורים בקמפוס, אירועים מהיומן, שיבוצים והשלמות
   function takenOn(date) {
     const cal = L.syncHealth(remote.sync, now).items.find((i) => i.source === "5-calendar-sync");
-    const sessions = L.sessionsOnDate(courses, data.semester, date).filter((x) => !x.cancelled && !x.session.recorded && !x.session.online);
+    const sessions = sessionsFor(date).filter((x) => !x.cancelled && !x.session.recorded && !x.session.online);
     const busy = cal && cal.status === "ok" ? remote.busy.filter((r) => r.date === date).map(L.busyFromRow).filter((b) => !b.study) : [];
     return [
       ...sessions.map((x) => ({ start: x.start, end: x.end, label: (x.course.short || x.course.name) + " · " + L.SESSION_LABEL[x.session.type] })),
@@ -514,13 +524,13 @@
   }
 
   function currentPlan() {
-    const todays = L.sessionsOnDate(courses, data.semester, todayIso);
+    const todays = sessionsFor(todayIso);
     const busy = [...calendarBusyToday(todays), ...makeupsOn(todayIso)];
     const capacity = L.freeHoursToday(todays, now, data.semester.dayEnd, Number(state.dailyHours) || 4, busy);
     const plan = L.buildPlan(planItems(), now, { capacity, hoursPerDay: Math.max(1, (Number(state.dailyHours) || 4) - 1), paceMult: L.paceMultipliers(state.effortLog) });
     // שעות בפועל: מוסיפות start/end לכל פריט, בלי לשנות את הסדר
     Object.assign(plan, L.applyPlanned(plan, state.planned, todayIso));
-    plan.today = L.assignSlots(plan.today, { now, dayEnd: data.semester.dayEnd, sessions: todays, busy, reserved: L.movedReserved(remote.blocks, todayIso) });
+    plan.today = L.assignSlots(plan.today, { now, dayEnd: data.semester.dayEnd, sessions: todays, busy: [...busy, ...titledEvents().filter((e) => e.date === todayIso)], reserved: L.movedReserved(remote.blocks, todayIso) });
     logTodaysPlan(plan);
     return { todays, plan };
   }
@@ -529,7 +539,7 @@
   function calendarBusyToday(todays) {
     const cal = L.syncHealth(remote.sync, now).items.find((i) => i.source === "5-calendar-sync");
     if (!cal || cal.status !== "ok") return [];
-    const busy = remote.busy.filter((r) => r.date === todayIso).map(L.busyFromRow).filter((b) => !b.study);
+    const busy = remote.busy.filter((r) => r.date === todayIso).map(L.busyFromRow).filter((b) => !b.study && !b.title);
     return L.dropSessionEchoes(busy, todays);
   }
   // מצלמים את תוכנית הבוקר פעם אחת ביום, כדי שאפשר יהיה למדוד כמה ממנה בוצע. לא בדמו ולא בתאריך מקובע.
@@ -656,6 +666,7 @@
       ...todays.filter((x) => !x.cancelled).map((x) => ({ kind: "tl-class", start: x.start, end: x.end, title: x.course.short + " · " + L.SESSION_LABEL[x.session.type], note: x.session.location || "", color: x.course.color })),
       ...L.shownBusy(calendarBusyToday(todays), todays.filter((x) => !x.cancelled)).map((x) => ({ kind: "tl-busy", start: x.start, end: x.end, title: "תפוס ביומן", note: "", color: "#8a8794" })),
       ...makeupsOn(todayIso).map((m) => ({ kind: "tl-class", start: m.start, end: m.end, title: m.title, note: m.place, color: ccolor(m.courseId) })),
+      ...titledEvents().filter((e) => e.date === todayIso).map((e) => ({ kind: "tl-class", start: e.start, end: e.end, title: e.title, note: "מהיומן", color: ccolor(e.courseId) })),
       ...plan.today.filter((t) => t.start).map((t) => ({ kind: "tl-work", start: t.start, end: t.end, title: t.title, note: cname(t.courseId), color: ccolor(t.courseId), id: t.id, done: doneLabel(t) })),
     ];
     if (!blocks.length) return "";
@@ -774,7 +785,7 @@
     const list = [...plan.today, ...plan.week, ...plan.later.filter((x) => everything || x.slack <= 10)].filter((x) => x.kind !== "review");
     return L.suggestWeek(list, {
       now, dayEnd: data.semester.dayEnd, perDay: Number(state.dailyHours) || 4, planned: state.planned, repeat,
-      sessionsOn: (d) => L.sessionsOnDate(courses, data.semester, d),
+      sessionsOn: (d) => sessionsFor(d),
       busyOn: (d) => [...(cal && cal.status === "ok" ? remote.busy.filter((r) => r.date === d).map(L.busyFromRow) : []), ...makeupsOn(d)],
     });
   }
@@ -805,11 +816,12 @@
     const cal = L.syncHealth(remote.sync, now).items.find((i) => i.source === "5-calendar-sync");
     for (let d = new Date(range.start); d < range.end; d = L.addDays(d, 1)) {
       const date = dayOf(d);
-      const sessions = L.sessionsOnDate(courses, data.semester, date).filter((x) => !x.cancelled);
+      const sessions = sessionsFor(date).filter((x) => !x.cancelled);
       sessions.forEach((x) => add(date, x, `${x.course.short} · ${L.SESSION_LABEL[x.session.type]}`, x.course.color, "class", { extendedProps: { movable: !!(x.session.recorded || x.session.online) } }));
       const busy = cal && cal.status === "ok" ? remote.busy.filter((r) => r.date === date).map(L.busyFromRow) : [];
       // אירוע ביומן שהוא בעצם השיעור עצמו לא מוצג פעמיים
-      L.shownBusy(busy, sessions)
+      busy.filter((x) => x.title && byId[x.courseId]).forEach((x) => add(date, x, x.title, ccolor(x.courseId), "class"));
+      L.shownBusy(busy.filter((x) => !(x.title && byId[x.courseId])), sessions)
         .forEach((x) => add(date, x, x.study ? "לימוד ביומן" : "תפוס", "#8a8794", x.study ? "study" : "busy"));
       approvedOn(date).forEach((p) => add(date, p, "✓ " + p.title, "#e0457b", "approved"));
       makeupsOn(date).forEach((m) => add(date, m, m.title, ccolor(m.courseId), "class"));

@@ -684,7 +684,7 @@
       if (s.date > dateIso || f.date < dateIso) continue;
       const a = s.date < dateIso ? 0 : s.min;
       const b = f.date > dateIso ? 1440 : f.min;
-      if (b > a) out.push(e.study ? { start: hhmm(a), end: hhmm(b), study: true } : { start: hhmm(a), end: hhmm(b) });
+      if (b > a) out.push({ start: hhmm(a), end: hhmm(b), ...(e.study ? { study: true } : {}), ...(e.title ? { title: e.title, courseId: e.courseId } : {}) });
     }
     return out.sort((x, y) => x.start.localeCompare(y.start));
   }
@@ -780,7 +780,55 @@
   /** שורה מ-calendar_busy: כוכבית לפני שעת ההתחלה מסמנת בלוק לימוד (זמן שמיועד ללימוד, לא תפוס לתוכנית היומית). */
   function busyFromRow(r) {
     const study = String(r.start_time).startsWith("*");
-    return { start: String(r.start_time).replace("*", ""), end: r.end_time, study };
+    return { start: String(r.start_time).replace("*", ""), end: r.end_time, study, ...(r.title ? { title: r.title, courseId: r.course_id } : {}) };
+  }
+
+  // ---------- אירועי לימוד עם כותרת: רק של קורס מהנתונים, ובספק בלי כותרת ----------
+  const SESSION_WORDS = { lecture: /הרצאה|צפייה|הקלטה/, tutorial: /תרגול/, workshop: /מפגש|סדנה/ };
+  const NEVER_A_SESSION = /דף|תרגיל|עבודה|שיעורי בית|חזרה|מבחן|בוחן|בחינה|מועד|הגנה/;
+  const STUDY_WORDS = /הרצאה|צפייה|הקלטה|תרגול|מפגש|מעבדה|שיעור|לימוד|דף|תרגיל|עבודה|חזרה|מבחן|בוחן|בחינה|הגנה/;
+  const MOVED_WORDS = /הועבר|הוזז|נדחה|במקום/;
+
+  /**
+   * לאיזה קורס שייכת כותרת של אירוע. שם מלא או מספר קורס מספיקים. שם קצר מספיק רק כשזו כל הכותרת
+   * או כשיש בה גם מילת לימוד. שני קורסים או אף אחד: null, והכותרת לא נשמרת.
+   */
+  function courseOfTitle(title, courses) {
+    const t = String(title || "").trim();
+    const hit = (term) => !!term && new RegExp("(^|[^\\p{L}\\p{N}])" + String(term).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "($|[^\\p{L}\\p{N}])", "u").test(t);
+    const found = (courses || []).filter((c) => hit(c.name) || hit(c.code) || (hit(c.short) && (t === c.short || STUDY_WORDS.test(t.replace(c.short, "")))));
+    return found.length === 1 ? found[0].id : null;
+  }
+
+  const sessionKey = (s) => s.date + "|" + s.course.id + "|" + s.start;
+
+  /**
+   * אילו מפגשים קבועים בשבוע של dateStr מוחלפים באירוע מהיומן, כדי שלא יופיעו שניהם.
+   * מוחלף: אותו קורס באותן שעות, או (אם הכותרת אומרת הרצאה או תרגול) מפגש מוקלט/בזום, או אירוע שכתוב בו שהועבר.
+   * דף עבודה, תרגיל ומבחן לא מחליפים כלום. מפגש בלי אירוע מתאים נשאר.
+   */
+  function replacedSessions(courses, semester, events, dateStr) {
+    const first = addDays(parseDate(dateStr), -parseDate(dateStr).getDay());
+    const week = [...Array(7).keys()].map((i) => iso(addDays(first, i)));
+    const sessions = week.flatMap((d) => sessionsOnDate(courses, semester, d));
+    const todo = (events || []).filter((e) => e.courseId && e.title && week.includes(e.date) && !NEVER_A_SESSION.test(e.title))
+      .map((e) => ({ ...e, type: Object.keys(SESSION_WORDS).find((k) => SESSION_WORDS[k].test(e.title)) }))
+      .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+    const used = new Set();
+    const sameKind = (e, s) => s.course.id === e.courseId && (!e.type || s.session.type === e.type) && !used.has(sessionKey(s));
+    const sameTime = (e, s) => s.date === e.date && Math.min(hmMin(e.end), hmMin(s.end)) - Math.max(hmMin(e.start), hmMin(s.start)) >= (hmMin(s.end) - hmMin(s.start)) / 2;
+    const rest = todo.filter((e) => {
+      const s = sessions.find((x) => sameKind(e, x) && sameTime(e, x));
+      if (s) used.add(sessionKey(s));
+      return !s;
+    });
+    for (const e of rest) {
+      if (!e.type) continue;
+      const gap = (s) => Math.abs(parseDate(s.date).getTime() - parseDate(e.date).getTime());
+      const s = sessions.filter((x) => sameKind(e, x) && (x.session.recorded || x.session.online || MOVED_WORDS.test(e.title))).sort((a, b) => gap(a) - gap(b))[0];
+      if (s) used.add(sessionKey(s));
+    }
+    return used;
   }
 
   /**
@@ -1630,7 +1678,7 @@
     weekLoad, semesterWeek, REVIEW_STEPS, dueReviews, layoutLanes,
     deadlineId, nextSessionAfter, applyRemote,
     estimateEffort, paceMultiplier, paceMultipliers, effortSample, effortChoices, addEffortSample, PACE_LIMITS, missingWeights, withMissingWeightItems, learningStatus, buildPlan, freeHoursToday, busyMinutes, catchupItems,
-    syncHealth, activeHoursBetween, calendarAgeText, SYNC_LABEL, calendarBusyForDay, dropSessionEchoes, shownBusy, busyFromRow, suggestWeek, gcalLink, pickQuestion, questionOf, answerQuestion, postponeQuestion, assignSlots, applyPlanned, freeWindows, blockKey, blockEventId, writeWindow, plannedBlocks, dropCancelledBlocks, desiredBlocks, canWriteBlocks, diffBlockEvents, movedReserved, wallClock, hhmm, adherence, dueBadge,
+    syncHealth, activeHoursBetween, calendarAgeText, SYNC_LABEL, calendarBusyForDay, dropSessionEchoes, shownBusy, busyFromRow, courseOfTitle, replacedSessions, sessionKey, suggestWeek, gcalLink, pickQuestion, questionOf, answerQuestion, postponeQuestion, assignSlots, applyPlanned, freeWindows, blockKey, blockEventId, writeWindow, plannedBlocks, dropCancelledBlocks, desiredBlocks, canWriteBlocks, diffBlockEvents, movedReserved, wallClock, hhmm, adherence, dueBadge,
     exportRows, toCsv, semesterWeekOf,
   };
   api.lookup = lookup;

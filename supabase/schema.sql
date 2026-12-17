@@ -86,6 +86,8 @@ create table if not exists public.calendar_busy (
   date date not null,
   start_time text not null,    -- HH:MM בשעון ישראל. כוכבית בהתחלה = בלוק לימוד
   end_time text not null,
+  title text,                  -- רק לאירוע לימוד של קורס (0006). כל אירוע אחר נשאר בלי כותרת
+  course_id text,
   primary key (user_id, date, start_time, end_time)
 );
 
