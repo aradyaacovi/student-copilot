@@ -951,9 +951,9 @@ test("assignmentStatus: הוגשה, בעבודה, לא התחילה", () => {
   assert.equal(L.assignmentStatus(it, { progress, done: { x: true } }), "done");
 });
 
-test("assignmentGroup: אתמול, היום, 7 ימים, 8 ימים ובלי תאריך", () => {
+test("assignmentGroup: אתמול, היום, 7, 8, 14, 15 ימים ובלי תאריך", () => {
   const g = (date) => L.assignmentGroup({ date }, "2026-12-17");
-  assert.deepEqual([g("2026-12-16"), g("2026-11-01"), g("2026-12-17"), g("2026-12-24"), g("2026-12-25"), g("")], ["late", "late", "urgent", "urgent", "later", "undated"]);
+  assert.deepEqual([g("2026-12-16"), g("2026-11-01"), g("2026-12-17"), g("2026-12-24"), g("2026-12-25"), g("2026-12-31"), g("2027-01-01"), g("")], ["late", "late", "urgent", "urgent", "next", "next", "later", "undated"]);
 });
 
 test("assignments: בלי בוחנים, מבחנים ומועד ב', לפי תאריך ובלי תאריך בסוף", () => {
