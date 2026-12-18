@@ -1393,7 +1393,8 @@
       <p class="small muted">נספרים ימים שעברו בלבד. משימה שהושלמה בדיעבד נחשבת. הנתונים נשמרים רק אצלך.</p></details></div>`;
   }
 
-  // הקוד הזה רץ בדף Moodle (לא באפליקציה), ולכן חייב להיות עצמאי: בלי משתנים מהסביבה של האפליקציה
+  // הקוד הזה רץ בדף Moodle (לא באפליקציה), ולכן חייב להיות עצמאי: בלי משתנים מהסביבה של האפליקציה.
+  // Chrome מוחק ירידות שורה מכתובת javascript:, ולכן בתוכו רק הערות /* */ ושורות שנגמרות ב-; או סוגריים (נבדק בבדיקת הדפדפן)
   async function moodleCollector(app) {
     const txt = (el) => (el ? el.innerText.trim() : "");
     const rows = [...document.querySelectorAll("table tr")].map((tr) => { const c = tr.querySelectorAll("td,th"); return c.length >= 2 ? { name: txt(c[0]), grade: txt(c[1]) } : null; }).filter(Boolean);
@@ -1411,7 +1412,7 @@
           if (/^\d{1,3}(\.\d+)?$/.test(grade) && lines.length) itemGrades.push({ course: a.textContent.trim(), item: lines[lines.length - 1].replace(/^מטלה/, "").trim(), grade });
           if (grade === "הוגש" && lines.length) submitted.push({ course: a.textContent.trim(), item: lines[lines.length - 1].replace(/^מטלה/, "").trim() });
         });
-        // סטטוס הגשה אמיתי נמצא בדף המטלה עצמו ("הוגש למתן ציון"). בדוח הציונים הוא מופיע רק אחרי שהמרצה נתן ציון.
+        /* סטטוס הגשה אמיתי נמצא בדף המטלה עצמו ("הוגש למתן ציון"). בדוח הציונים הוא מופיע רק אחרי שהמרצה נתן ציון. */
         await Promise.all([...doc.querySelectorAll("a[href*='mod/assign/view.php']")].slice(0, 40).map(async (l) => {
           try {
             const page = await (await fetch(new URL(l.getAttribute("href"), location.href).href, { credentials: "same-origin" })).text();
