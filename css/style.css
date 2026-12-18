@@ -644,3 +644,10 @@ div.tl-ev { display: flex; align-items: center; gap: 8px; }
 .project .pj-steps .txt { flex: 1; min-width: 0; }
 .project .grade { flex: none; width: 52px; text-align: center; font-size: .7rem; color: var(--muted); }
 .project .grade b { display: block; font-size: 1.15rem; color: var(--ink); }
+
+/* ---------- מטלות: מסנן קורס והצג עוד ---------- */
+.asg-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.asg-chip { min-height: 44px; padding: 0 16px; border-radius: 99px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; cursor: pointer; }
+.asg-chip.on { background: var(--accent-strong, var(--accent)); border-color: transparent; color: #fff; font-weight: 700; }
+[data-theme=dark] .asg-chip.on { color: #17151f; }
+.asg-more { width: 100%; min-height: 44px; margin: 0 0 8px; }

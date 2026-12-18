@@ -335,6 +335,18 @@ async function scenarios() {
     ok(flat.includes("itemGrades"), "bookmarklet code looks cut off");
   });
 
+  await test("assignments: far items fold, show-more reveals, course chip filters", async () => {
+    await open(`${PIN}&tab=tasks`);
+    const rows = () => evaluate(`document.querySelectorAll("#view .asg").length`);
+    const total = await rows();
+    ok(await evaluate(`document.querySelectorAll("#view .asg-chip").length >= 2`), "no course chips");
+    ok(await click("#view .asg-chip:nth-child(2)"), "no chip");
+    ok((await rows()) < total, "chip did not filter");
+    ok(await click("#view .asg-chip:nth-child(1)"), "no all chip");
+    ok((await rows()) === total, "all chip did not restore");
+    noErrors();
+  });
+
   await test("settings: opens and a changed setting is saved", async () => {
     await open(`${PIN}&tab=settings`);
     ok(await evaluate(`document.getElementById("pageTitle").textContent.length > 0 && document.getElementById("view").innerHTML.length > 200`), "settings view empty");

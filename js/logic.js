@@ -1173,11 +1173,11 @@
     return (((s.progress || {})[item.id] || {}).remaining || 0) > 0 ? "work" : "new";
   }
 
-  /** late = התאריך עבר, urgent = היום ועד 7 ימים, later = 8 ימים והלאה, undated = בלי תאריך. */
+  /** late = התאריך עבר, urgent = היום ועד 7 ימים, next = 8 עד 14, later = 15 ימים והלאה, undated = בלי תאריך. */
   function assignmentGroup(item, todayIso) {
     if (!item.date) return "undated";
     const days = Math.round((Date.parse(item.date) - Date.parse(todayIso)) / 86400000);
-    return days < 0 ? "late" : days <= 7 ? "urgent" : "later";
+    return days < 0 ? "late" : days <= 7 ? "urgent" : days <= 14 ? "next" : "later";
   }
 
   // פריטים מ-Moodle שאינם מטלות: פורום, תיבת ערעור, הודעת "פרסום" של תרגיל

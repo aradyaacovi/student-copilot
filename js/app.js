@@ -847,20 +847,33 @@
     }).join("");
   }
 
+  const TASK_SHOWN = 5;
+  let taskCourse = "", taskMore = {};
   function viewTasks() {
-    const all = L.assignments(deadlineItems(), state.tasks, state, todayIso);
+    const all = L.assignments(deadlineItems(), state.tasks, state, todayIso).filter((t) => !taskCourse || t.courseId === taskCourse);
     const open = all.filter((t) => t.status !== "done");
     const of = (g) => open.filter((t) => t.group === g);
     const done = all.filter((t) => t.status === "done");
-    const section = (g, title, note) => (of(g).length ? `<section class="asg-group ${g}"><h3>${title} <small>${note}</small></h3>${of(g).map(taskRow).join("")}</section>` : "");
-    const undated = of("undated"), other = data.undated || [];
+    // קבוצה פתוחה: חמש הראשונות ו"הצג עוד" (בלחיצה). "בעוד זמן" מקופלת, והמספר בכותרת
+    const section = (g, title, note) => {
+      const list = of(g);
+      if (!list.length) return "";
+      const shown = taskMore[g] ? list : list.slice(0, TASK_SHOWN);
+      return `<section class="asg-group ${g}"><h3>${title} <small>${note}</small></h3>${shown.map(taskRow).join("")}${list.length > shown.length ? `<button class="btn ghost asg-more" data-taskmore="${g}">הצג עוד ${list.length - shown.length}</button>` : ""}</section>`;
+    };
+    const later = of("later");
+    const laterBox = later.length ? `<details class="fold" ${foldAttr("tasks-later")}><summary>בעוד זמן (${later.length})</summary>${(taskMore.later ? later : later.slice(0, TASK_SHOWN)).map(taskRow).join("")}${later.length > TASK_SHOWN && !taskMore.later ? `<button class="btn ghost asg-more" data-taskmore="later">הצג עוד ${later.length - TASK_SHOWN}</button>` : ""}</details>` : "";
+    const chip = (id, label) => `<button class="asg-chip ${taskCourse === id ? "on" : ""}" data-taskcourse="${esc(id)}" aria-pressed="${taskCourse === id}">${esc(label)}</button>`;
+    const undated = of("undated"), other = taskCourse ? [] : data.undated || [];
     const imported = (state.moodle || {}).subsAt;
     return `
+      <div class="asg-chips">${chip("", "הכול")}${courses.map((c) => chip(c.id, c.short)).join("")}</div>
       <p class="asg-week"><span><b class="soon">${of("urgent").length}</b> להגשה בשבוע הקרוב</span><span><b class="late">${of("late").length}</b> באיחור</span></p>
       ${open.length ? "" : `<div class="empty">אין מטלות פתוחות</div>`}
       ${section("late", "באיחור", "להגיש או לבקש הארכה")}
-      ${section("urgent", "דחוף", "עד שבוע מהיום")}
-      ${section("later", "יש זמן", of("later").length === 1 ? "מטלה אחת" : of("later").length + " מטלות")}
+      ${section("urgent", "השבוע", "עד שבוע מהיום")}
+      ${section("next", "שבוע הבא", "8 עד 14 ימים")}
+      ${laterBox}
       ${undated.length + other.length ? `<details class="fold" ${foldAttr("tasks-undated")}><summary>בלי תאריך (${undated.length + other.length})</summary>${undated.map(taskRow).join("")}${other.length ? `<ul>${other.map((u) => `<li>${esc(u)}</li>`).join("")}</ul>` : ""}</details>` : ""}
       <details class="fold" ${foldAttr("tasks-add")}><summary>${icon("plus")} משימה חדשה</summary>
         <form class="row" id="addTask">
@@ -1557,7 +1570,7 @@
       save(); toast("נשמר ✓", snap);
       return render();
     }
-    const t = e.target.closest("[data-plandone],[data-seenall],[data-ctab],[data-cfilter],[data-ask],[data-makeup],[data-mkadd],[data-mkdel],[data-progress],[data-need],[data-progress-save],[data-progress-cancel],[data-slots],[data-course],[data-tab],[data-action],[data-deltask],[data-sumcourse],[data-delnote]");
+    const t = e.target.closest("[data-plandone],[data-seenall],[data-ctab],[data-cfilter],[data-ask],[data-makeup],[data-mkadd],[data-mkdel],[data-progress],[data-need],[data-progress-save],[data-progress-cancel],[data-slots],[data-course],[data-tab],[data-action],[data-deltask],[data-sumcourse],[data-delnote],[data-taskcourse],[data-taskmore]");
     if (!t) return;
     if (t.dataset.plandone) {
       const id = t.dataset.plandone, snap = snapState();
@@ -1594,6 +1607,8 @@
     else if (t.dataset.slots) slotsFor = slotsFor === t.dataset.slots ? null : t.dataset.slots;
     else if (t.dataset.course) { e.preventDefault(); courseTab = "subs"; slotsFor = null; examGuess = null; state.tab = "course"; state.courseId = t.dataset.course; save(); window.scrollTo(0, 0); }
     else if (t.dataset.tab) { if (t.dataset.sumcourse) summaryCourse = t.dataset.sumcourse; state.tab = t.dataset.tab; save(); window.scrollTo(0, 0); }
+    else if (t.dataset.taskcourse !== undefined) { taskCourse = t.dataset.taskcourse; taskMore = {}; render(); }
+    else if (t.dataset.taskmore) { taskMore[t.dataset.taskmore] = true; render(); }
     else if (t.dataset.deltask) { state.tasks = state.tasks.filter((x) => x.id !== t.dataset.deltask); save(); }
     else if (t.dataset.sumcourse) summaryCourse = t.dataset.sumcourse;
     else if (t.dataset.delnote !== undefined) { (state.notes[summaryCourse] || []).splice(Number(t.dataset.delnote), 1); save(); }
