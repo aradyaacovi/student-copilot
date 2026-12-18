@@ -1743,15 +1743,12 @@
     if (named && !course) return reply("לא מצאתי קורס בשם \"" + named + "\"", ["הקורסים שלך: " + courses.map((c) => c.short || c.name).join(", ")]);
 
     if (has(/ציון|ציונים|ממוצע|כמה (אני )?צרי|צרי(ך|כה) ב?ה?מבחן/)) {
+      // ציון מחושב או "כמה צריך" מוסתרים בהחלטה: רק מה שהתקבל (Moodle) והציון הסופי שהוזן
       const lines = list.map((c) => {
         const g = (ctx.grades || {})[c.id] || {};
-        const s = courseStatus(c, g, []);
         const moodle = ctx.moodle && ctx.moodle[c.id];
-        const need = course && (c.components || []).every((k) => k.weight > 0) ? neededExam(c, g, Number(ctx.target), Number(ctx.assume)) : null;
-        const parts = [s.average === null ? "עוד לא הוזנו ציונים" : "ממוצע במה שנקבע: " + s.average + " (" + s.determined + "% מהציון)",
-          moodle !== undefined && moodle !== null ? "ב-Moodle: " + moodle : "",
-          need && s.determined < 100 ? "ל-" + ctx.target + " צריך " + (need.possible ? Math.round(need.needed * 10) / 10 : "יותר מ-100") + " במבחן" + (need.assumed.length ? " (בהנחת " + ctx.assume + " ב: " + need.assumed.join(", ") + ")" : "") : ""];
-        return (course ? "" : (c.short || c.name) + ": ") + parts.filter(Boolean).join(" · ");
+        const parts = [moodle !== undefined && moodle !== null ? "ב-Moodle: " + moodle : "", g.final != null && g.final !== "" ? "ציון סופי: " + g.final : ""].filter(Boolean);
+        return (course ? "" : (c.short || c.name) + ": ") + (parts.join(" · ") || "עוד לא התקבלו ציונים");
       });
       return reply(course ? "ציונים ב" + course.name : "ציונים", lines);
     }

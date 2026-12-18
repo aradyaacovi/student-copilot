@@ -443,7 +443,8 @@
     schedule: { title: "יומן", render: viewSchedule },
     tasks: { title: "מטלות", render: viewTasks },
     courses: { title: "קורסים", render: viewCourses },
-    grades: { title: "ממוצע", render: viewGrades },
+    // מוסתר בינתיים לפי החלטה (בלי ממוצע ובלי "ציון נדרש"). הלוגיקה והמסך נשארים כדי שאפשר יהיה להחזיר
+    grades: { title: "ממוצע", render: viewGrades, hidden: true, parent: "courses" },
     reqs: { title: "דרישות", render: viewReqs, hidden: true, parent: "courses" },
     summaries: { title: "סיכומים", render: viewSummaries, hidden: true, parent: "courses" },
     course: { title: "קורס", render: viewCourse, hidden: true, parent: "courses" },
@@ -804,7 +805,7 @@
     const mgAvg = mgW ? mg.reduce((a, c) => a + state.moodle.grades[c.id] * (c.credits || 1), 0) / mgW : null;
     return `<div class="course-list"><div class="filters">${filters.map(([k, t]) => `<button data-cfilter="${k}" class="${courseFilter === k ? "active" : ""}" aria-pressed="${courseFilter === k}">${t}</button>`).join("")}</div>
       ${cards || `<p class="empty">אין קורסים כאלה כרגע</p>`}
-      ${mgAvg !== null ? `<div class="card" style="margin-top:16px"><b>ממוצע לפי Moodle: ${r1(mgAvg)}</b> <span class="muted small">(${mg.length} קורסים, משוקלל בנקודות זכות · עודכן ${L.fmt(state.moodle.at)}). זה סכום ה-Moodle ולא הציון הרשמי.</span></div>` : ""}
+      ${false && mgAvg !== null ? `<div class="card" style="margin-top:16px"><b>ממוצע לפי Moodle: ${r1(mgAvg)}</b> <span class="muted small">(${mg.length} קורסים, משוקלל בנקודות זכות · עודכן ${L.fmt(state.moodle.at)}). זה סכום ה-Moodle ולא הציון הרשמי.</span></div>` : ""}
       ${open.length ? `<details class="fold" ${foldAttr("open-items")}><summary>${icon("question")} פתוח לבירור (${open.length})</summary>${open.map((o) => `<label class="row"><input type="checkbox" data-done="open|${esc(o.id)}"> ${chip(o.courseId)} ${esc(o.text)}${answerOf(o) ? ` <span class="muted small">· ${esc(answerOf(o))}</span>` : ""}</label>`).join("")}</details>` : ""}
       <div class="row small" style="margin-top:14px"><button class="link" data-tab="reqs">טבלת הדרישות המלאה</button></div></div>`;
   }
@@ -1315,21 +1316,23 @@
     return `<ul class="clean">${dls.map(row).join("") || `<li class="empty">אין הגשות או מבחנים</li>`}</ul>${groupBox(c, dls)}`;
   }
 
+  // רק ציונים שהיא קיבלה: ציוני פריטים ששמרה מ-Moodle, והציון הכללי של הקורס אם יובא
+  function receivedGrades(c) {
+    const m = state.moodle || {}, out = [];
+    const pre = c.id + "|";
+    for (const [k, v] of Object.entries(m.items || {})) if (k.startsWith(pre)) out.push({ name: k.slice(pre.length), grade: v });
+    if (m.grades && m.grades[c.id] !== undefined) out.push({ name: "ציון כללי ב-Moodle" + (m.at ? " (עודכן " + L.fmt(m.at) + ")" : ""), grade: m.grades[c.id] });
+    return out;
+  }
+
   function gradesPanel(c, s) {
     const g = state.grades[c.id] || {};
     const comps = c.components || [];
-    if (!comps.length) return `<p class="small muted">מרכיבי הציון לא ידועים.</p><button class="link" data-tab="grades">להזין ציון סופי ←</button>`;
-    // בלי כל המשקלים אי אפשר לחשב ציון צפוי, ולכן לא מציגים אותו
-    const unknown = comps.some((k) => !(Number(k.weight) > 0));
-    const exam = !unknown && comps.find((k) => k.type === "exam");
-    const need = unknown ? null : L.neededExam(c, g, Number(state.target), Number(state.assume));
-    if (examGuess === null) examGuess = 80;
-    const has = exam && g.components && g.components[exam.key] != null;
+    const got = receivedGrades(c);
+    const received = got.length ? `<h4>${icon("check")} ציונים שקיבלת</h4><ul class="clean">${got.map((x) => `<li class="dash-row"><span>${esc(x.name)}</span><b>${x.grade}</b></li>`).join("")}</ul>` : "";
+    if (!comps.length) return `${received}<p class="small muted">מרכיבי הציון לא ידועים.</p><div class="row">ציון סופי: <input type="number" min="0" max="100" step="0.5" inputmode="decimal" data-grade="${c.id}|_final" value="${esc(g.final != null ? g.final : "")}" aria-label="ציון סופי"></div>`;
     return `<ul class="clean">${comps.map((k) => `<li class="dash-row"><div>${esc(k.name)}<div class="small muted">${Number(k.weight) > 0 ? `${k.weight}% מהציון` : "משקל לא ידוע"}</div></div><input type="number" min="0" max="100" step="0.5" inputmode="decimal" data-grade="${c.id}|${k.key}" value="${esc(g.components && g.components[k.key] != null ? g.components[k.key] : "")}" placeholder="—" aria-label="ציון ב${esc(k.name)}"></li>`).join("")}</ul>
-      ${s.points === null ? "" : `<p class="small">צברת <b>${r1(s.points)}</b> נקודות מהציון</p>`}
-      ${exam && !has ? `<div class="whatif"><label>אם אקבל במבחן <b id="exGuess">${examGuess}</b><input type="range" id="exRange" data-course-id="${c.id}" min="0" max="100" value="${examGuess}"></label>
-        <div class="total"><b id="exTotal">${r1(whatIfGrade(c, examGuess))}</b><span class="small muted">בקורס</span></div></div>
-        <p class="small muted">${need && need.assumed.length ? `בהנחת ${esc(state.assume)} ב: ${esc(need.assumed.join(", "))}. ` : ""}${need ? `ל-${esc(state.target)} בקורס צריך ${need.possible ? r1(need.needed) : "יותר מ-100"} במבחן.` : ""}</p>` : ""}`;
+      ${received}`;
   }
 
   function condPanel(c) {
@@ -1360,7 +1363,7 @@
     const passed = Math.max(0, Math.min(100, Math.round(((now - L.parseDate(data.semester.start)) / span) * 100))) || 0;
     const terms = (c.conditions || []).concat(c.notes || []).length;
     const tiles = [["subs", subs.length ? `${subs.filter((d) => state.done[d.id]).length}/${subs.length}` : "—", "הגשות"],
-      ["grades", r1(s.average), "ציונים"], ["cond", terms || "—", "תנאים"], ["seen", p.items.length - s.seen, "להשלים"]];
+      ["grades", receivedGrades(c).length || "—", "ציונים"], ["cond", terms || "—", "תנאים"], ["seen", p.items.length - s.seen, "להשלים"]];
     const panel = { subs: () => subsPanel(c, dls), grades: () => gradesPanel(c, s), cond: () => condPanel(c), seen: () => seenPanel(c, p) }[courseTab]();
     return `<div class="course-dash" style="${paint(c.color)}">
       <div class="course-hero">

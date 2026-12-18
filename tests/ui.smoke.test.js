@@ -312,9 +312,12 @@ async function scenarios() {
     noErrors();
   });
 
-  await test("grades: a typed grade is saved and the averages render", async () => {
-    await open(`${PIN}&tab=grades`);
-    ok(await evaluate(`document.querySelectorAll("#view .kpi .v").length >= 2`), "averages missing");
+  await test("grades: no average tab; a typed grade on the course page is saved", async () => {
+    await open(`${PIN}&tab=courses`);
+    ok(await evaluate(`![...document.querySelectorAll("#tabs button")].some((b) => b.textContent.includes("ממוצע"))`), "average tab still in the nav");
+    ok(await click("#view [data-course]"), "no course card");
+    ok(await click(".dash-tabs [data-ctab='grades']"), "no grades tab");
+    ok(await evaluate(`!document.querySelector("#exRange, .whatif, .kpi")`), "computed grade still shown");
     ok(await evaluate(`(() => { const i = document.querySelector("#view input[data-grade]"); if (!i) return false; i.value = "90"; i.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`), "no grade input");
     const s = await until(async () => { const v = await stored(); return v && Object.keys(v.grades || {}).length ? v : null; }, "grade saved");
     ok(JSON.stringify(s.grades).includes("90"), "grade value not saved");
@@ -372,7 +375,7 @@ async function scenarios() {
     await open(`${PIN}&tab=course`);
     ok(await evaluate(`document.querySelectorAll(".course-dash .ring").length === 3`), "rings missing");
     ok(await click(".dash-tabs [data-ctab='grades']"), "no grades tab");
-    ok(await evaluate(`(() => { const r = document.querySelector("#exRange"); if (!r) return false; const read = () => document.querySelector("#exTotal").textContent; r.value = "0"; r.dispatchEvent(new Event("input", { bubbles: true })); const low = read(); r.value = "100"; r.dispatchEvent(new Event("input", { bubbles: true })); return Number(read()) > Number(low); })()`), "what-if slider does not change the grade");
+    ok(await evaluate(`!document.querySelector("#exRange, .whatif")`), "what-if slider should be hidden");
     ok(await click(".dash-tabs [data-ctab='subs']"), "no submissions tab");
     ok(await evaluate(`(() => { const i = document.querySelector("[data-group^='course|']"); if (!i) return false; i.value = "דנה"; i.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`), "no group input");
     await until(async () => { const v = await stored(); return v && Object.values(v.groups || {}).includes("דנה"); }, "group saved");
