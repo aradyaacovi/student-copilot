@@ -842,7 +842,7 @@
         ${p.pct !== null ? `<div class="ring" style="--p:${p.pct}" role="img" aria-label="${p.pct} אחוז מהפרויקט הושלמו"><b>${p.pct}%</b></div>` : ""}
         <div><div class="name">${esc(p.name)}</div><div class="meta">${esc((byId[p.courseId] || {}).short || "")}${p.weight ? " · " + p.weight + "% מציון הקורס" : ""}</div>
         ${p.grade !== null ? `<div class="meta">ציון עד עכשיו: <strong>${p.grade}</strong> (על ${p.gradedWeight}% מהקורס)</div>` : ""}</div></div>
-        <ol class="steps">${p.parts.map(step).join("")}</ol></div>`;
+        <ol class="pj-steps">${p.parts.map(step).join("")}</ol></div>`;
     }).join("");
   }
 
