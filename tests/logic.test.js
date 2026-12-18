@@ -1016,3 +1016,9 @@ test("assignments: פורום, ערעור ופרסום מ-Moodle לא נספרי
     m("t1", "תרגיל 5", "2026-12-24"), m("t2", "תרגיל 5", "2026-12-25"), m("t3", "תרגיל 5", "2027-01-20"), m("mine", "פורום מטלה שלי", "2026-12-22", { source: undefined })];
   assert.deepEqual(L.assignments(dl, [], {}, "2026-12-18").map((x) => x.id), ["mine", "t1", "t3"]);
 });
+
+test("lookup: ציונים בלי ממוצע ובלי כמה צריך, רק מה שהתקבל", () => {
+  const a = L.lookup("כמה צריך במבחן בכלכלה", askCtx());
+  const text = JSON.stringify(a);
+  assert.ok(!/ממוצע|צריך/.test(text), text);
+});
