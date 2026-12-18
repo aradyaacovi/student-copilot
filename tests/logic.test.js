@@ -994,3 +994,25 @@ test("replacedSessions: ״מוקלטת״ מחליפה, ״השלמה״ לא, וש
   assert.deepEqual(gone(ev("2026-12-20", "18:00", "20:00", "צפייה בהרצאה 8 (השלמה)")), []);
   assert.deepEqual(gone(ev("2026-12-21", "10:00", "12:00", "הרצאה"), ev("2026-12-22", "18:00", "20:00", "צפייה בהרצאה")), []);
 });
+
+test("assignments: פורום, ערעור ופרסום מ-Moodle לא נספרים, והגשה כפולה מופיעה פעם אחת", () => {
+  const m = (id, title, date, extra) => ({ id, source: "moodle", kind: "submission", courseId: "a", title, date, ...extra });
+  const dl = [m("f", "פורום שאלות", "2026-12-20"), m("p", "פרסום תרגיל 4", "2026-12-20"), m("r", "ערעור על ציון", "2026-12-21"),
+    m("t1", "תרגיל 5", "2026-12-24"), m("t2", "תרגיל 5", "2026-12-25"), m("t3", "תרגיל 5", "2027-01-20"), m("mine", "פורום מטלה שלי", "2026-12-22", { source: undefined })];
+  assert.deepEqual(L.assignments(dl, [], {}, "2026-12-18").map((x) => x.id), ["mine", "t1", "t3"]);
+});
+
+test("projects: אחוז לחלק, אחוז כולל לפי משקל, וציון רק בשיוך מדויק", () => {
+  const courses = [{ id: "a", name: "קורס א" }];
+  const items = [{ id: "p1", courseId: "a", project: "פ", title: "הצעה", date: "2026-11-30", weight: 10, gradeItem: "הצעה לפרויקט" }, { id: "p2", courseId: "a", project: "פ", title: "חלק א", date: "2026-12-22", weight: 20 }, { id: "p3", courseId: "a", project: "פ", title: "חלק ב", date: "2027-01-10", weight: 30 }, { id: "x", courseId: "a", title: "תרגיל", date: "2026-12-01" }];
+  const items2 = L.matchItemGrades([{ course: "קורס א סמסטר א", item: "הצעה לפרויקט", grade: "88" }, { course: "קורס א", item: "אחר", grade: "70" }, { course: "קורס א", item: "ריק", grade: "" }], courses);
+  const [p] = L.projects(items, { done: { p1: true }, progress: { p2: { spent: 6, remaining: 4 } }, moodle: { items: items2 } }, "2026-12-17");
+  assert.equal(L.projects(items, {}, "2026-12-17").length, 1);
+  assert.deepEqual(p.parts.map((x) => [x.status, x.pct]), [["done", 100], ["work", 60], ["new", 0]]);
+  assert.equal(p.pct, Math.round((100 * 10 + 60 * 20) / 60));
+  assert.equal(p.weight, 60);
+  assert.deepEqual([p.grade, p.gradedWeight], [88, 10]);
+  assert.equal(Object.keys(items2).length, 2);
+  assert.equal(L.projects(items.map((d) => (d.id === "p3" ? { ...d, weight: undefined } : d)), {}, "2026-12-17")[0].pct, null);
+  assert.equal(L.projects(items, { moodle: { items: { [L.itemGradeKey("a", "הצעה")]: 90 } } }, "2026-12-17")[0].grade, null);
+});

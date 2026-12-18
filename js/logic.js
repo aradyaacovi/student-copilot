@@ -32,6 +32,8 @@
    * @property {number} [hours] explicit effort estimate
    * @property {number} [effort] effort override, hours
    * @property {string} [kind] submission, exam, pace, review, custom...
+   * @property {string} [project] שם הפרויקט שההגשה היא חלק ממנו
+   * @property {string} [gradeItem] שם פריט הציון ב-Moodle, בדיוק, לשיוך ציון לחלק
    * @property {string} [sessionType] lecture or tutorial, for catch-up items
    * @property {string} [due] alias of date used by some sources
    * @property {string} [snoozeUntil] hidden from the plan until this date
@@ -1212,6 +1214,53 @@
     }));
   }
 
+  // ---------- פרויקטים: כמה הגשות עם אותו שדה project ----------
+  /** מפתח לציון פריט מיובא: קורס ושם פריט מנורמל. */
+  const itemGradeKey = (courseId, name) => courseId + "|" + normName(name);
+
+  /** ציוני פריטים מ-Moodle (קורס, שם פריט, ציון) לפי קורס חד-משמעי: { מפתח: ציון }. */
+  function matchItemGrades(rows, courses) {
+    const out = {};
+    for (const r of rows || []) {
+      const g = Number(r && r.grade);
+      const c = (courses || []).filter((x) => normName(r && r.course).includes(normName(x.name)));
+      if (c.length !== 1 || !normName(r.item) || r.grade === "" || !isFinite(g) || g < 0 || g > 100) continue;
+      out[itemGradeKey(c[0].id, r.item)] = g;
+    }
+    return out;
+  }
+
+  /**
+   * כרטיס לכל פרויקט. אחוז לחלק: הוגש 100, בעבודה לפי שעות שנעשו מתוך הערכה, אחרת 0.
+   * אחוז כולל: ממוצע לפי משקל, ורק אם לכל החלקים יש משקל. ציון רק כשיש gradeItem שהתאים בדיוק לציון שיובא.
+   */
+  function projects(items, st, todayIso) {
+    const s = st || {};
+    const by = new Map();
+    for (const d of items || []) if (d.project) by.set(d.courseId + "|" + d.project, [...(by.get(d.courseId + "|" + d.project) || []), d]);
+    return [...by.values()].map((list) => {
+      const parts = list.slice().sort((a, b) => String(a.date).localeCompare(String(b.date))).map((d) => {
+        const done = !!(s.done || {})[d.id];
+        const p = (s.progress || {})[d.id] || {};
+        const total = (p.spent || 0) + (p.remaining || 0);
+        const pct = done ? 100 : total > 0 ? Math.round(((p.spent || 0) / total) * 100) : 0;
+        const g = d.gradeItem ? ((s.moodle || {}).items || {})[itemGradeKey(d.courseId, d.gradeItem)] : undefined;
+        return { id: d.id, title: d.title, date: d.date, weight: Number(d.weight) > 0 ? Number(d.weight) : null, done, pct, status: done ? "done" : pct > 0 ? "work" : "new", days: d.date ? Math.round((Date.parse(d.date) - Date.parse(todayIso)) / 864e5) : null, grade: g === undefined ? null : g };
+      });
+      const weighted = parts.every((x) => x.weight);
+      const sumW = parts.reduce((a, x) => a + (x.weight || 0), 0);
+      const graded = parts.filter((x) => x.grade !== null && x.weight);
+      const gW = graded.reduce((a, x) => a + x.weight, 0);
+      return {
+        name: list[0].project, courseId: list[0].courseId, parts,
+        weight: weighted ? sumW : null,
+        pct: weighted ? Math.round(parts.reduce((a, x) => a + x.pct * x.weight, 0) / sumW) : null,
+        grade: gW ? Math.round((graded.reduce((a, x) => a + x.grade * x.weight, 0) / gW) * 10) / 10 : null,
+        gradedWeight: gW,
+      };
+    }).sort((a, b) => String(a.parts[0].date).localeCompare(String(b.parts[0].date)));
+  }
+
   // ---------- remote data (Supabase / automations) ----------
   /** Stable id for a deadline – the app stores "done" marks under it, reminders use it too. */
   function deadlineId(d) {
@@ -1760,7 +1809,7 @@
     sessionOccurrences, coursePace, paceStatus, seenKey, sessionsOnDate, weekSessions,
     courseGrade, courseStatus, neededExam, averages, prioritize, examPrepDays, buildIcs,
     weekLoad, semesterWeek, REVIEW_STEPS, dueReviews, layoutLanes,
-    deadlineId, nextSessionAfter, applyRemote, isLight, resetReviewsOnce, assignmentStatus, assignmentGroup, assignments, calendarWindow, attendedSessions,
+    deadlineId, nextSessionAfter, applyRemote, isLight, resetReviewsOnce, assignmentStatus, assignmentGroup, assignments, projects, matchItemGrades, itemGradeKey, calendarWindow, attendedSessions,
     estimateEffort, paceMultiplier, paceMultipliers, effortSample, effortChoices, addEffortSample, PACE_LIMITS, missingWeights, withMissingWeightItems, learningStatus, buildPlan, freeHoursToday, busyMinutes, catchupItems,
     syncHealth, activeHoursBetween, calendarAgeText, SYNC_LABEL, calendarBusyForDay, dropSessionEchoes, shownBusy, busyFromRow, courseOfTitle, replacedSessions, shownTitled, sessionKey, suggestWeek, gcalLink, pickQuestion, questionOf, answerQuestion, postponeQuestion, assignSlots, applyPlanned, freeWindows, blockKey, blockEventId, writeWindow, plannedBlocks, dropCancelledBlocks, desiredBlocks, canWriteBlocks, diffBlockEvents, movedReserved, wallClock, hhmm, adherence, dueBadge,
     exportRows, toCsv, semesterWeekOf,
