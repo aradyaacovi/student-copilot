@@ -321,6 +321,17 @@ async function scenarios() {
     noErrors();
   });
 
+  await test("settings: the Moodle bookmarklet still parses after Chrome strips line breaks", async () => {
+    await open(`${PIN}&tab=settings`);
+    const code = await evaluate(`(() => { const a = [...document.querySelectorAll("a[href^=\\"javascript:\\"]")][0]; return a ? decodeURIComponent(a.getAttribute("href").slice(11)) : null; })()`);
+    ok(code, "no javascript: link in settings");
+    const flat = code.replace(/[\r\n\t]/g, "");
+    let err = null;
+    try { new Function(flat); } catch (e) { err = e.message; }
+    ok(!err, "bookmarklet does not parse without line breaks: " + err);
+    ok(flat.includes("itemGrades"), "bookmarklet code looks cut off");
+  });
+
   await test("settings: opens and a changed setting is saved", async () => {
     await open(`${PIN}&tab=settings`);
     ok(await evaluate(`document.getElementById("pageTitle").textContent.length > 0 && document.getElementById("view").innerHTML.length > 200`), "settings view empty");
