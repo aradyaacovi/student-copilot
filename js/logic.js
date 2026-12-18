@@ -1180,10 +1180,25 @@
     return days < 0 ? "late" : days <= 7 ? "urgent" : "later";
   }
 
+  // פריטים מ-Moodle שאינם מטלות: פורום, תיבת ערעור, הודעת "פרסום" של תרגיל
+  const NOT_ASSIGNMENT = /פורום|ערעור|פרסום|forum|appeal/i;
+
+  /** אותה מטלה פעמיים מ-Moodle: אותו קורס ושם, במרחק של עד 3 ימים. נשארת המוקדמת. */
+  function dropRepeats(list) {
+    const kept = [];
+    for (const x of list.slice().sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")))) {
+      const name = cleanTitle(x.title);
+      const twin = x.source && x.date && kept.find((k) => k.source && k.date && k.courseId === x.courseId && cleanTitle(k.title) === name
+        && Math.abs(Date.parse(k.date) - Date.parse(x.date)) <= 3 * 864e5);
+      if (!twin) kept.push(x);
+    }
+    return kept;
+  }
+
   /** כל הגשה ומשימה אישית פעם אחת, לפי תאריך. בוחנים, מבחנים ומועד ב' אינם מטלות. סדר תצוגה בלבד, לא תעדוף. */
   function assignments(deadlines, tasks, st, todayIso) {
     const list = [
-      ...(deadlines || []).filter((d) => !d.moedB && d.kind !== "exam" && d.kind !== "quiz"),
+      ...dropRepeats((deadlines || []).filter((d) => !d.moedB && d.kind !== "exam" && d.kind !== "quiz" && !(d.source && NOT_ASSIGNMENT.test(d.title || "")))),
       ...(tasks || []).map((t) => ({ ...t, custom: true })),
     ];
     return list.map((x) => ({ ...x, status: assignmentStatus(x, st), group: assignmentGroup(x, todayIso) }))
