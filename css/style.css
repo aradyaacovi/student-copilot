@@ -623,3 +623,24 @@ div.tl-ev { display: flex; align-items: center; gap: 8px; }
 .asg .check input:checked { background: #00a35c; border-color: #00a35c; box-shadow: inset 0 0 0 5px var(--card); }
 .asg .check input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 1080px) { .rail button { padding-inline: 4px; } }
+
+/* ---------- כרטיס פרויקט ---------- */
+.project { margin-top: 18px; }
+.project .phead { display: flex; gap: 14px; align-items: center; }
+.project .ring { --p: 0; width: 76px; height: 76px; flex: none; border-radius: 50%; background: conic-gradient(#2f6bff calc(var(--p) * 1%), var(--line) 0); display: grid; place-items: center; position: relative; }
+[data-theme=dark] .project .ring { background: conic-gradient(#6f95ff calc(var(--p) * 1%), var(--line) 0); }
+.project .ring::before { content: ""; position: absolute; inset: 8px; border-radius: 50%; background: var(--card); }
+.project .ring b { position: relative; font: 800 1.15rem var(--num); }
+.project .name { font-weight: 700; }
+.project .meta { font-size: .8rem; color: var(--muted); }
+.project .pj-steps { list-style: none; margin: 14px 0 0; padding: 0; }
+.project .pj-steps li { display: flex; gap: 12px; align-items: flex-start; position: relative; padding-bottom: 14px; }
+.project .pj-steps li:not(:last-child)::after { content: ""; position: absolute; inset-inline-start: 12px; top: 28px; bottom: 2px; width: 2px; background: var(--line); }
+.project .node { width: 26px; height: 26px; flex: none; border-radius: 50%; border: 2px dashed var(--muted); display: grid; place-items: center; font-size: .85rem; }
+.project .done .node { background: #00a35c; border: 0; color: #17151f; font-weight: 700; }
+.project .work .node { border: 2px solid #2f6bff; color: #2f6bff; }
+.project .prog { height: 6px; border-radius: 99px; background: var(--line); margin-top: 6px; }
+.project .prog div { height: 100%; border-radius: 99px; background: #2f6bff; }
+.project .pj-steps .txt { flex: 1; min-width: 0; }
+.project .grade { flex: none; width: 52px; text-align: center; font-size: .7rem; color: var(--muted); }
+.project .grade b { display: block; font-size: 1.15rem; color: var(--ink); }

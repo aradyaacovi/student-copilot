@@ -316,7 +316,9 @@ window.SAMPLE_DATA = {
       "courseId": "econ",
       "title": "עבודה מסכמת – הצעה",
       "weight": 10,
-      "kind": "submission"
+      "kind": "submission",
+      "project": "עבודה מסכמת",
+      "gradeItem": "עבודה מסכמת – הצעה"
     },
     {
       "date": "2026-12-08",
@@ -338,7 +340,8 @@ window.SAMPLE_DATA = {
       "courseId": "econ",
       "title": "עבודה מסכמת",
       "weight": 20,
-      "kind": "submission"
+      "kind": "submission",
+      "project": "עבודה מסכמת"
     },
     {
       "date": "2027-01-20",

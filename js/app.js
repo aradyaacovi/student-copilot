@@ -831,6 +831,21 @@
       <label class="check"><input type="checkbox" data-done="${esc(t.id)}" ${done ? "checked" : ""} aria-label="הגשתי את ${esc(t.title)}"><span>הגשתי</span></label></div>`;
   }
 
+  // כרטיס לכל פרויקט, בתחתית "מטלות". מוצג רק כשבקובץ הסמסטר יש הגשות עם שדה project
+  function projectCards() {
+    return L.projects(deadlineItems(), state, todayIso).map((p) => {
+      const step = (x) => `<li class="${x.status}"><span class="node">${x.done ? "✓" : x.status === "work" ? "◐" : ""}</span><div class="txt"><b>${esc(x.title)}</b>
+        <div class="meta">${x.done ? "הוגשה" : x.status === "work" ? "בעבודה" : "לא התחלתי"}${x.days !== null && !x.done ? " · " + daysText(x.days) : ""}${x.weight ? " · " + x.weight + "%" : ""}</div>
+        <div class="prog"><div style="width:${x.pct}%"></div></div></div>
+        <div class="grade">${x.grade !== null ? `<b>${x.grade}</b>ציון` : `<b>${x.pct}%</b>בוצע`}</div></li>`;
+      return `<div class="card project"><div class="phead">
+        ${p.pct !== null ? `<div class="ring" style="--p:${p.pct}" role="img" aria-label="${p.pct} אחוז מהפרויקט הושלמו"><b>${p.pct}%</b></div>` : ""}
+        <div><div class="name">${esc(p.name)}</div><div class="meta">${esc((byId[p.courseId] || {}).short || "")}${p.weight ? " · " + p.weight + "% מציון הקורס" : ""}</div>
+        ${p.grade !== null ? `<div class="meta">ציון עד עכשיו: <strong>${p.grade}</strong> (על ${p.gradedWeight}% מהקורס)</div>` : ""}</div></div>
+        <ol class="pj-steps">${p.parts.map(step).join("")}</ol></div>`;
+    }).join("");
+  }
+
   function viewTasks() {
     const all = L.assignments(deadlineItems(), state.tasks, state, todayIso);
     const open = all.filter((t) => t.status !== "done");
@@ -858,6 +873,7 @@
         </form>
       </details>
       ${done.length ? `<details class="fold" ${foldAttr("tasks-done")}><summary>הוגשו (${done.length})</summary>${done.map(taskRow).join("")}</details>` : ""}
+      ${projectCards()}
       <p class="small muted">${imported ? "הגשות מ-Moodle: עודכן " + L.fmt(imported) : "עוד לא יובאו הגשות מ-Moodle"}</p>`;
   }
 
@@ -1382,7 +1398,7 @@
     const txt = (el) => (el ? el.innerText.trim() : "");
     const rows = [...document.querySelectorAll("table tr")].map((tr) => { const c = tr.querySelectorAll("td,th"); return c.length >= 2 ? { name: txt(c[0]), grade: txt(c[1]) } : null; }).filter(Boolean);
     if (!rows.length) { alert("לא נמצאה טבלת ציונים. פתחי את דוח הציונים הכללי."); return; }
-    const submitted = [];
+    const submitted = [], itemGrades = [];
     const links = [...document.querySelectorAll("table a[href*='mode=grade']")].slice(0, 60);
     await Promise.all(links.map(async (a) => {
       try {
@@ -1392,6 +1408,7 @@
           if (c.length < 3) return;
           const grade = (c[2].textContent || "").trim();
           const lines = (c[0].textContent || "").split("\n").map((x) => x.trim()).filter(Boolean);
+          if (/^\d{1,3}(\.\d+)?$/.test(grade) && lines.length) itemGrades.push({ course: a.textContent.trim(), item: lines[lines.length - 1].replace(/^מטלה/, "").trim(), grade });
           if (grade === "הוגש" && lines.length) submitted.push({ course: a.textContent.trim(), item: lines[lines.length - 1].replace(/^מטלה/, "").trim() });
         });
         // סטטוס הגשה אמיתי נמצא בדף המטלה עצמו ("הוגש למתן ציון"). בדוח הציונים הוא מופיע רק אחרי שהמרצה נתן ציון.
@@ -1403,7 +1420,7 @@
         }));
       } catch (e) { /* קורס שנכשל נדלג עליו */ }
     }));
-    window.open(app + "#moodle=" + encodeURIComponent(JSON.stringify({ rows, submitted })));
+    window.open(app + "#moodle=" + encodeURIComponent(JSON.stringify({ rows, submitted, itemGrades })));
   }
   function moodleBookmarklet() {
     return "javascript:" + encodeURIComponent("(" + moodleCollector.toString() + ")(" + JSON.stringify(location.origin + location.pathname) + ")");
@@ -1416,9 +1433,11 @@
     const rows = (Array.isArray(payload) ? payload : payload.rows || []).slice(0, 200);
     const grades = L.matchMoodleGrades(rows, courses);
     const subs = L.matchSubmitted((payload.submitted || []).slice(0, 300), courses, deadlineItems()).filter((x) => !state.done[x.id]);
+    const items = L.matchItemGrades((payload.itemGrades || []).slice(0, 400), courses);
+    if (Object.keys(items).length) state.moodle = { ...state.moodle, items: { ...((state.moodle || {}).items || {}), ...items } };
     // תאריך ייבוא ההגשות נשמר גם כשאין ציונים וגם כשהכול כבר מסומן
     const subsAt = (payload.submitted || []).length ? todayIso : (state.moodle || {}).subsAt;
-    if (!grades.length && !subs.length) { state.moodle = { ...state.moodle, subsAt }; save(); toast("לא נמצא ב-Moodle משהו שמתאים לקורסים שלך"); return; }
+    if (!grades.length && !subs.length) { if (Object.keys(items).length) toast("נשמרו ציוני פריטים מ-Moodle"); state.moodle = { ...state.moodle, subsAt }; save(); toast("לא נמצא ב-Moodle משהו שמתאים לקורסים שלך"); return; }
     const nl = String.fromCharCode(10);
     const msg = ["לשמור מ-Moodle?", "", ...(grades.length ? ["ציונים:", ...grades.map((x) => x.courseName + ": " + x.grade)] : []), ...(subs.length ? ["", "הגשות שיסומנו כבוצעו:", ...subs.map((x) => x.courseName + " – " + x.title)] : [])].join(nl);
     if (!confirm(msg)) return;
