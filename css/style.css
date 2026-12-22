@@ -655,3 +655,11 @@ div.tl-ev { display: flex; align-items: center; gap: 8px; }
 /* ---------- דף קורס: ציון בשורת הגשה ---------- */
 .item-grade { margin-inline-start: 6px; padding: 1px 8px; border-radius: 99px; border: 1px solid #00a35c; color: #00a35c; font-size: .78rem; }
 [data-theme=dark] .item-grade { color: #2fd088; border-color: #2fd088; }
+
+/* ---------- סמסטר חדש ---------- */
+.ns .card { margin-bottom: 12px; }
+.ns-course { border-inline-start: 5px solid var(--c); }
+.ns-q { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 0; border-top: 1px solid var(--line); }
+.ns-q label { flex: 1 1 180px; }
+.ns-q input { width: 9em; }
+.ns button[disabled] { opacity: .45; cursor: not-allowed; }
