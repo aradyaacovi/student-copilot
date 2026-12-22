@@ -874,7 +874,7 @@
       const taken = sessions.map((s) => [hmMin(s.start), hmMin(s.end)]);
       for (const b of [...busy, ...approved]) taken.push([hmMin(b.start), hmMin(b.end)]);
       const nowMin = o.now.getHours() * 60 + o.now.getMinutes();
-      const from = date === today ? Math.max(Math.ceil(nowMin / 30) * 30, 8 * 60) : 8 * 60;
+      const from = date === today ? Math.max(Math.ceil(nowMin / 30) * 30, 9 * 60) : 9 * 60; // לא מציעים לפני 09:00
       let windows = freeWindows(from, hmMin(o.dayEnd), taken);
       let left = o.perDay * 60 - approved.reduce((s, p) => s + hmMin(p.end) - hmMin(p.start), 0);
       const items = [];
@@ -1905,6 +1905,7 @@
     datechange: { label: "מועד השתנה", group: "info" },
     classchange: { label: "שינוי בשיעור", group: "info" },
     system: { label: "מערכת", group: "system" },
+    mailcheck: { label: "מייל לבירור", group: "info" },
     other: { label: "עדכון", group: "info" },
   };
   const HIDDEN_INBOX = ["brief", "weekly", "reminder"]; // תדריכים ותזכורות לא מוצגים יותר, גם ישנים
@@ -1952,8 +1953,15 @@
       const mt = key.match(/^mail-dl-(.*)-(\d+)$/), e = mt && events.find((x) => x.external_id === mt[1] + "#" + mt[2]);
       if (e) { due = e.date; time = e.time || null; courseId = e.course_id; }
     } else if (key.startsWith("mail-ch-")) type = "classchange";
+    else if (key.startsWith("mail-unknown-")) type = "mailcheck";
     else if (key.startsWith("syncfail|")) type = "system";
-    return { id: "m" + m.id, msgId: m.id, refId: m.ref_id, type, group: ALERT_TYPES[type].group, label: ALERT_TYPES[type].label, title: m.title, body: m.body || "", courseId, due, time, created: m.created_at, read: !!m.read };
+    // שורה אחרונה בגוף ההודעה: "שולח · נושא" (אם ידוע)
+    let sender = "", subject = "";
+    if (type === "mailcheck") {
+      const last = String(m.body || "").trim().split("\n").pop() || "", at = last.indexOf(" · ");
+      if (at > 0) { sender = last.slice(0, at).trim(); subject = last.slice(at + 3).trim(); }
+    }
+    return { sender, subject, id: "m" + m.id, msgId: m.id, refId: m.ref_id, type, group: ALERT_TYPES[type].group, label: ALERT_TYPES[type].label, title: m.title, body: m.body || "", courseId, due, time, created: m.created_at, read: !!m.read };
   }
 
   /** "דורש החלטה" מעל "לידיעה"; בכל קבוצה המועד הקרוב קודם (בלי מועד: בסוף, החדש קודם). "מערכת" נפרדת. */
