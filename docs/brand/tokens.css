@@ -1,10 +1,10 @@
 :root{
   --course-pink: #ff2d6f;
-  --course-violet: #6d5bd0;
-  --course-teal: #1f9e8a;
-  --course-amber: #f5a524;
-  --course-blue: #2f54eb;
-  --night: #0f0e14;
+  --course-green: #00b368;
+  --course-cyan: #00a9c7;
+  --course-yellow: #ffc400;
+  --course-blue: #3b5bff;
+  --night: #121019;
   --ink: #17151f;
   --card: #1c1927;
   --line: #2e2a3c;
@@ -13,7 +13,7 @@
   --mute: #a8a3b5;
   --panelA: #322a52;
   --panelB: #1c1927;
-  --focus: #00a060;
+  --focus: #00b368;
   --font: Rubik, sans-serif;
   --font-num: "Space Grotesk", sans-serif;
   --radius-card: 30px;

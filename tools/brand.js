@@ -15,8 +15,8 @@ const ROOT = path.join(__dirname, "..");
 const OUT = path.join(ROOT, "docs", "brand");
 const url = (p) => "file:///" + encodeURI(path.join(ROOT, p).replace(/\\/g, "/"));
 
-const COURSE = [["Pink", "#ff2d6f"], ["Violet", "#6d5bd0"], ["Teal", "#1f9e8a"], ["Amber", "#f5a524"], ["Blue", "#2f54eb"]];
-const C = { night: "#0f0e14", ink: "#17151f", card: "#1c1927", line: "#2e2a3c", line2: "#3a3648", cream: "#f2eee8", mute: "#a8a3b5", panelA: "#322a52", panelB: "#1c1927", focus: "#00a060" };
+const COURSE = [["Pink", "#ff2d6f"], ["Green", "#00b368"], ["Cyan", "#00a9c7"], ["Yellow", "#ffc400"], ["Blue", "#3b5bff"]];
+const C = { night: "#121019", ink: "#17151f", card: "#1c1927", line: "#2e2a3c", line2: "#3a3648", cream: "#f2eee8", mute: "#a8a3b5", panelA: "#322a52", panelB: "#1c1927", focus: "#00b368" };
 
 // ---------- brand elements (SVG strings) ----------
 const mark = (size = 512, bg = true) => `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 512 512">${bg ? `<rect width="512" height="512" rx="112" fill="${C.ink}" stroke="${C.line2}" stroke-width="10"/>` : ""}${COURSE.map(([, c], i) => `<rect x="${98 + i * 66}" y="${118 + i * 22}" width="52" height="${276 - i * 20}" rx="26" fill="${c}"/>`).join("")}</svg>`;
@@ -33,13 +33,13 @@ const page = (n, title, body, kicker) => `<section class="pg"><div class="strip"
   <div class="foot"><span>${mark(34)}</span><b>Student Copilot</b><em>${n}</em></div><div class="foot2">תיק מותג</div></section>`;
 const sw = ([name, hex], role) => `<div class="sw"><div style="background:${hex}"></div><b>${name}</b><code>${hex}</code><p>${role}</p></div>`;
 const card = (css, inner) => `<div class="card" style="${css}">${inner}</div>`;
-const roles = ["קורס ראשון, דגש ראשי", "קורס שני", "קורס שלישי, הצלחה", "קורס רביעי, אזהרה", "קורס חמישי"];
+const roles = ["קורס ראשון, דגש ראשי", "קורס שני, גם צבע ״מוכן״", "קורס שלישי", "קורס רביעי, אזהרה", "קורס חמישי"];
 
 const pages = [
   `<section class="pg cover"><div class="strip"></div><div class="coverIn">${mark(190)}<h1>Student Copilot</h1><p>תיק מותג: שפה עיצובית ואלמנטים</p><div class="bars">${COURSE.map(([, c], i) => `<i style="background:${c};height:${90 - i * 12}px"></i>`).join("")}</div></div></section>`,
   page(2, "העיקרון", `<div class="two"><div><p class="lead">המותג אומר דבר אחד: <b>מה עושים עכשיו?</b></p><ul><li>פחות זה יותר: משימה אחת, סיבה אחת, מסך שקט.</li><li>כל קורס הוא צבע אחד שחוזר בכל מקום.</li><li>כנות: מה שלא נמדד כתוב כ"עוד לא נמדד".</li><li>כהה ושקט, עם צבע רק איפה שיש משמעות.</li></ul></div>${card("padding:36px", `<div class="kick" style="margin:0">עכשיו</div><div style="font-size:58px;font-weight:800;line-height:1.1;margin:12px 0">מה עושים עכשיו?</div><div style="color:${C.mute};font-size:26px">מרכז שליטה לסמסטר</div>`)}</div>`),
   page(3, "לוגו", `<div class="three">${card("padding:30px;text-align:center", `<div style="margin:10px 0 18px">${mark(200)}</div><b>הסמל</b><p>חמישה פסים בצבעי הקורסים, בגבהים יורדים, על ריבוע כהה מעוגל.</p>`)}${card("padding:30px;text-align:center", `<div style="padding:50px 0 40px"><img src="${"data:image/svg+xml;utf8," + encodeURIComponent(wordmark())}" width="330"></div><b>סמל ושם</b><p>השם בגופן הראשי, במשקל 700. הסמל משמאל לשם, גם בעברית.</p>`)}${card("padding:30px", `<div style="display:flex;gap:20px;align-items:flex-end;margin:22px 0 28px">${[96, 64, 40, 24].map((s) => mark(s)).join("")}</div><b>גודל מינימלי: 24 פיקסלים</b><p>מרווח מסביב: חצי מגובה הסמל לפחות. לא מותחים, לא מסובבים, לא משנים צבעים.</p>`)}</div>`),
-  page(4, "צבעים", `<div class="sws">${COURSE.map((c, i) => sw(c, roles[i])).join("")}</div><div class="sws" style="margin-top:26px">${[["Night", C.night, "רקע ראשי"], ["Ink", C.ink, "סמל, סרגל ניווט"], ["Card", C.card, "כרטיסים"], ["Cream", C.cream, "טקסט ראשי"], ["Mute", C.mute, "טקסט משני"]].map(([n, h, r]) => sw([n, h], r)).join("")}</div><p class="note">הירוק <code>${C.focus}</code> שמור לפאנל "עכשיו" בתוך האפליקציה. בתוצרי שיווק הפאנל סגול כהה עם פס ורוד עליון.</p>`),
+  page(4, "צבעים", `<div class="sws">${COURSE.map((c, i) => sw(c, roles[i])).join("")}</div><div class="sws" style="margin-top:26px">${[["Night", C.night, "רקע ראשי"], ["Ink", C.ink, "סמל, סרגל ניווט"], ["Card", C.card, "כרטיסים"], ["Cream", C.cream, "טקסט ראשי"], ["Mute", C.mute, "טקסט משני"]].map(([n, h, r]) => sw([n, h], r)).join("")}</div><p class="note">הירוק <code>${C.focus}</code> הוא גם צבע "מוכן" באפליקציה. בתוצרי שיווק הפאנל "עכשיו" סגול כהה עם פס ורוד עליון.</p>`),
   page(5, "טיפוגרפיה", `<div class="two"><div><div style="font:800 96px Rubik;line-height:1">Aa אב</div><p><span class="tag">Rubik</span><br>הגופן הראשי, בעברית ובלטינית. כותרות 800, גוף 400, הדגשות 600.</p><div style="font:700 64px 'Space Grotesk';margin-top:28px">0123 17:11</div><p><span class="tag">Space Grotesk</span><br>לשם המוצר, למספרים, לשעות ולכתובות.</p></div><div class="scale">${[["כותרת ראשית", 72, 800], ["כותרת משנה", 44, 700], ["גוף טקסט", 30, 400], ["תווית קטנה", 28, 700]].map(([t, s, w]) => `<div style="font-size:${s}px;font-weight:${w}">${t}<small>${s}px · ${w}</small></div>`).join("")}</div></div>`),
   page(6, "רכיבים", `<div class="comp">
     ${card("padding:26px;border-radius:28px;background:linear-gradient(160deg," + C.panelA + "," + C.panelB + ");border:2px solid #3a3350;border-top:10px solid #ff2d6f", `<div style="font-size:24px;opacity:.85">עכשיו</div><div style="font-size:40px;font-weight:800;margin-top:6px">פאנל מיקוד</div><p>משימה אחת. רקע סגול כהה, פס ורוד.</p>`)}
@@ -59,7 +59,7 @@ const pages = [
   </div>`),
   page(9, "קול ותוכן", `<div class="two"><div><ul><li>עברית בלשון נקבה כשמדברים בשם היוצרת. קצר וישיר.</li><li>עברית ואנגלית לא באותה שורה. שם המוצר ומונחים טכניים הם יוצאי דופן.</li><li>עובדות בלבד. מספר שלא נמדד לא מופיע.</li><li>כל תוצר מציג בעיה, החלטה ומה נמדד.</li></ul></div>${card("padding:30px", `<b>כן</b><p>"219 בדיקות אוטומטיות עוברות."</p><b>כן</b><p>"עוד לא בשימוש יומיומי."</p><b style="color:#ff2d6f">לא</b><p>"משנה את חיי הסטודנטים."</p><b style="color:#ff2d6f">לא</b><p>"מאות משתמשים."</p>`)}</div>`),
   page(10, "מה לא עושים", `<div class="three">
-    ${card("padding:26px", `<div style="display:flex;gap:10px;align-items:center;margin:14px 0">${[0, 1, 2].map((i) => `<i style="width:46px;height:46px;border-radius:12px;background:${["#00a060", "#ffd400", "#ff7a00"][i]}"></i>`).join("")}</div><b>לא צבעים מחוץ לפלטה</b><p>גם הירוק רק בתוך האפליקציה.</p>`)}
+    ${card("padding:26px", `<div style="display:flex;gap:10px;align-items:center;margin:14px 0">${[0, 1, 2].map((i) => `<i style="width:46px;height:46px;border-radius:12px;background:${["#00b368", "#ffd400", "#ff7a00"][i]}"></i>`).join("")}</div><b>לא צבעים מחוץ לפלטה</b><p>גם הירוק רק בתוך האפליקציה.</p>`)}
     ${card("padding:26px", `<div style="display:flex;align-items:center;gap:12px;margin:14px 0"><div style="transform:scaleX(1.7) rotate(-8deg)">${mark(60)}</div></div><b>לא מעוותים את הלוגו</b><p>לא מותחים, לא מסובבים, לא מוסיפים צל.</p>`)}
     ${card("padding:26px", `<div style="background:#fff;color:#111;border-radius:12px;padding:14px 18px;margin:14px 0;font-size:22px">רקע לבן וטקסט שחור</div><b>לא תוצרים בהירים</b><p>התוצרים כהים, כך הוחלט.</p>`)}
   </div>`),
@@ -87,7 +87,7 @@ const chipStatus = (t, c) => `<span style="display:inline-flex;align-items:cente
 pages.push(
   page(11, "אייקונים ותגיות", `<div class="three">
     ${card("padding:28px", `<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:22px;margin:6px 0 22px">${Object.keys(ICONS).map((n, i) => icon(n, COURSE[i % 5][1], 54)).join("")}</div><b>סט אייקונים</b><p>קו בעובי 2, פינות מעוגלות, צבע אחד לכל אייקון.</p>`)}
-    ${card("padding:28px", `<div style="display:flex;flex-direction:column;gap:14px;margin:6px 0 22px">${chipStatus("נמדד", "#1f9e8a")}${chipStatus("עוד לא נמדד", "#f5a524")}${chipStatus("דחוף", "#ff2d6f")}</div><b>תגיות מצב</b><p>נקודה, צבע ומילה. מצב אחד בכל תגית.</p>`)}
+    ${card("padding:28px", `<div style="display:flex;flex-direction:column;gap:14px;margin:6px 0 22px">${chipStatus("נמדד", "#00b368")}${chipStatus("עוד לא נמדד", "#ffc400")}${chipStatus("דחוף", "#ff2d6f")}</div><b>תגיות מצב</b><p>נקודה, צבע ומילה. מצב אחד בכל תגית.</p>`)}
     ${card("padding:28px", `<div style="display:flex;gap:18px;margin:6px 0 22px">${ring(0.7, COURSE[0][1], 110, "5/7")}${ring(0.35, COURSE[2][1], 110, "34%")}</div><b>טבעות התקדמות</b><p>חוט עגול בצבע הקורס. המספר בתוכו.</p>`)}
   </div>`),
   page(12, "מרכיבי תוכן", `<div class="three">
@@ -111,7 +111,7 @@ const CSS = `
 *{box-sizing:border-box;margin:0}html,body{background:${C.night}}
 body{font-family:Rubik,sans-serif;color:${C.cream};direction:rtl;-webkit-font-smoothing:antialiased}
 .pg{width:1600px;height:900px;position:relative;overflow:hidden;padding:80px 90px 90px;background:${C.night};page-break-after:always;break-after:page}
-.strip{position:absolute;top:0;left:0;right:0;height:10px;background:linear-gradient(90deg,#ff2d6f 0 20%,#6d5bd0 20% 40%,#1f9e8a 40% 60%,#f5a524 60% 80%,#2f54eb 80% 100%)}
+.strip{position:absolute;top:0;left:0;right:0;height:10px;background:linear-gradient(90deg,#ff2d6f 0 20%,#00b368 20% 40%,#00b368 40% 60%,#ffc400 60% 80%,#3b5bff 80% 100%)}
 h2{font-size:64px;font-weight:800;margin-bottom:34px}.kick{color:#ff2d6f;font-weight:700;font-size:24px;margin-bottom:8px}
 p{color:${C.mute};font-size:24px;line-height:1.35;margin-top:8px}b{font-size:28px}
 .lead{font-size:40px;color:${C.cream};line-height:1.25;margin-bottom:24px}.lead b{font-size:inherit;color:#ff2d6f}

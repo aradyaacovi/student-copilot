@@ -19,7 +19,7 @@ const SHOT = (n) => url("docs/screenshots/" + n + ".png");
 
 // ---------- facts ----------
 const FACTS = { tests: 219, lighthouse: "57 / 88 / 93", demo: "aradyaacovi.github.io/student-copilot", repo: "github.com/aradyaacovi/student-copilot" };
-const COURSE = ["#ff2d6f", "#6d5bd0", "#1f9e8a", "#f5a524", "#2f54eb"];
+const COURSE = ["#ff2d6f", "#00b368", "#00a9c7", "#ffc400", "#3b5bff"];
 
 // ---------- text, per language ----------
 const T = {
@@ -85,11 +85,11 @@ const wrap = (l, w, h, bg, body, css = "") => `<!doctype html><html lang="${l}" 
 @font-face{font-family:"Space Grotesk";font-weight:300 700;src:url(${url("fonts/space-grotesk-latin.woff2")});unicode-range:U+0000-00FF}
 *{box-sizing:border-box;margin:0}h1,h2,.bal{text-wrap:balance}body{font-family:${T[l].font};color:#f2eee8;-webkit-font-smoothing:antialiased}
 .cv{width:${w}px;height:${h}px;background:${bg};position:relative;overflow:hidden}
-.cv::before,.slide::before{content:"";position:absolute;top:0;left:0;right:0;height:10px;z-index:5;background:linear-gradient(90deg,#ff2d6f 0 20%,#6d5bd0 20% 40%,#1f9e8a 40% 60%,#f5a524 60% 80%,#2f54eb 80% 100%)}
+.cv::before,.slide::before{content:"";position:absolute;top:0;left:0;right:0;height:10px;z-index:5;background:linear-gradient(90deg,#ff2d6f 0 20%,#00b368 20% 40%,#00b368 40% 60%,#ffc400 60% 80%,#3b5bff 80% 100%)}
 .dark{color:#f2eee8}.k{font-weight:700;letter-spacing:${l === "en" ? ".14em" : "0"};color:#ff2d6f;text-transform:uppercase}
 .pill{display:inline-block;border-radius:99px;padding:10px 22px;font-weight:600}
 ${css}</style></head><body>${body}</body></html>`;
-const BG_D = "#0f0e14", BG_L = "#0f0e14";
+const BG_D = "#121019", BG_L = "#121019";
 
 const GREEN = "linear-gradient(160deg,#322a52,#1c1927)";
 const focus = (css, inner) => `<div style="background:${GREEN};color:#fff;border:2px solid #3a3350;border-top:10px solid #ff2d6f;border-radius:44px;${css}">${inner}</div>`;
@@ -183,8 +183,8 @@ function scorecard(l, w = 1200, h = 627) {
   return wrap(l, w, h, BG_L, `<div class="cv" style="padding:${48 * s}px ${60 * s}px">
     <div style="display:flex;align-items:center;gap:${16 * s}px">${logoSvg(54 * s)}<div style="font-size:${38 * s}px;font-weight:800">${esc(t.s8t)}</div></div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:${30 * s}px;margin-top:${28 * s}px">
-      <div style="background:#1c1927;border-radius:${26 * s}px;padding:${28 * s}px;border-top:${10 * s}px solid #1f9e8a"><div class="k" style="font-size:${22 * s}px;color:#1f9e8a">${esc(t.m)}</div>${list(t.mlist, "#1f9e8a", "✓")}</div>
-      <div style="background:#1c1927;border-radius:${26 * s}px;padding:${28 * s}px;border-top:${10 * s}px solid #f5a524"><div class="k" style="font-size:${22 * s}px;color:#d98c00">${esc(t.nm)}</div>${list(t.nmlist, "#d98c00", "?")}</div></div>
+      <div style="background:#1c1927;border-radius:${26 * s}px;padding:${28 * s}px;border-top:${10 * s}px solid #00b368"><div class="k" style="font-size:${22 * s}px;color:#00b368">${esc(t.m)}</div>${list(t.mlist, "#00b368", "✓")}</div>
+      <div style="background:#1c1927;border-radius:${26 * s}px;padding:${28 * s}px;border-top:${10 * s}px solid #ffc400"><div class="k" style="font-size:${22 * s}px;color:#ffc400">${esc(t.nm)}</div>${list(t.nmlist, "#ffc400", "?")}</div></div>
     <div style="margin-top:${24 * s}px;font-size:${24 * s}px;color:#a8a3b5;font-weight:600">${esc(t.status)}</div></div>`);
 }
 
@@ -214,7 +214,7 @@ function slides(l) {
   out.push(S(`${K(t.s6k)}${H1(t.s6t, 70)}<div style="margin-top:50px;display:flex;flex-direction:column;gap:20px">${t.s6steps.map(([h, b], i) => card(`${stripe(i)};padding:28px 34px`, `<div style="font-size:40px;font-weight:800">${i + 1}. ${esc(h)}</div><div style="font-size:31px;color:#a8a3b5;margin-top:6px">${esc(b)}</div>`)).join("")}</div>`, 6));
   out.push(S(`${K(t.s7k)}${H1(t.s7t, 66)}${focus("margin-top:44px;padding:30px 36px;font-size:40px;font-weight:800;border-radius:30px;direction:${t.dir}", l === "en" ? "logic.js = the same file on both sides" : "אותו קובץ לוגיקה בשני הצדדים")}${P(t.s7b, "#f2eee8", 40)}<img src="${url(`docs/portfolio/graphics/${l}/architecture.png`)}" style="width:calc(100% + 160px);margin:26px -80px 0 -80px;display:block">`, 7));
   const item = (x, c, m) => `<div style="display:flex;gap:18px;font-size:34px;line-height:1.25;margin-top:20px"><b style="color:${c};font-size:40px">${m}</b><span>${esc(x)}</span></div>`;
-  out.push(S(`${H1(t.s8t, 66)}${card("margin-top:44px;padding:34px;border-top:12px solid #1f9e8a", `<div class="k" style="font-size:30px;color:#1f9e8a">${esc(t.m)}</div>${t.mlist.map((x) => item(x, "#1f9e8a", "✓")).join("")}`)}${card("margin-top:26px;padding:34px;border-top:12px solid #f5a524", `<div class="k" style="font-size:30px;color:#f5a524">${esc(t.nm)}</div>${t.nmlist.map((x) => item(x, "#d98c00", "?")).join("")}`)}${P(t.status, "#f2eee8", 36)}`, 8));
+  out.push(S(`${H1(t.s8t, 66)}${card("margin-top:44px;padding:34px;border-top:12px solid #00b368", `<div class="k" style="font-size:30px;color:#00b368">${esc(t.m)}</div>${t.mlist.map((x) => item(x, "#00b368", "✓")).join("")}`)}${card("margin-top:26px;padding:34px;border-top:12px solid #ffc400", `<div class="k" style="font-size:30px;color:#ffc400">${esc(t.nm)}</div>${t.nmlist.map((x) => item(x, "#ffc400", "?")).join("")}`)}${P(t.status, "#f2eee8", 36)}`, 8));
   out.push(S(`${focus("height:1040px;padding:70px 64px;display:flex;flex-direction:column;border-radius:56px", `
       <div style="font-weight:800;font-size:${rtl ? 80 : 76}px;line-height:1.1">${esc(t.s9t)}</div>
       <div style="font-size:40px;opacity:.92;margin-top:34px;line-height:1.3">${esc(t.s9b)}</div>
