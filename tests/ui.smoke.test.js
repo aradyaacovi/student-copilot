@@ -382,6 +382,15 @@ async function scenarios() {
     noErrors();
   });
 
+  await test("phone: safe areas and 44px touch targets", async () => {
+    const css = require("fs").readFileSync(require("path").join(__dirname, "../css/style.css"), "utf8");
+    ok(/\.work \{ padding-bottom: calc\(72px \+ env\(safe-area-inset-bottom\)\)/.test(css), "bottom padding ignores the safe area");
+    ok(/data-view=alerts[^}]*\.top \{ padding-top: calc\(18px \+ env\(safe-area-inset-top\)\)/.test(css), "title ignores the top safe area");
+    await open(`demo=1&${PIN}&tab=today`, { width: 390, height: 844, mobile: true });
+    ok(await evaluate(`[...document.querySelectorAll("#view button.chip, #view summary")].every((e) => { const r = e.getBoundingClientRect(); return r.height + (getComputedStyle(e, "::after").position === "absolute" ? 26 : 0) >= 43.5; })`), "small touch target on Today");
+    noErrors();
+  });
+
   await test("settings: opens and a changed setting is saved", async () => {
     await open(`${PIN}&tab=settings`);
     ok(await evaluate(`document.getElementById("pageTitle").textContent.length > 0 && document.getElementById("view").innerHTML.length > 200`), "settings view empty");
