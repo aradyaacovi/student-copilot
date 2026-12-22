@@ -679,6 +679,8 @@ h2.g small { font-weight: 400; color: var(--muted); }
 @media (max-width: 1080px) {
   /* מסכים בלי הפאנל הצבעוני: הכותרת לא נכנסת מתחת לשעון ול-Dynamic Island */
   body:is([data-view=alerts], [data-view=course], [data-view=courses], [data-view=chat]) .top { padding-top: calc(18px + env(safe-area-inset-top)); }
+  /* שורת הסטטוס שקופה (black-translucent) והשעון לבן: ברקע בהיר הוא היה נעלם. פס כהה מאחוריו, רק במכשיר עם חריץ */
+  body::before { content: ""; position: fixed; inset: 0 0 auto 0; height: env(safe-area-inset-top); background: #121019; z-index: 60; pointer-events: none; }
   /* אזור מגע של 44px בלי לשנות את הפריסה: מרחיבים בלי לשנות גודל נראה */
   button.chip, button.link, button.tl-check { position: relative; }
   button.chip::after, button.link::after, button.tl-check::after { content: ""; position: absolute; inset: -13px -6px; }
