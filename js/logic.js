@@ -1979,6 +1979,14 @@
     return { sender, subject, id: "m" + m.id, msgId: m.id, refId: m.ref_id, type, group: ALERT_TYPES[type].group, label: ALERT_TYPES[type].label, title: m.title, body: m.body || "", courseId, due, time, created: m.created_at, read: !!m.read };
   }
 
+  /** "מטלה חדשה" שהגיעה לפני 7 ימים ויותר ובלי מועד קרוב: עוברת לקיפול "בהמשך" כדי שהמסך לא יתחיל בעשרות כרטיסים. */
+  function isOldAlert(a, now, days) {
+    if (!a || a.type !== "newtask" || !a.created) return false;
+    if (now.getTime() - new Date(a.created).getTime() < (days || 7) * 86400000) return false;
+    // מועד קרוב או שכבר עבר חייב להישאר גלוי: מקפלים רק בלי מועד, או כשהמועד רחוק (7 ימים ומעלה)
+    return !a.due || a.due >= iso(addDays(now, days || 7));
+  }
+
   /** "דורש החלטה" מעל "לידיעה"; בכל קבוצה המועד הקרוב קודם (בלי מועד: בסוף, החדש קודם). "מערכת" נפרדת. */
   function sortAlerts(list) {
     const rank = { decide: 0, info: 1, system: 2 };
@@ -1987,7 +1995,7 @@
   }
 
   const api = {
-    escapeHtml, safeUrl, noFreeText, ATTENDANCE, attendancePrefersRecording, draftMissing, draftReview, buildSemester, freshSemesterState, ALERT_TYPES, timeLeft, agoText, alertModel, sortAlerts,
+    escapeHtml, safeUrl, noFreeText, isOldAlert, ATTENDANCE, attendancePrefersRecording, draftMissing, draftReview, buildSemester, freshSemesterState, ALERT_TYPES, timeLeft, agoText, alertModel, sortAlerts,
     DAY_NAMES, SESSION_LABEL, TIERS,
     parseDate, iso, addDays, matchMoodleGrades, matchSubmitted, daysUntil, fmt, fmtLong, startOfWeek, withTime,
     sessionOccurrences, coursePace, paceStatus, seenKey, sessionsOnDate, weekSessions,
