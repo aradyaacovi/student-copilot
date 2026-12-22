@@ -65,6 +65,44 @@ const pages = [
   </div>`),
 ];
 
+// ---------- more elements ----------
+const ICONS = {
+  today: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  tasks: '<path d="M4 7l2 2 3-3M4 17l2 2 3-3M12 8h8M12 18h8"/>',
+  courses: '<rect x="3" y="4" width="7" height="16" rx="2"/><rect x="14" y="4" width="7" height="10" rx="2"/>',
+  check: '<path d="M5 12l5 5 9-10"/>',
+  bell: '<path d="M6 16V11a6 6 0 0112 0v5l2 2H4zM10 21h4"/>',
+  arrow: '<path d="M4 12h16M14 6l6 6-6 6"/>',
+  spark: '<path d="M12 3v5M12 16v5M3 12h5M16 12h5"/>',
+};
+const icon = (n, c = C.cream, s = 44) => `<svg xmlns="http://www.w3.org/2000/svg" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[n]}</svg>`;
+const ring = (p, c, s = 150, label = "") => { const r = 54, L = 2 * Math.PI * r; return `<svg xmlns="http://www.w3.org/2000/svg" width="${s}" height="${s}" viewBox="0 0 140 140"><circle cx="70" cy="70" r="${r}" fill="none" stroke="${C.line2}" stroke-width="14"/><circle cx="70" cy="70" r="${r}" fill="none" stroke="${c}" stroke-width="14" stroke-linecap="round" stroke-dasharray="${L * p} ${L}" transform="rotate(-90 70 70)"/><text x="70" y="82" text-anchor="middle" font-family="Space Grotesk" font-weight="700" font-size="34" fill="${C.cream}">${label}</text></svg>`; };
+const highlight = (txt, c = "#ff2d6f") => `<span style="background:linear-gradient(transparent 62%,${c}55 62%);padding:0 4px">${txt}</span>`;
+const tile = (num, label, c) => `<div style="background:${C.card};border:1px solid ${C.line};border-top:10px solid ${c};border-radius:30px;padding:26px 30px"><div style="font:800 80px 'Space Grotesk';line-height:1">${num}</div><div style="color:${C.mute};font-size:26px;margin-top:8px">${label}</div></div>`;
+const timeline = () => `<div style="display:flex;align-items:center;gap:0;direction:ltr;margin:24px 0">${COURSE.map(([, c], i) => `<div style="width:30px;height:30px;border-radius:50%;border:6px solid ${c};background:${i < 2 ? c : "transparent"}"></div>${i < 4 ? `<div style="flex:1;height:4px;background:${C.line2}"></div>` : ""}`).join("")}</div>`;
+const quoteCard = (q, who) => `<div style="background:linear-gradient(160deg,${C.panelA},${C.panelB});border:2px solid #3a3350;border-top:10px solid #ff2d6f;border-radius:36px;padding:44px"><div style="font:800 110px 'Space Grotesk';color:#ff2d6f;line-height:.6">"</div><div style="font-size:44px;font-weight:700;line-height:1.2;margin-top:10px">${q}</div><div style="color:${C.mute};font-size:26px;margin-top:20px">${who}</div></div>`;
+const chipStatus = (t, c) => `<span style="display:inline-flex;align-items:center;gap:10px;background:${c}22;color:${c};border-radius:99px;padding:8px 20px;font-weight:700;font-size:24px"><i style="width:12px;height:12px;border-radius:50%;background:${c}"></i>${t}</span>`;
+
+pages.push(
+  page(11, "אייקונים ותגיות", `<div class="three">
+    ${card("padding:28px", `<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:22px;margin:6px 0 22px">${Object.keys(ICONS).map((n, i) => icon(n, COURSE[i % 5][1], 54)).join("")}</div><b>סט אייקונים</b><p>קו בעובי 2, פינות מעוגלות, צבע אחד לכל אייקון.</p>`)}
+    ${card("padding:28px", `<div style="display:flex;flex-direction:column;gap:14px;margin:6px 0 22px">${chipStatus("נמדד", "#1f9e8a")}${chipStatus("עוד לא נמדד", "#f5a524")}${chipStatus("דחוף", "#ff2d6f")}</div><b>תגיות מצב</b><p>נקודה, צבע ומילה. מצב אחד בכל תגית.</p>`)}
+    ${card("padding:28px", `<div style="display:flex;gap:18px;margin:6px 0 22px">${ring(0.7, COURSE[0][1], 110, "5/7")}${ring(0.35, COURSE[2][1], 110, "34%")}</div><b>טבעות התקדמות</b><p>חוט עגול בצבע הקורס. המספר בתוכו.</p>`)}
+  </div>`),
+  page(12, "מרכיבי תוכן", `<div class="three">
+    ${card("padding:28px", `<div style="font-size:44px;font-weight:800">מה עושים ${highlight("עכשיו")}?</div><b style="display:block;margin-top:26px">הדגשה</b><p>קו סימון בחצי התחתון של המילה, בצבע ורוד שקוף.</p>`)}
+    ${card("padding:28px", `<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:20px">${tile("219", "בדיקות", COURSE[2][1])}${tile("4", "לשוניות", COURSE[0][1])}</div><b>משבצת מספר</b><p>מספר גדול, תווית קטנה, פס עליון בצבע.</p>`)}
+    ${card("padding:28px", `${timeline()}<b>ציר התקדמות</b><p>חמש נקודות בצבעי הקורסים. מלאה: בוצע.</p><div style="margin-top:14px">${icon("arrow", C.cream, 44)}</div><p>חץ: קו בעובי 2, ראש פתוח.</p>`)}
+  </div><div style="margin-top:14px;font-size:22px">${quoteCard("שאלה אחת. משימה אחת. סיבה אחת.", "Student Copilot")}</div>`),
+);
+
+const extraFiles = {
+  "icons.svg": `<svg xmlns="http://www.w3.org/2000/svg" width="${Object.keys(ICONS).length * 64}" height="64" viewBox="0 0 ${Object.keys(ICONS).length * 24} 24" fill="none" stroke="${C.cream}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="100%" height="100%" fill="${C.night}" stroke="none"/>${Object.keys(ICONS).map((n, i) => `<g transform="translate(${i * 24},0)">${ICONS[n]}</g>`).join("")}</svg>`,
+  "progress-ring.svg": ring(0.7, COURSE[0][1], 280, "5/7"),
+  "timeline.svg": `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="40" viewBox="0 0 600 40"><line x1="20" y1="20" x2="580" y2="20" stroke="${C.line2}" stroke-width="4"/>${COURSE.map(([, c], i) => `<circle cx="${20 + i * 140}" cy="20" r="14" fill="${i < 2 ? c : C.night}" stroke="${c}" stroke-width="6"/>`).join("")}</svg>`,
+};
+
 const CSS = `
 @font-face{font-family:"Rubik";font-weight:300 900;src:url(${font("rubik-hebrew.woff2")});unicode-range:U+0307-0308,U+0590-05FF,U+200C-2010,U+20AA,U+25CC,U+FB1D-FB4F}
 @font-face{font-family:"Rubik";font-weight:300 900;src:url(${font("rubik-latin.woff2")});unicode-range:U+0000-00FF,U+0131,U+2000-206F,U+20AC,U+2122,U+2190-2193,U+2212}
@@ -114,6 +152,7 @@ async function main() {
   fs.writeFileSync(path.join(E, "top-strip.svg"), topStrip());
   fs.writeFileSync(path.join(E, "divider.svg"), dividerDots());
   fs.writeFileSync(path.join(E, "pattern.svg"), pattern());
+  for (const [f, c] of Object.entries(extraFiles)) fs.writeFileSync(path.join(E, f), c);
   fs.writeFileSync(path.join(OUT, "tokens.css"), `:root{\n${COURSE.map(([n, c]) => `  --course-${n.toLowerCase()}: ${c};`).join("\n")}\n${Object.entries(C).map(([k, v]) => `  --${k}: ${v};`).join("\n")}\n  --font: Rubik, sans-serif;\n  --font-num: "Space Grotesk", sans-serif;\n  --radius-card: 30px;\n  --radius-pill: 99px;\n}\n`);
 
   const browser = BROWSERS.find((p) => p && fs.existsSync(p));
@@ -150,6 +189,14 @@ async function main() {
       const { data } = await cdp.send("Page.captureScreenshot", { format: "png", clip: { x: 0, y: 0, width: size, height: size, scale: 1 } });
       fs.writeFileSync(path.join(E, name + ".png"), Buffer.from(data, "base64"));
     }
+    const tpl = async (name, w, h, body) => {
+      await open('<!doctype html><style>' + CSS + '</style><body style="margin:0;background:' + C.night + ';width:' + w + 'px;height:' + h + 'px;position:relative;overflow:hidden"><div class="strip"></div>' + body + '</body>', w, h, name);
+      const { data } = await cdp.send("Page.captureScreenshot", { format: "png", clip: { x: 0, y: 0, width: w, height: h, scale: 1 } });
+      fs.writeFileSync(path.join(E, name + ".png"), Buffer.from(data, "base64"));
+    };
+    await tpl("linkedin-profile-banner", 1584, 396, '<div style="position:absolute;inset:0;direction:rtl;display:flex;align-items:center;justify-content:flex-start;padding:0 90px;gap:40px">' + mark(150) + '<div style="text-align:right"><div style="font:800 64px Rubik">מה עושים עכשיו?</div><div style="font-size:30px;color:' + C.mute + ';margin-top:8px">מרכז שליטה לסמסטר</div></div></div>');
+    await tpl("template-stat-1080", 1080, 1080, '<div style="position:absolute;inset:80px;direction:rtl;display:flex;flex-direction:column;justify-content:center"><div style="font:800 300px Space Grotesk;line-height:1">219</div><div style="font-size:60px;font-weight:700;margin-top:10px">בדיקות אוטומטיות עוברות</div><div style="font-size:34px;color:' + C.mute + ';margin-top:16px">נמדד. כל השאר עוד לא.</div></div>');
+    await tpl("template-quote-1080", 1080, 1080, '<div style="position:absolute;inset:80px;direction:rtl;display:flex;align-items:center">' + quoteCard("שאלה אחת. משימה אחת. סיבה אחת.", "") + '</div>');
     console.log("✓ elements");
   } finally { proc.kill(); }
 }
