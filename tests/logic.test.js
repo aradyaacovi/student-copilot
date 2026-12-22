@@ -1045,3 +1045,12 @@ test("paceStatus: סדנה בנוכחות לא נספרת להשלמה, אבל �
   assert.equal(L.paceStatus(mk({}), sem, now, {}).behind, 0);
   assert.ok(L.paceStatus(mk({ recorded: true }), sem, now, {}).behind > 0);
 });
+
+test("isNoise: כותרת סעיף כללית, פורום וערעור מ-Moodle הם רעש; משימה אמיתית והקובץ שלה לא", () => {
+  const m = (title, extra) => ({ source: "moodle", title, ...extra });
+  assert.ok(L.isNoise(m("תרגולים ועבודות בית")));
+  assert.ok(L.isNoise(m("פורום שאלות")));
+  assert.ok(!L.isNoise(m("תרגיל בית 3")));
+  assert.ok(!L.isNoise(m("עבודת בית 2")));
+  assert.ok(!L.isNoise({ title: "תרגולים ועבודות בית" }));
+});

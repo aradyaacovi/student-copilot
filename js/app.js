@@ -136,7 +136,8 @@
 
   // ---------- derived data ----------
   function deadlineItems() {
-    return data.deadlines.map((d) => ({ ...d, id: L.deadlineId(d) }));
+    // פורום, ערעור, פרסום וכותרות סעיף של Moodle אינם משימות, בשום מסך
+    return data.deadlines.filter((d) => !L.isNoise(d)).map((d) => ({ ...d, id: L.deadlineId(d) }));
   }
   function allTaskItems() {
     const items = deadlineItems().filter((d) => !d.moedB).map((d) => ({ ...d, done: !!state.done[d.id] }));
@@ -584,7 +585,9 @@
   function currentPlan() {
     const todays = sessionsFor(todayIso);
     const busy = [...calendarBusyToday(todays), ...movedClassesOn(todayIso), ...makeupsOn(todayIso)];
-    const capacity = L.freeHoursToday(todays, now, data.semester.dayEnd, Number(state.dailyHours) || 4, busy);
+    // אותו זמן תפוס גם לחישוב השעות הפנויות וגם לשיבוץ, כדי ש"4 ש׳ פנויות" ו"בלי חלון פנוי" לא יסתרו זו את זו
+    const titled = titledEvents().filter((e) => e.date === todayIso && e.start && e.end);
+    const capacity = L.freeHoursToday(todays, now, data.semester.dayEnd, Number(state.dailyHours) || 4, [...busy, ...titled]);
     const plan = L.buildPlan(planItems(), now, { capacity, hoursPerDay: Math.max(1, (Number(state.dailyHours) || 4) - 1), paceMult: L.paceMultipliers(state.effortLog) });
     // שעות בפועל: מוסיפות start/end לכל פריט, בלי לשנות את הסדר
     Object.assign(plan, L.applyPlanned(plan, state.planned, todayIso));
