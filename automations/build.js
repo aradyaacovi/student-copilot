@@ -49,7 +49,7 @@ for (const item of $input.all()) {
     try {
       res = await http({ method: "POST", url: "https://api.anthropic.com/v1/messages", headers: Email.ANTHROPIC_HEADERS($env.ANTHROPIC_API_KEY), body: Email.buildRequest(e, ctx.data, L), json: true, timeout: 180000 });
     } catch (err) {
-      await postInbox([{ kind: "alert", title: "לא הצלחתי לנתח מייל", body: \`\${e.subject}\\n\${err.message}\`, dedupe_key: \`mail-err-\${e.messageId}\` }]);
+      await postInbox([{ kind: "alert", title: "לא הצלחתי לנתח מייל", body: \`\${e.subject}\\n\${L.shortError(err)}\`, dedupe_key: \`mail-err-\${e.messageId}\` }]);
       report.push({ n: report.length + 1, error: err.message }); continue;
     }
     ({ result, reason } = Email.readResponse(res));

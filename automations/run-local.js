@@ -41,7 +41,7 @@ const http = async (o) => {
   const code = wf.nodes.find((n) => n.type === "n8n-nodes-base.code").parameters.jsCode;
   const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
   const supa = makeSupa(http, env.SUPABASE_URL, env.SUPABASE_SERVICE_KEY);
-  const heartbeat = (err) => recordRun(supa, env.USER_ID, what, err, new Date(), L.SYNC_LABEL);
+  const heartbeat = (err) => recordRun(supa, env.USER_ID, what, err, new Date(), L.SYNC_LABEL, L.shortError);
   // המייל נקרא מג׳ימייל (IMAP). הספריות מותקנות בענן בלבד, ומעבירים אותן פנימה כדי שהבדיקות ירוצו בלי רשת.
   let mail = null;
   if (what === "2-email-changes") {
