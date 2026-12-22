@@ -1317,10 +1317,10 @@
         <div><span class="title">${esc(d.title)}</span>${weight}${grade}<div class="small muted">${L.fmt(d.date)}${d.otherDate ? ` · אצלך רשום ${L.fmt(d.otherDate)}, ב-Moodle ${d.otherDate > d.date ? "מוקדם" : "מאוחר"} יותר` : ""}${x >= 0 && !done ? " · " + daysText(x) : ""}${groupOf(d) ? ` · ${icon("users")} ${esc(groupOf(d))}` : ""}</div></div></li>`;
     };
     // פתוח לפני הוגש, ובכל קבוצה לפי תאריך. משקל חסר מושלם בקיפול אחד ולא בכל שורה
-    const ordered = [...dls.filter((d) => !state.done[d.id]), ...dls.filter((d) => state.done[d.id])];
+    const openOnes = dls.filter((d) => !state.done[d.id]), doneOnes = dls.filter((d) => state.done[d.id]);
     const missing = dls.filter((d) => !d.weight && d.kind !== "exam" && L.missingWeights({ deadlines: [d] }).length);
     const fill = missing.length ? `<details class="fold" ${foldAttr("weights-" + c.id)}><summary>להשלים משקלים (${missing.length})</summary>${missing.map((d) => `<label class="dash-row weight-fill"><span>${esc(d.title)}</span><span><input type="number" min="0" max="100" step="0.5" inputmode="decimal" data-weight="${esc(d.id)}" value="${esc(state.weights[d.id] != null ? state.weights[d.id] : "")}" aria-label="משקל: ${esc(d.title)}">%</span></label>`).join("")}</details>` : "";
-    return `<ul class="clean">${ordered.map(row).join("") || `<li class="empty">אין הגשות או מבחנים</li>`}</ul>${fill}${groupBox(c, dls)}`;
+    return `<ul class="clean">${openOnes.map(row).join("") || `<li class="empty">${doneOnes.length ? "אין הגשות פתוחות" : "אין הגשות או מבחנים"}</li>`}</ul>${doneOnes.length ? `<details class="fold" ${foldAttr("subs-done-" + c.id)}><summary>הוגשו (${doneOnes.length})</summary><ul class="clean">${doneOnes.map(row).join("")}</ul></details>` : ""}${fill}${groupBox(c, dls)}`;
   }
 
   // רק ציונים שהיא קיבלה: ציוני פריטים ששמרה מ-Moodle, והציון הכללי של הקורס אם יובא
