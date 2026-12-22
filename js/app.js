@@ -1310,13 +1310,17 @@
   function subsPanel(c, dls) {
     const row = (d) => {
       const x = L.daysUntil(d.date, now), done = !!state.done[d.id];
-      const weight = d.userWeight || L.missingWeights({ deadlines: [d] }).length
-        ? ` <label class="small weight-fill">משקל <input type="number" min="0" max="100" step="0.5" inputmode="decimal" data-weight="${esc(d.id)}" value="${esc(state.weights[d.id] != null ? state.weights[d.id] : "")}">%</label>`
-        : d.weight ? ` <span class="muted small">${d.weight}%</span>` : "";
+      const weight = d.weight || (state.weights && state.weights[d.id] > 0) ? ` <span class="muted small">${d.weight || state.weights[d.id]}%</span>` : "";
+      const got = (state.moodle || {}).items && state.moodle.items[L.itemGradeKey(c.id, d.gradeItem || d.title)];
+      const grade = got !== undefined ? ` <b class="item-grade">ציון ${got}</b>` : "";
       return `<li class="dash-row ${done ? "done" : ""}">${d.kind === "exam" ? `<span class="mark">${icon("doc")}</span>` : `<input type="checkbox" class="round" data-done="${esc(d.id)}" ${done ? "checked" : ""} aria-label="הגשתי: ${esc(d.title)}">`}
-        <div><span class="title">${esc(d.title)}</span>${weight}<div class="small muted">${L.fmt(d.date)}${d.otherDate ? ` · אצלך רשום ${L.fmt(d.otherDate)}, ב-Moodle ${d.otherDate > d.date ? "מוקדם" : "מאוחר"} יותר` : ""}${x >= 0 && !done ? " · " + daysText(x) : ""}${groupOf(d) ? ` · ${icon("users")} ${esc(groupOf(d))}` : ""}</div></div></li>`;
+        <div><span class="title">${esc(d.title)}</span>${weight}${grade}<div class="small muted">${L.fmt(d.date)}${d.otherDate ? ` · אצלך רשום ${L.fmt(d.otherDate)}, ב-Moodle ${d.otherDate > d.date ? "מוקדם" : "מאוחר"} יותר` : ""}${x >= 0 && !done ? " · " + daysText(x) : ""}${groupOf(d) ? ` · ${icon("users")} ${esc(groupOf(d))}` : ""}</div></div></li>`;
     };
-    return `<ul class="clean">${dls.map(row).join("") || `<li class="empty">אין הגשות או מבחנים</li>`}</ul>${groupBox(c, dls)}`;
+    // פתוח לפני הוגש, ובכל קבוצה לפי תאריך. משקל חסר מושלם בקיפול אחד ולא בכל שורה
+    const openOnes = dls.filter((d) => !state.done[d.id]), doneOnes = dls.filter((d) => state.done[d.id]);
+    const missing = dls.filter((d) => !d.weight && d.kind !== "exam" && L.missingWeights({ deadlines: [d] }).length);
+    const fill = missing.length ? `<details class="fold" ${foldAttr("weights-" + c.id)}><summary>להשלים משקלים (${missing.length})</summary>${missing.map((d) => `<label class="dash-row weight-fill"><span>${esc(d.title)}</span><span><input type="number" min="0" max="100" step="0.5" inputmode="decimal" data-weight="${esc(d.id)}" value="${esc(state.weights[d.id] != null ? state.weights[d.id] : "")}" aria-label="משקל: ${esc(d.title)}">%</span></label>`).join("")}</details>` : "";
+    return `<ul class="clean">${openOnes.map(row).join("") || `<li class="empty">${doneOnes.length ? "אין הגשות פתוחות" : "אין הגשות או מבחנים"}</li>`}</ul>${doneOnes.length ? `<details class="fold" ${foldAttr("subs-done-" + c.id)}><summary>הוגשו (${doneOnes.length})</summary><ul class="clean">${doneOnes.map(row).join("")}</ul></details>` : ""}${fill}${groupBox(c, dls)}`;
   }
 
   // רק ציונים שהיא קיבלה: ציוני פריטים ששמרה מ-Moodle, והציון הכללי של הקורס אם יובא

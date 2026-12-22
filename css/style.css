@@ -651,3 +651,7 @@ div.tl-ev { display: flex; align-items: center; gap: 8px; }
 .asg-chip.on { background: var(--accent-strong, var(--accent)); border-color: transparent; color: #fff; font-weight: 700; }
 [data-theme=dark] .asg-chip.on { color: #17151f; }
 .asg-more { width: 100%; min-height: 44px; margin: 0 0 8px; }
+
+/* ---------- דף קורס: ציון בשורת הגשה ---------- */
+.item-grade { margin-inline-start: 6px; padding: 1px 8px; border-radius: 99px; border: 1px solid #00a35c; color: #00a35c; font-size: .78rem; }
+[data-theme=dark] .item-grade { color: #2fd088; border-color: #2fd088; }

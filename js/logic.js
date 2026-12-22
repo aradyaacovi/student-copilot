@@ -1191,7 +1191,9 @@
   // כותרת כללית של סעיף ב-Moodle ("תרגולים ועבודות בית") אינה משימה
   const SECTION_TITLE = /^(תרגולים|תרגילים|עבודות|מטלות|הגשות)( ו(תרגולים|תרגילים|עבודות|מטלות|הגשות))*( בית)?$|^תרגולים ועבודות בית$/;
   /** פריט שהגיע ממקור חיצוני (Moodle) ואינו משימה: פורום, ערעור, פרסום או כותרת סעיף. פריט מהקובץ שלה אינו נחשב. */
-  const isNoise = (d) => !!(d && d.source && (NOT_ASSIGNMENT.test(d.title || "") || SECTION_TITLE.test(cleanTitle(d.title))));
+  // ב-Moodle הכותרת באה לפעמים עם קידומת: "שם הקורס - סמסטר א' - תשפ"ז: תרגולים ועבודות בית". בודקים גם את מה שאחרי ה-: האחרון
+  const afterColon = (t) => cleanTitle(String(t || "").split(":").pop());
+  const isNoise = (d) => !!(d && d.source && (NOT_ASSIGNMENT.test(d.title || "") || SECTION_TITLE.test(cleanTitle(d.title)) || SECTION_TITLE.test(afterColon(d.title))));
 
   /** אותה מטלה פעמיים מ-Moodle: אותו קורס ושם, במרחק של עד 3 ימים. נשארת המוקדמת. */
   function dropRepeats(list) {

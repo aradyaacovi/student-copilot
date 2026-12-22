@@ -1056,3 +1056,10 @@ test("isNoise: כותרת סעיף כללית, פורום וערעור מ-Moodle
   assert.ok(!L.isNoise(m("עבודת בית 2")));
   assert.ok(!L.isNoise({ title: "תרגולים ועבודות בית" }));
 });
+
+test("isNoise: כותרת סעיף עם קידומת קורס וסמסטר מזוהה, ומטלה עם נקודתיים לא", () => {
+  const m = (title) => ({ source: "moodle", title });
+  assert.ok(L.isNoise(m("ניתוח ועיצוב מערכות מידע - סמסטר א' - תשפ\"ז: תרגולים ועבודות בית")));
+  assert.ok(!L.isNoise(m("ניתוח ועיצוב מערכות מידע - סמסטר א' - תשפ\"ז: תרגיל בית 3")));
+  assert.ok(!L.isNoise(m("פרויקט: חלק א")));
+});
