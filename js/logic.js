@@ -1484,7 +1484,7 @@
       const age = isNaN(last) ? Infinity : (now.getTime() - last) / 3600000; // גיל אמיתי להצגה
       const judged = isNaN(last) ? Infinity : ACTIVE_HOURS_SOURCES.includes(r.source) ? activeHoursBetween(last, now.getTime()) : age;
       const status = r.failures > 0 ? "failing" : judged > SYNC_MAX_HOURS[r.source] ? "stale" : "ok";
-      items.push({ source: r.source, label: SYNC_LABEL[r.source], status, ageHours: age, error: r.last_error || "" });
+      items.push({ source: r.source, label: SYNC_LABEL[r.source], status, ageHours: age, error: shortError(r.last_error) });
     }
     if (!items.length) return { status: "none", text: "", items };
     const bad = items.filter((i) => i.status !== "ok");
@@ -1976,7 +1976,20 @@
       const last = String(m.body || "").trim().split("\n").pop() || "", at = last.indexOf(" · ");
       if (at > 0) { sender = last.slice(0, at).trim(); subject = last.slice(at + 3).trim(); }
     }
-    return { sender, subject, id: "m" + m.id, msgId: m.id, refId: m.ref_id, type, group: ALERT_TYPES[type].group, label: ALERT_TYPES[type].label, title: m.title, body: m.body || "", courseId, due, time, created: m.created_at, read: !!m.read };
+    return { sender, subject, id: "m" + m.id, msgId: m.id, refId: m.ref_id, type, group: ALERT_TYPES[type].group, label: ALERT_TYPES[type].label, title: m.title, body: type === "system" ? shortError(m.body) : m.body || "", courseId, due, time, created: m.created_at, read: !!m.read };
+  }
+
+  // שורה קצרה בעברית במקום טקסט שגיאה גולמי (כתובות, גוף תשובה, HTML). חוזרת על עצמה בלי נזק: מה שכבר קצר נשאר.
+  const SHORT_ERRORS = ["אין הרשאה", "יותר מדי בקשות", "השרת לא ענה", "הבקשה נדחתה", "אין חיבור לשרת", "תקלה לא צפויה"];
+  function shortError(err) {
+    const s = String((err && err.message) || err || "").trim();
+    if (!s) return "";
+    if (SHORT_ERRORS.includes(s)) return s;
+    if (/[א-ת]/.test(s) && !/https?:|<|HTTP\s*\d/i.test(s)) return s.slice(0, 200); // הודעה בעברית שכתבנו, בלי כתובת או HTML: נשארת (למשל הנחיה להתחבר מחדש)
+    const m = s.match(/HTTP\s*(\d{3})/i);
+    if (m) { const c = Number(m[1]); return c === 401 || c === 403 ? "אין הרשאה" : c === 429 ? "יותר מדי בקשות" : c >= 500 ? "השרת לא ענה" : "הבקשה נדחתה"; }
+    if (/timeout|timed out|ETIMEDOUT|ECONN|ENOTFOUND|EAI_AGAIN|fetch failed|network/i.test(s)) return "אין חיבור לשרת";
+    return "תקלה לא צפויה";
   }
 
   /** "מטלה חדשה" שהגיעה לפני 7 ימים ויותר ובלי מועד קרוב: עוברת לקיפול "בהמשך" כדי שהמסך לא יתחיל בעשרות כרטיסים. */
@@ -1995,7 +2008,7 @@
   }
 
   const api = {
-    escapeHtml, safeUrl, noFreeText, isOldAlert, ATTENDANCE, attendancePrefersRecording, draftMissing, draftReview, buildSemester, freshSemesterState, ALERT_TYPES, timeLeft, agoText, alertModel, sortAlerts,
+    escapeHtml, safeUrl, noFreeText, isOldAlert, shortError, ATTENDANCE, attendancePrefersRecording, draftMissing, draftReview, buildSemester, freshSemesterState, ALERT_TYPES, timeLeft, agoText, alertModel, sortAlerts,
     DAY_NAMES, SESSION_LABEL, TIERS,
     parseDate, iso, addDays, matchMoodleGrades, matchSubmitted, daysUntil, fmt, fmtLong, startOfWeek, withTime,
     sessionOccurrences, coursePace, paceStatus, seenKey, sessionsOnDate, weekSessions,

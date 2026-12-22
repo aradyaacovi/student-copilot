@@ -541,7 +541,7 @@ test("דופק: אישור Google שפג מגיע לאפליקציה כאזהר�
     return [];
   }, "https://x.supabase.co/", "k");
   const t = new Date("2026-12-14T08:00:00Z");
-  await recordRun(supa, "u1", "5-calendar-sync", error, t, L.SYNC_LABEL);
+  await recordRun(supa, "u1", "5-calendar-sync", error, t, L.SYNC_LABEL, L.shortError);
   const health = L.syncHealth([saved.sync], t);
   assert.equal(health.status, "failing");
   assert.ok(health.text.includes("סנכרון יומן"), health.text);
@@ -554,6 +554,19 @@ test("דופק: כשל ברישום עצמו לא זורק ולא מסתיר א�
   assert.equal(await recordRun(supa, "u1", "1-moodle-sync", "boom", new Date(), {}), false);
 });
 const secretsIn = (text) => [...new Set([...text.matchAll(/secrets\.([A-Z_]+)/g)].map((m) => m[1]))].sort();
+test("כשל באוטומציה: לענן נכנס משפט קצר, בלי כתובת ובלי גוף תשובה", async () => {
+  const { recordRun } = require("../automations/lib/common.js");
+  const rows = [];
+  const supa = { select: async () => [], upsert: async (t, r) => { rows.push([t, r[0]]); return r; } };
+  const raw = "GET https://abc.supabase.co/rest/v1/schedule_changes → HTTP 522: <!DOCTYPE html><html>boom</html>";
+  assert.equal(await recordRun(supa, "u1", "2-email-changes", raw, new Date(), L.SYNC_LABEL, L.shortError), true);
+  const text = JSON.stringify(rows);
+  assert.ok(!/https?:|supabase|DOCTYPE|<html/.test(text), "raw error reached the cloud: " + text);
+  assert.ok(rows.some(([t, r]) => t === "inbox" && r.body === "השרת לא ענה"));
+  rows.length = 0;
+  await recordRun(supa, "u1", "2-email-changes", raw, new Date(), {}); // בלי פונקציית קיצור: עדיין לא מדליפים
+  assert.ok(!/https?:|DOCTYPE/.test(JSON.stringify(rows)));
+});
 test("workflow מתוזמן: כל אוטומציה ב-job משלה, כשל באחת לא עוצר את האחרות", () => {
   const y = fs.readFileSync(path.join(__dirname, "../.github/workflows/automations.yml"), "utf8");
   const jobs = splitJobs(y);

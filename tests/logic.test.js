@@ -1038,6 +1038,21 @@ test("יומן: אירוע בכותרת לא מזוהה לא מחזיק שיעו
   assert.equal(long.length, 1, "long study block is not a duplicate of a one-hour class");
 });
 
+test("shortError: שורה קצרה בלי כתובת, HTML או גוף תשובה", () => {
+  const raw = "GET https://abc.supabase.co/rest/v1/schedule_changes → HTTP 522: <!DOCTYPE html><html>...";
+  assert.equal(L.shortError(raw), "השרת לא ענה");
+  assert.equal(L.shortError(new Error("HTTP 401: {\"message\":\"bad key\"}")), "אין הרשאה");
+  assert.equal(L.shortError("request timed out to https://x.co"), "אין חיבור לשרת");
+  assert.equal(L.shortError("משהו מוזר <b>x</b> https://y.co"), "תקלה לא צפויה");
+  assert.equal(L.shortError("השרת לא ענה"), "השרת לא ענה"); // חוזר על עצמו בלי שינוי
+  assert.equal(L.shortError("האישור של Google פג. להתחבר מחדש: node tools/google-auth.js"), "האישור של Google פג. להתחבר מחדש: node tools/google-auth.js");
+  assert.equal(L.shortError(""), "");
+  for (const s of [raw, "HTTP 500: <html>"]) assert.ok(!/https?:|<|supabase/.test(L.shortError(s)));
+  // שורות ישנות בענן עם טקסט גולמי מוצגות קצר
+  const m = L.alertModel({ id: 1, kind: "alert", title: "האוטומציה נכשלה: סנכרון מייל", body: raw, dedupe_key: "syncfail|2-email-changes|2026-12-22", created_at: "2026-12-22T08:00:00" }, {});
+  assert.equal(m.body, "השרת לא ענה");
+});
+
 test("noFreeText: מסביר למה אין זמן פנוי", () => {
   const now = new Date(2026, 11, 22, 10, 0);
   const t = L.noFreeText([{ start: "10:00", end: "12:00" }], now, "19:30", [{ start: "12:00", end: "19:30" }]);
