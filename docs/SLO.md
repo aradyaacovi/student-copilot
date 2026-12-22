@@ -11,12 +11,10 @@ The student opens the app in the morning and trusts that the deadlines and sched
 | Indicator | Measured from | Objective |
 | --- | --- | --- |
 | Moodle data freshness | `sync_state.last_success` for `1-moodle-sync` | Never older than 12 hours (the nightly gap is 9) |
-| Morning brief delivered | `inbox` row with `brief` key for today, or `last_success` of `3-briefs` | By 09:00 on 95% of days |
-| Reminders delivered | `last_success` of `4-reminders` | Never older than 30 hours |
 | Duplicate messages | `unique (user_id, dedupe_key)` | Zero, enforced by the database |
 | Silent failure | A stale or failing automation with no visible warning | Zero. The app shows a warning, and GitHub emails on a failed run |
 
-The thresholds live in `SYNC_MAX_HOURS` in [logic.js](../js/logic.js): Moodle 12, email 10, briefs 30, reminders 30, calendar 3 hours. They are values to tune from experience, not facts.
+The thresholds live in `SYNC_MAX_HOURS` in [logic.js](../js/logic.js): Moodle 12, email 10, calendar 3 hours. They are values to tune from experience, not facts.
 
 ## Layers of detection
 

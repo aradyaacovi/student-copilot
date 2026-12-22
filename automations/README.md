@@ -96,12 +96,6 @@ Supabase ו-n8n מקומי – חינם. ניתוח מיילים עם Claude –
 node automations/run-local.js upload
 ```
 ```bash
-node automations/run-local.js 3-briefs
-```
-```bash
-node automations/run-local.js 4-reminders
-```
-```bash
 node automations/run-local.js 1-moodle-sync
 ```
 
@@ -122,7 +116,7 @@ node automations/run-local.js 1-moodle-sync
 אסור להדביק את הערכים בצ'אט, בקוד או ב-issue.
 
 ### בדיקה ראשונה
-Actions ← automations ← Run workflow ← לבחור `3-briefs`. אם עבר, ההודעה מופיעה באפליקציה. ריצה כפולה בטוחה: לכל הודעה יש מפתח ייחודי.
+Actions ← automations ← Run workflow ← לבחור `1-moodle-sync`. אם עבר, ההודעה מופיעה באפליקציה. ריצה כפולה בטוחה: לכל הודעה יש מפתח ייחודי.
 
 ### לדעת
 - GitHub מתזמן לפי UTC ועלול לאחר ריצה. לכן הריצה היא כל שעה, והתדריך והתזכורות מושלמים בשעה או שעתיים אחרי.

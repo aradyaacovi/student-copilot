@@ -11,7 +11,6 @@ const PRELUDE = [
   wrap("Common", read("lib/common.js")),
   wrap("Moodle", read("lib/moodle.js")),
   wrap("Email", read("lib/email.js")),
-  wrap("Briefs", read("lib/briefs.js")),
   wrap("Gcal", read("lib/gcal.js")),
   wrap("GcalWrite", read("lib/gcal-write.js")),
   `const ENV = { url: $env.SUPABASE_URL, key: $env.SUPABASE_SERVICE_KEY, user: $env.USER_ID };
@@ -70,13 +69,6 @@ for (const item of $input.all()) {
 }
 return report.length ? report.map((r) => ({ json: r })) : [{ json: { empty: true } }];`,
 
-  brief: `
-const ctx = await Common.loadContext(supa, ENV.user, L);
-const items = [Briefs.dailyBrief(ctx, L, now)];
-if (now.getDay() === 0) items.push(Briefs.weeklyBrief(ctx, L, now));
-const saved = await postInbox(items);
-return [{ json: { saved: saved.length, titles: items.map((i) => i.title) } }];`,
-
   calendar: `
 for (const k of ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REFRESH_TOKEN"]) if (!$env[k]) throw new Error("חסר " + k);
 const DAYS = 14;
@@ -113,11 +105,6 @@ if (!$env.GOOGLE_WRITE_CALENDAR_ID) {
 const ctx = await Common.loadContext(supa, ENV.user, L);
 const sync = await supa.select("sync_state", \`user_id=eq.\${ENV.user}&select=*\`);
 return [{ json: await GcalWrite.run({ http, supa, env: $env, L, Gcal, now, userId: ENV.user, ctx, sync }) }];`,
-  reminders: `
-const ctx = await Common.loadContext(supa, ENV.user, L);
-const items = Briefs.reminders(ctx, L, now);
-const saved = await postInbox(items);
-return [{ json: { candidates: items.length, saved: saved.length } }];`,
 };
 
 const code = (name, body, pos) => ({
@@ -143,11 +130,6 @@ const workflows = {
     ],
     connections: { ...link("מייל חדש", "Copilot") },
   },
-  "3-briefs": {
-    name: "Copilot · תדריך בוקר (וביום א׳ גם שבועי)",
-    nodes: [cron("23 7 * * *", "כל בוקר 07:23"), manual, code("brief", MAIN.brief, [260, 100])],
-    connections: { ...link("כל בוקר 07:23", "Copilot"), ...link("בדיקה ידנית", "Copilot") },
-  },
   "5-calendar-sync": {
     name: "Copilot · סנכרון יומן Google, קריאה בלבד (כל שעה)",
     nodes: [cron("5 7-22 * * *", "כל שעה"), manual, code("calendar", MAIN.calendar, [260, 100])],
@@ -157,11 +139,6 @@ const workflows = {
     name: "Copilot · כתיבת התוכנית ליומן ייעודי, רק אחרי אישור (כל שעה)",
     nodes: [cron("35 7-22 * * *", "כל שעה"), manual, code("calendarWrite", MAIN.calendarWrite, [260, 100])],
     connections: { ...link("כל שעה", "Copilot"), ...link("בדיקה ידנית", "Copilot") },
-  },
-  "4-reminders": {
-    name: "Copilot · תזכורות הגשה ומבחן (18:00)",
-    nodes: [cron("0 18 * * *", "כל ערב 18:00"), manual, code("reminders", MAIN.reminders, [260, 100])],
-    connections: { ...link("כל ערב 18:00", "Copilot"), ...link("בדיקה ידנית", "Copilot") },
   },
 };
 
