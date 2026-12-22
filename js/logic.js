@@ -847,9 +847,9 @@
 
   /** אירועים עם כותרת שמוצגים: בלי אלה שהם בעצם שיעור שכבר מוצג (אותו קורס, אותן שעות). */
   function shownTitled(events, sessions) {
-    // כפילות = אותו קורס ואותן שעות (עד רבע שעה), או חפיפה של חצי מהשיעור לפחות
+    // כפילות = אותו קורס ואותן שעות (עד רבע שעה), או חפיפה של חצי מהשיעור באירוע שאורכו עד כפול ממנו. בלוק לימוד ארוך אינו כפילות
     const dup = (e) => sessions.some((s) => s.course.id === e.courseId && ((Math.abs(hmMin(e.start) - hmMin(s.start)) <= 15 && Math.abs(hmMin(e.end) - hmMin(s.end)) <= 15)
-      || Math.min(hmMin(e.end), hmMin(s.end)) - Math.max(hmMin(e.start), hmMin(s.start)) >= (hmMin(s.end) - hmMin(s.start)) / 2));
+      || (hmMin(e.end) - hmMin(e.start) <= 2 * (hmMin(s.end) - hmMin(s.start)) && Math.min(hmMin(e.end), hmMin(s.end)) - Math.max(hmMin(e.start), hmMin(s.start)) >= (hmMin(s.end) - hmMin(s.start)) / 2)));
     return (events || []).filter((e) => NEVER_A_SESSION.test(e.title) || !dup(e));
   }
 

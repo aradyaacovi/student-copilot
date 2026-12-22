@@ -1034,6 +1034,8 @@ test("יומן: אירוע בכותרת לא מזוהה לא מחזיק שיעו
   const shown = (e) => L.shownTitled([e], [{ ...cls[0], date: "2026-12-22" }]).length;
   assert.equal(shown({ ...ev({ start: "10:30", end: "12:20" }), title: "הרצאה 5", courseId: "e" }), 0);
   assert.equal(shown({ ...ev({ start: "13:00", end: "14:00" }), title: "הרצאה 5", courseId: "e" }), 1);
+  const long = L.shownTitled([{ date: "2026-12-22", start: "12:00", end: "18:00", title: "חשמל – סיכום חומר", courseId: "e" }], [{ ...cls[0], start: "14:00", end: "15:00", date: "2026-12-22" }]);
+  assert.equal(long.length, 1, "long study block is not a duplicate of a one-hour class");
 });
 
 test("paceStatus: סדנה בנוכחות לא נספרת להשלמה, אבל מוקלטת כן", () => {
