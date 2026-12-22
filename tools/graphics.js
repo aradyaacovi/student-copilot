@@ -57,13 +57,13 @@ const T = {
     s4k: "החלטה 1", s4t: "משימה אחת, עם הסיבה", s4b: "לא רשימה. דבר אחד לעשות עכשיו, ושורה שמסבירה למה.",
     s5k: "החלטה 2", s5t: "מודל יכול לקרוא את המייל. הקוד מחליט.", s5steps: ["מגיע מייל", "מחלצים ממנו את התוכן", "הקוד בודק מול המערכת האמיתית", "מוחל, או שאני מאשרת"], s5b: "מייל הוא מידע, אף פעם לא הוראה.",
     s6k: "איך זה בוחר", s6t: "פונקציה אחת מדרגת הכול", s6steps: [["מעריכים מאמץ", "עבודה של 20% היא בערך 10 שעות"], ["מוצאים מתי להתחיל", "תאריך ההגשה פחות הימים שהמאמץ דורש"], ["מדרגים לפי מרווח", "בשוויון, המשקל בציון מכריע"], ["ממלאים את השעות הפנויות", "עד שעתיים לכל משימה"]],
-    s7k: "מתחת למכסה", s7t: "קובץ לוגיקה אחד, בשני מקומות", s7b: `${FACTS.tests} בדיקות אוטומטיות רצות ב-CI.`,
+    s7k: "מתחת למכסה", s7t: "קובץ לוגיקה אחד, בשני מקומות", s7b: `${FACTS.tests} בדיקות אוטומטיות רצות בכל שינוי.`,
     s8t: "מה נמדד ומה עדיין לא", m: "נמדד", nm: "עוד לא נמדד",
-    mlist: [`${FACTS.tests} בדיקות אוטומטיות עוברות ב-CI`, "Lighthouse על ההדגמה, 28.11: ביצועים 57 בנייד ו-88 במחשב, נגישות 93"],
+    mlist: [`${FACTS.tests} בדיקות אוטומטיות עוברות`, "בדיקת איכות אוטומטית על ההדגמה, 28.11: ביצועים 57 בנייד ו-88 במחשב, נגישות 93"],
     nmlist: ["הזמן עד שאני יודעת מה לעשות", "באיזה אחוז מהימים התוכנית בוצעה", "האם לסטודנטיות אחרות יש אותה בעיה"],
     status: "מצב: עוד לא בשימוש יומיומי.",
     s9t: "נסו את ההדגמה, ותגידו לי מה לא עובד.", s9b: "את סטודנטית שמנהלת כמה קורסים במקביל? אשמח ל-15 דקות: איך את מחליטה מה לעשות קודם?", s9c: "הדגמה חיה וקוד", s9note: "נתוני הדגמה. הממשק בעברית.",
-    arch: { title: "איך זה מתחבר", browser: "הדפדפן", views: "app.js · מסכים ואירועים", logic: "logic.js · פונקציות טהורות", cal: "FullCalendar · בתוך הפרויקט", db: "Supabase", dbs: "Postgres עם הרשאות לפי שורה", auth: "התחברות", gh: "GitHub Actions", wf: ["סנכרון Moodle", "שינויים מהמייל", "סנכרון יומן"], src: ["פיד iCal של Moodle", "Gmail (IMAP)", "יומן Google, קריאה בלבד"], ai: "Claude API (אופציונלי)", same: "אותו logic.js", keyA: "מפתח ציבורי + אסימון משתמשת", keyB: "מפתח סודי, בצד השרת", hb: "פעימת חיים: האפליקציה מתריעה כשסנכרון מתאחר" },
+    arch: { title: "איך זה מתחבר", browser: "הדפדפן", views: "מסכים ואירועים", logic: "פונקציות טהורות", cal: "ספריית היומן, בתוך הפרויקט", db: "Supabase", dbs: "מסד נתונים עם הרשאות לפי שורה", auth: "התחברות", gh: "GitHub Actions", wf: ["סנכרון הקורסים", "שינויים מהמייל", "סנכרון יומן"], src: ["פיד לוח השנה של מודל", "Gmail (IMAP)", "יומן גוגל, קריאה בלבד"], ai: "מודל שפה (אופציונלי)", same: "אותו קובץ לוגיקה", keyA: "מפתח ציבורי + אסימון משתמשת", keyB: "מפתח סודי, בצד השרת", hb: "פעימת חיים: האפליקציה מתריעה כשסנכרון מתאחר" },
     pri: { title: "איך נבנית התוכנית", ex: "דוגמה", exs: ["עבודה של 20%", "~10 שעות", "מתחילים 10 ימים לפני ההגשה", "מרווח 0 ימים: ראשונה", "שעתיים היום"], foot: "לכל פריט יש שורת הסבר אחת, כך שאפשר להסביר את הסדר." },
     ba: { before: "הגרסה הראשונה", after: "היום", b1: "8 לשוניות, הכול גלוי", a1: "4 לשוניות, משימה אחת" },
     screens: { title: "המסכים", items: ["היום", "מטלות", "בטלפון"] },
@@ -213,11 +213,11 @@ function slides(l) {
   out.push(S(`${K(t.s4k)}${H1(t.s4t, 74)}${P(t.s4b)}<div style="position:absolute;bottom:-170px;left:50%;transform:translateX(-50%);direction:ltr">${phone(SHOT("mobile"), 400)}</div>`, 4));
   out.push(S(`${K(t.s5k)}${H1(t.s5t, 66)}<div style="margin-top:50px;display:flex;flex-direction:column;gap:18px">${t.s5steps.map((x, i) => card(`${stripe(i)};padding:30px 34px;display:flex;align-items:center;gap:26px;font-size:40px;font-weight:600`, `<b style="color:${COURSE[i]};font-size:54px">${i + 1}</b>${esc(x)}`)).join("")}</div>${P(t.s5b, "#f2eee8", 40)}`, 5));
   out.push(S(`${K(t.s6k)}${H1(t.s6t, 70)}<div style="margin-top:50px;display:flex;flex-direction:column;gap:20px">${t.s6steps.map(([h, b], i) => card(`${stripe(i)};padding:28px 34px`, `<div style="font-size:40px;font-weight:800">${i + 1}. ${esc(h)}</div><div style="font-size:31px;color:#a8a3b5;margin-top:6px">${esc(b)}</div>`)).join("")}</div>`, 6));
-  out.push(S(`${K(t.s7k)}${H1(t.s7t, 66)}<div style="margin-top:44px;direction:ltr;display:flex;flex-direction:column;gap:18px">
-    ${card(`border-left:14px solid ${COURSE[4]};padding:26px 34px;font-size:36px`, "<b>Browser</b> · app.js + logic.js")}
-    ${card(`border-left:14px solid ${COURSE[2]};padding:26px 34px;font-size:36px`, "<b>Supabase</b> · Postgres + RLS")}
-    ${card(`border-left:14px solid ${COURSE[0]};padding:26px 34px;font-size:36px`, "<b>GitHub Actions</b> · Moodle, email, calendar")}</div>
-    ${focus("margin-top:34px;padding:30px 36px;font-size:40px;font-weight:800;border-radius:30px;direction:ltr", `logic.js &nbsp;=&nbsp; ${l === "en" ? "the same file on both sides" : "אותו קובץ בשני הצדדים"}`)}${P(t.s7b, "#f2eee8", 40)}`, 7));
+  out.push(S(`${K(t.s7k)}${H1(t.s7t, 66)}<div style="margin-top:44px;direction:${t.dir};display:flex;flex-direction:column;gap:18px">
+    ${card(`border-${side}:14px solid ${COURSE[4]};padding:26px 34px;font-size:36px`, l === "en" ? "<b>Browser</b> · app.js + logic.js" : "<b>הדפדפן</b> · המסכים והלוגיקה")}
+    ${card(`border-${side}:14px solid ${COURSE[2]};padding:26px 34px;font-size:36px`, l === "en" ? "<b>Supabase</b> · Postgres + RLS" : "<b>מסד הנתונים</b> · הרשאות לפי שורה")}
+    ${card(`border-${side}:14px solid ${COURSE[0]};padding:26px 34px;font-size:36px`, l === "en" ? "<b>GitHub Actions</b> · Moodle, email, calendar" : "<b>הרצה אוטומטית</b> · מודל, מייל, יומן")}</div>
+    ${focus("margin-top:34px;padding:30px 36px;font-size:40px;font-weight:800;border-radius:30px;direction:${t.dir}", l === "en" ? "logic.js = the same file on both sides" : "אותו קובץ לוגיקה בשני הצדדים")}${P(t.s7b, "#f2eee8", 40)}`, 7));
   const item = (x, c, m) => `<div style="display:flex;gap:18px;font-size:34px;line-height:1.25;margin-top:20px"><b style="color:${c};font-size:40px">${m}</b><span>${esc(x)}</span></div>`;
   out.push(S(`${H1(t.s8t, 66)}${card("margin-top:44px;padding:34px;border-top:12px solid #1f9e8a", `<div class="k" style="font-size:26px;color:#1f9e8a">${esc(t.m)}</div>${t.mlist.map((x) => item(x, "#1f9e8a", "✓")).join("")}`)}${card("margin-top:26px;padding:34px;border-top:12px solid #f5a524", `<div class="k" style="font-size:26px;color:#d98c00">${esc(t.nm)}</div>${t.nmlist.map((x) => item(x, "#d98c00", "?")).join("")}`)}${P(t.status, "#f2eee8", 36)}`, 8));
   out.push(S(`${focus("height:1040px;padding:70px 64px;display:flex;flex-direction:column;border-radius:56px", `
