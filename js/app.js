@@ -792,7 +792,7 @@
       const p = L.paceStatus(c, data.semester, now, state.seen);
       const next = deadlineItems().filter((d) => d.courseId === c.id && !d.moedB && !state.done[d.id] && L.daysUntil(d.date, now) >= 0).sort((x, y) => x.date.localeCompare(y.date))[0];
       const seen = p.items.filter((i) => i.seen).length;
-      return { c, seen, all: p.items.length, missing: p.items.length - seen, urgent: p.items.some((i) => i.urgent), next, days: next ? L.daysUntil(next.date, now) : Infinity };
+      return { c, seen, all: p.items.length, missing: p.items.filter((i) => !i.seen && !i.attendance).length, urgent: p.items.some((i) => i.urgent), next, days: next ? L.daysUntil(next.date, now) : Infinity };
     }).sort((x, y) => (x.days === y.days ? 0 : x.days - y.days));
     const match = { all: () => true, late: (r) => r.missing > 0, due: (r) => r.days <= 7 };
     const cards = rows.filter(match[courseFilter]).map((r) => {
@@ -1366,7 +1366,7 @@
     const passed = Math.max(0, Math.min(100, Math.round(((now - L.parseDate(data.semester.start)) / span) * 100))) || 0;
     const terms = (c.conditions || []).concat(c.notes || []).length;
     const tiles = [["subs", subs.length ? `${subs.filter((d) => state.done[d.id]).length}/${subs.length}` : "—", "הגשות"],
-      ["grades", receivedGrades(c).length || "—", "ציונים"], ["cond", terms || "—", "תנאים"], ["seen", p.items.length - s.seen, "להשלים"]];
+      ["grades", receivedGrades(c).length || "—", "ציונים"], ["cond", terms || "—", "תנאים"], ["seen", p.items.filter((i) => !i.seen && !i.attendance).length, "להשלים"]];
     const panel = { subs: () => subsPanel(c, dls), grades: () => gradesPanel(c, s), cond: () => condPanel(c), seen: () => seenPanel(c, p) }[courseTab]();
     return `<div class="course-dash" style="${paint(c.color)}">
       <div class="course-hero">

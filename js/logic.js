@@ -147,18 +147,19 @@
     let behind = 0;
     for (const type of Object.keys(pace)) {
       for (const o of pace[type].held) {
-        // סדנה בנוכחות היא לא משהו לצפות בו ולהשלים: לא נספרת ולא מוצעת לצפייה
-        if (type === "workshop" && !o.recorded && !o.online) continue;
+        // סדנה בנוכחות נשארת בספירת "מפגשים שראית", אבל אין בה מה לצפות: לא "מאחור", לא דחוף ולא מוצעת
+        const attendance = type === "workshop" && !o.recorded && !o.online;
         const key = seenKey(course.id, type, o.n);
         const isSeen = !!(seen && seen[key]);
         const age = -daysUntil(o.date, now);
         const nextTut = pace.tutorial && pace.tutorial.next;
         const blocksTutorial = type === "lecture" && nextTut && !isSeen && daysUntil(nextTut.date, now) <= 3;
-        if (!isSeen) behind++;
+        if (!isSeen && !attendance) behind++;
         items.push({
           key, type, n: o.n, date: o.date, seen: isSeen, age, extra: o.extra,
           label: `${SESSION_LABEL[type] || type} ${o.n}`,
-          urgent: !isSeen && (age > 7 || blocksTutorial),
+          urgent: !attendance && !isSeen && (age > 7 || blocksTutorial),
+          attendance,
           recorded: o.recorded,
         });
       }
@@ -1055,7 +1056,7 @@
     for (const c of courses) {
       const p = paceStatus(c, semester, now, seen);
       const nextTut = p.pace.tutorial && p.pace.tutorial.next;
-      for (const it of p.items.filter((x) => !x.seen)) {
+      for (const it of p.items.filter((x) => !x.seen && !x.attendance)) {
         const base = { id: "pace|" + it.key, paceKey: it.key, kind: "catchup", sessionType: it.type, courseId: c.id, title: `${it.label} (${fmt(it.date)})`, sessionDate: it.date };
         if (it.age <= 7) {
           const due = it.type === "lecture" && nextTut ? nextTut.date : iso(addDays(parseDate(it.date), 7));
@@ -1765,7 +1766,7 @@
     }
 
     if (has(/להשלים|לא ראיתי|פספסתי|פיגור|מאחור/)) {
-      const lines = list.map((c) => ({ c, open: paceStatus(c, ctx.semester, now, ctx.seen).items.filter((i) => !i.seen) })).filter((x) => x.open.length)
+      const lines = list.map((c) => ({ c, open: paceStatus(c, ctx.semester, now, ctx.seen).items.filter((i) => !i.seen && !i.attendance) })).filter((x) => x.open.length)
         .map((x) => (course ? "" : (x.c.short || x.c.name) + ": ") + x.open.map((i) => i.label).join(", "));
       return reply(lines.length ? "מה שנשאר להשלים" : "אין מה להשלים, הכול מסומן כנצפה", lines);
     }

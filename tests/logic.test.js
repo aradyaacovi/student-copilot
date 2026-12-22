@@ -1038,11 +1038,13 @@ test("יומן: אירוע בכותרת לא מזוהה לא מחזיק שיעו
   assert.equal(long.length, 1, "long study block is not a duplicate of a one-hour class");
 });
 
-test("paceStatus: סדנה בנוכחות לא נספרת להשלמה, אבל מוקלטת כן", () => {
+test("paceStatus: סדנה בנוכחות נשארת בספירה אבל לא מאחור ולא מוצעת, ומוקלטת כן", () => {
   const sem = { start: "2026-11-01", end: "2027-01-31" };
   const mk = (extra) => ({ id: "w", sessions: [{ type: "workshop", day: 1, start: "10:00", end: "12:00", from: "2026-11-01", ...extra }] });
   const now = new Date(2026, 11, 22, 18, 0);
-  assert.equal(L.paceStatus(mk({}), sem, now, {}).behind, 0);
+  const att = L.paceStatus(mk({}), sem, now, {});
+  assert.equal(att.behind, 0);
+  assert.ok(att.items.length > 0 && att.items.every((i) => i.attendance && !i.urgent), "attendance stays in the count");
   assert.ok(L.paceStatus(mk({ recorded: true }), sem, now, {}).behind > 0);
 });
 
