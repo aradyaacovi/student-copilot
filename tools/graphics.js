@@ -85,7 +85,7 @@ const wrap = (l, w, h, bg, body, css = "") => `<!doctype html><html lang="${l}" 
 @font-face{font-family:"Space Grotesk";font-weight:300 700;src:url(${url("fonts/space-grotesk-latin.woff2")});unicode-range:U+0000-00FF}
 *{box-sizing:border-box;margin:0}h1,h2,.bal{text-wrap:balance}body{font-family:${T[l].font};color:#f2eee8;-webkit-font-smoothing:antialiased}
 .cv{width:${w}px;height:${h}px;background:${bg};position:relative;overflow:hidden}
-.cv::before,.slide::before{content:"";position:absolute;top:0;left:0;right:0;height:10px;z-index:5;background:linear-gradient(90deg,#ff2d6f 0 20%,#00b368 20% 40%,#00b368 40% 60%,#ffc400 60% 80%,#3b5bff 80% 100%)}
+.cv::before,.slide::before{content:"";position:absolute;top:0;left:0;right:0;height:10px;z-index:5;background:linear-gradient(90deg,#ff2d6f 0 20%,#00b368 20% 40%,#00a9c7 40% 60%,#ffc400 60% 80%,#3b5bff 80% 100%)}
 .dark{color:#f2eee8}.k{font-weight:700;letter-spacing:${l === "en" ? ".14em" : "0"};color:#ff2d6f;text-transform:uppercase}
 .pill{display:inline-block;border-radius:99px;padding:10px 22px;font-weight:600}
 ${css}</style></head><body>${body}</body></html>`;

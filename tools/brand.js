@@ -111,7 +111,7 @@ const CSS = `
 *{box-sizing:border-box;margin:0}html,body{background:${C.night}}
 body{font-family:Rubik,sans-serif;color:${C.cream};direction:rtl;-webkit-font-smoothing:antialiased}
 .pg{width:1600px;height:900px;position:relative;overflow:hidden;padding:80px 90px 90px;background:${C.night};page-break-after:always;break-after:page}
-.strip{position:absolute;top:0;left:0;right:0;height:10px;background:linear-gradient(90deg,#ff2d6f 0 20%,#00b368 20% 40%,#00b368 40% 60%,#ffc400 60% 80%,#3b5bff 80% 100%)}
+.strip{position:absolute;top:0;left:0;right:0;height:10px;background:linear-gradient(90deg,#ff2d6f 0 20%,#00b368 20% 40%,#00a9c7 40% 60%,#ffc400 60% 80%,#3b5bff 80% 100%)}
 h2{font-size:64px;font-weight:800;margin-bottom:34px}.kick{color:#ff2d6f;font-weight:700;font-size:24px;margin-bottom:8px}
 p{color:${C.mute};font-size:24px;line-height:1.35;margin-top:8px}b{font-size:28px}
 .lead{font-size:40px;color:${C.cream};line-height:1.25;margin-bottom:24px}.lead b{font-size:inherit;color:#ff2d6f}
