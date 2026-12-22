@@ -1066,7 +1066,7 @@ test("סמסטר חדש: מה חסר, פתיחה רק כשהכול נענה, ו�
   assert.equal(L.attendancePrefersRecording("undecided"), false);
   assert.equal(L.attendancePrefersRecording("recorded"), true);
   const f = L.freshSemesterState();
-  assert.deepEqual([f.done, f.tasks, f.grades, f.draft], [{}, [], {}, null]);
+  assert.deepEqual([f.done, f.tasks, f.grades, f.draft, f.effortLog], [{}, [], {}, null, []]);
 });
 
 test("התראות: זמן שנשאר, סיווג, מיון והסתרת תדריכים", () => {

@@ -230,7 +230,7 @@
       if (reset) save();
     }
     else cloudPushState(); // first sign-in: upload what this browser has
-    const since = (state.semesterOpened || {}).start, fresh = (x) => !since || !x.date || x.date >= since;
+    const since = (state.semesterOpened || {}).start, ids = (state.semesterOpened || {}).courses, fresh = (x) => (!since || !x.date || x.date >= since) && (!ids || !x.course_id || ids.includes(x.course_id));
     remote.events = (ev.data || []).filter(fresh);
     remote.changes = (ch.data || []).filter((x) => x.status === "applied" && fresh(x));
     remote.review = (ch.data || []).filter((x) => x.status === "needs_review" && fresh(x));
@@ -1561,7 +1561,7 @@
     download(`student-copilot-semester-backup-${todayIso}.json`, JSON.stringify(backup, null, 2), "application/json");
     try { localStorage.setItem(PREV, JSON.stringify({ ...backup, until: L.iso(L.addDays(now, 14)) })); } catch { return toast("אין מקום לשמור את הביטול, לא פתחתי"); }
     const attendance = dr.attendance || {};
-    Object.assign(state, L.freshSemesterState(), { dataOverride: next, semesterOpened: { at: todayIso, start: next.semester.start }, tab: "today" });
+    Object.assign(state, L.freshSemesterState(), { dataOverride: next, semesterOpened: { at: todayIso, start: next.semester.start, courses: next.courses.map((c) => c.id) }, tab: "today" });
     for (const [id, m] of Object.entries(attendance)) nsSetAttendance(id, m);
     baseData = next; source = "import";
     remote.events = []; remote.changes = []; remote.review = [];
@@ -1569,11 +1569,15 @@
     save(); setData(); render(); toast("הסמסטר נפתח ✓");
   }
 
-  function undoSemester() {
+  async function undoSemester() {
     const p = prevSemester();
     if (!p) return toast("אי אפשר לבטל, עברו 14 יום");
+    // מחכים לענן לפני הרענון, אחרת הסמסטר החדש שבענן מנצח אחרי הטעינה והישן לא חוזר
+    if (cloud.client && cloud.user && p.data) {
+      const { error } = await cloud.client.from("semester_data").upsert({ user_id: cloud.user.id, data: p.data, updated_at: new Date().toISOString() });
+      if (error) return toast("הביטול לא נשמר בענן: " + error.message + ". לא שיחזרתי.");
+    }
     Object.assign(state, p.state, { dataOverride: p.override || null, semesterOpened: null, draft: null });
-    if (cloud.client && cloud.user && p.data) cloud.client.from("semester_data").upsert({ user_id: cloud.user.id, data: p.data, updated_at: new Date().toISOString() }).then(() => {});
     localStorage.removeItem(PREV); save(); location.reload();
   }
 

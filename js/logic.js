@@ -1894,7 +1894,7 @@
 
   /** מה מתאפס בפתיחת סמסטר. נשאר: פרופיל, צבעים, ערכת נושא, חיבורי ענן והגדרות. */
   function freshSemesterState() {
-    return { seen: {}, done: {}, reviewed: {}, grades: {}, tasks: [], notes: {}, moodle: { at: null, grades: {} }, planned: {}, known: null, groups: {}, weights: {}, progress: {}, makeups: [], questions: {}, snooze: {}, preferRec: {}, attendance: {}, log: [], draft: null };
+    return { seen: {}, done: {}, reviewed: {}, grades: {}, tasks: [], notes: {}, moodle: { at: null, grades: {} }, planned: {}, known: null, groups: {}, weights: {}, progress: {}, makeups: [], questions: {}, snooze: {}, preferRec: {}, attendance: {}, log: [], effortLog: [], draft: null };
   }
 
   // ---------- התראות: חמישה סוגים, זמן שנשאר ומיון (תצוגה בלבד; התעדוף נשאר ב-buildPlan) ----------
