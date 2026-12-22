@@ -1,6 +1,6 @@
 // מריץ אוטומציה אחת מהמחשב, בלי n8n – לבדיקה מול Supabase האמיתי.
 //   node automations/run-local.js upload     מעלה את data/my-semester.js לענן
-//   node automations/run-local.js 3-briefs   מריץ workflow (1-moodle-sync / 3-briefs / 4-reminders)
+//   node automations/run-local.js 1-moodle-sync   מריץ workflow (1-moodle-sync / 2-email-changes ...)
 const fs = require("fs");
 const path = require("path");
 const { loadEnv, missingKeys, invalidKeys, setEnvLine, redactCalendarIds, writeNotConfigured } = require("./env.js");

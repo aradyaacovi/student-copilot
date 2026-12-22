@@ -438,7 +438,6 @@ header.top { display: flex; align-items: center; justify-content: space-between;
 .bell.active { border-color: var(--accent); }
 .bell .dotn { position: absolute; top: -4px; inset-inline-start: -4px; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: #fff; font: 600 .7rem/18px var(--num); font-style: normal; }
 .alerts h3 { margin: 14px 0 6px; font-size: .9rem; color: var(--muted); }
-.new-task { border-bottom: 1px solid var(--line); padding: 10px 0; }
 .new-task p { margin: 4px 0; }
 .new-task a.btn.sm { margin-inline-start: 0; }
 .msg-group > summary { cursor: pointer; padding: 9px 0; border-bottom: 1px solid var(--line); }
@@ -663,3 +662,15 @@ div.tl-ev { display: flex; align-items: center; gap: 8px; }
 .ns-q label { flex: 1 1 180px; }
 .ns-q input { width: 9em; }
 .ns button[disabled] { opacity: .45; cursor: not-allowed; }
+/* ---------- התראות: סוגים, אייקון, בלוק דדליין ---------- */
+h2.g { font-size: 1rem; margin: 18px 0 8px; display: flex; gap: 8px; align-items: center; }
+h2.g small { font-weight: 400; color: var(--muted); }
+.n { border-inline-start: 5px solid var(--c); margin-bottom: 10px; padding: 18px 20px; }
+.nh { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.nic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; flex: none; background: color-mix(in srgb, var(--c) 16%, transparent); color: var(--c); }
+.nic .ic { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.nt { font-weight: 600; font-size: 1.05rem; margin-bottom: 8px; }
+.dl { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: var(--bg); border-radius: 12px; padding: 10px 14px; margin-bottom: 10px; }
+.dd b { display: block; font: 600 1.5rem/1.1 var(--num); letter-spacing: -.5px; }
+.dd span { font-size: .8rem; color: var(--muted); }
+.n .row { gap: 8px; }

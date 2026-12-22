@@ -440,10 +440,10 @@ test("syncHealth: תקין, ישן, נכשל, וללא נתונים", () => {
   const stale = L.syncHealth([{ source: "1-moodle-sync", last_success: ago(14), failures: 0 }], now); // 00:00 עד 14:00: 7 שעות פעילות
   assert.equal(stale.status, "stale");
   assert.ok(stale.text.includes("סנכרון מודל") && stale.text.includes("14"));
-  const failing = L.syncHealth([{ source: "3-briefs", last_success: ago(2), failures: 2, last_error: "x" }, { source: "1-moodle-sync", last_success: ago(30), failures: 0 }], now);
+  const failing = L.syncHealth([{ source: "2-email-changes", last_success: ago(2), failures: 2, last_error: "x" }, { source: "1-moodle-sync", last_success: ago(30), failures: 0 }], now);
   assert.equal(failing.status, "failing");
   assert.equal(L.syncHealth([{ source: "unknown", last_success: ago(500), failures: 5 }], now).status, "none");
-  assert.ok(L.syncHealth([{ source: "4-reminders", last_success: null, failures: 0 }], now).text.includes("אף פעם"));
+  assert.ok(L.syncHealth([{ source: "5-calendar-sync", last_success: null, failures: 0 }], now).text.includes("אף פעם"));
 });
 test("escapeHtml and safeUrl block markup and javascript: links", () => {
   assert.equal(L.escapeHtml(`<img src=x onerror="a()">'&`), "&lt;img src=x onerror=&quot;a()&quot;&gt;&#39;&amp;");
@@ -1067,6 +1067,36 @@ test("סמסטר חדש: מה חסר, פתיחה רק כשהכול נענה, ו�
   assert.equal(L.attendancePrefersRecording("recorded"), true);
   const f = L.freshSemesterState();
   assert.deepEqual([f.done, f.tasks, f.grades, f.draft], [{}, [], {}, null]);
+});
+
+test("התראות: זמן שנשאר, סיווג, מיון והסתרת תדריכים", () => {
+  const now = new Date(2026, 11, 22, 10, 0);
+  assert.equal(L.timeLeft("2026-12-22", "23:59", now).text, "עוד 14 שעות");
+  assert.equal(L.timeLeft("2026-12-22", "23:59", now).tone, "soon");
+  assert.equal(L.timeLeft("2027-01-10", "23:59", now).text, "עוד 19 ימים ו-14 שעות");
+  assert.equal(L.timeLeft("2027-01-10", "23:59", now).tone, "later");
+  assert.equal(L.timeLeft("2026-12-24", "10:00", now).text, "עוד יומיים");
+  assert.equal(L.timeLeft("2026-12-21", "12:00", now).tone, "late");
+  assert.match(L.timeLeft("2026-12-21", "12:00", now).text, /^באיחור של /);
+  // הזמן מחושב מהרגע של הפתיחה: אותה התראה, יום אחר
+  assert.equal(L.timeLeft("2027-01-10", null, new Date(2026, 11, 23, 10, 0)).text, "עוד 18 ימים ו-14 שעות");
+  assert.equal(L.agoText("2026-12-22T09:00:00", now), "לפני שעה");
+  assert.equal(L.agoText("2026-12-21T09:00:00", now), "אתמול");
+  const ctx = { events: [{ external_id: "x1", date: "2027-01-10", time: "23:59", course_id: "a" }, { external_id: "r9#0", date: "2026-12-30", course_id: "a" }], review: [{ id: 7, course_id: "a", date: "2026-12-23", new_date: "2026-12-24", start_time: "10:00" }] };
+  const mk = (o) => ({ id: 1, kind: "alert", title: "t", body: "", dedupe_key: "z", created_at: "2026-12-22T08:00:00", ...o });
+  for (const k of ["brief", "weekly", "reminder"]) assert.equal(L.alertModel(mk({ kind: k }), ctx), null, k + " hidden");
+  const rev = L.alertModel(mk({ kind: "review", ref_id: 7 }), ctx);
+  assert.deepEqual([rev.type, rev.group, rev.due, rev.time], ["approve", "decide", "2026-12-24", "10:00"]);
+  const nt = L.alertModel(mk({ dedupe_key: "moodle-x1" }), ctx);
+  assert.deepEqual([nt.type, nt.group, nt.due], ["newtask", "info", "2027-01-10"]);
+  assert.equal(L.alertModel(mk({ dedupe_key: "mail-dl-r9-0" }), ctx).due, "2026-12-30");
+  assert.equal(L.alertModel(mk({ dedupe_key: "mail-ch-abc" }), ctx).type, "classchange");
+  assert.equal(L.alertModel(mk({ dedupe_key: "syncfail|1-moodle-sync|2026-12-21" }), ctx).type, "system");
+  // סוג שלא מוכר לא נעלם: מופיע בלידיעה כמו שהוא
+  const unk = L.alertModel(mk({ dedupe_key: "something-new", title: "דבר חדש" }), ctx);
+  assert.deepEqual([unk.type, unk.group, unk.title], ["other", "info", "דבר חדש"]);
+  const order = L.sortAlerts([nt, unk, rev, L.alertModel(mk({ id: 2, dedupe_key: "mail-dl-r9-0" }), ctx)]).map((x) => x.type + ":" + (x.due || "-"));
+  assert.deepEqual(order, ["approve:2026-12-24", "datechange:2026-12-30", "newtask:2027-01-10", "other:-"]);
 });
 
 test("paceStatus: סדנה בנוכחות נשארת בספירה אבל לא מאחור ולא מוצעת, ומוקלטת כן", () => {

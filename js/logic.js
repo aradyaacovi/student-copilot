@@ -1437,12 +1437,12 @@
     return lines.join("\r\n");
   }
   // ---------- בריאות הסנכרון ----------
-  const SYNC_LABEL = { "1-moodle-sync": "סנכרון מודל", "2-email-changes": "סנכרון מייל", "3-briefs": "תדריך בוקר", "4-reminders": "תזכורות", "5-calendar-sync": "סנכרון יומן", "6-calendar-write": "כתיבה ליומן" };
+  const SYNC_LABEL = { "1-moodle-sync": "סנכרון מודל", "2-email-changes": "סנכרון מייל", "5-calendar-sync": "סנכרון יומן", "6-calendar-write": "כתיבה ליומן" };
   // Supabase מפעיל את האוטומציות כל 30 דקות (ADR 0004), וה-schedule של GitHub הוא גיבוי בלבד.
   // סנכרון מודל, מייל ויומן רצים רק בין 07:00 ל-22:59 שעון ישראל, ולכן הגיל שלהם נמדד ב"שעות פעילות":
   // הפער הלילי לא נספר. 3 שעות פעילות הן 6 הפעלות רצופות שלא הצליחו, כלומר הפעלה שנתקעה,
   // והגיבוי לבדו (ריצה כל 4-5 שעות) כבר מדליק אזהרה. תדריך ותזכורות רצים פעם ביום, ולכן 30 שעות רגילות.
-  const SYNC_MAX_HOURS = { "1-moodle-sync": 3, "2-email-changes": 3, "3-briefs": 30, "4-reminders": 30, "5-calendar-sync": 3, "6-calendar-write": 12 };
+  const SYNC_MAX_HOURS = { "1-moodle-sync": 3, "2-email-changes": 3, "5-calendar-sync": 3, "6-calendar-write": 12 };
   const ACTIVE_HOURS_SOURCES = ["1-moodle-sync", "2-email-changes", "5-calendar-sync"];
   const ACTIVE_FROM = 7, ACTIVE_TO = 23; // [07:00, 23:00) בשעון ישראל
 
@@ -1897,8 +1897,74 @@
     return { seen: {}, done: {}, reviewed: {}, grades: {}, tasks: [], notes: {}, moodle: { at: null, grades: {} }, planned: {}, known: null, groups: {}, weights: {}, progress: {}, makeups: [], questions: {}, snooze: {}, preferRec: {}, attendance: {}, log: [], draft: null };
   }
 
+  // ---------- התראות: חמישה סוגים, זמן שנשאר ומיון (תצוגה בלבד; התעדוף נשאר ב-buildPlan) ----------
+  const ALERT_TYPES = {
+    approve: { label: "לאישור", group: "decide" },
+    slot: { label: "הצעת שיבוץ", group: "decide" },
+    newtask: { label: "מטלה חדשה", group: "info" },
+    datechange: { label: "מועד השתנה", group: "info" },
+    classchange: { label: "שינוי בשיעור", group: "info" },
+    system: { label: "מערכת", group: "system" },
+    other: { label: "עדכון", group: "info" },
+  };
+  const HIDDEN_INBOX = ["brief", "weekly", "reminder"]; // תדריכים ותזכורות לא מוצגים יותר, גם ישנים
+
+  /** כמה זמן נשאר עד תאריך (ושעה). מחושב בכל פתיחה, לא נשמר בהתראה. tone: late | soon (עד שבוע) | later */
+  function timeLeft(date, time, now) {
+    const t = parseDate(date);
+    const [h, m] = /^\d{1,2}:\d{2}$/.test(time || "") ? time.split(":").map(Number) : [23, 59];
+    t.setHours(h, m, 0, 0);
+    const mins = Math.round((t.getTime() - now.getTime()) / 60000), abs0 = Math.abs(mins), abs = abs0 >= 180 ? Math.round(abs0 / 60) * 60 : abs0; // מעגלים לשעה
+    const d = Math.floor(abs / 1440), hh = Math.floor((abs % 1440) / 60), mm = abs % 60;
+    const part = d ? (d === 1 ? "יום" : d === 2 && !hh ? "יומיים" : d + " ימים") + (hh && d !== 2 ? " ו-" + (hh === 1 ? "שעה" : hh + " שעות") : hh ? " ו-" + (hh === 1 ? "שעה" : hh + " שעות") : "")
+      : hh ? (hh === 1 ? "שעה" : hh + " שעות") + (mm >= 1 && hh < 3 ? " ו-" + mm + " דקות" : "") : (mm <= 1 ? "דקה" : mm + " דקות");
+    const tone = mins < 0 ? "late" : mins <= 7 * 1440 ? "soon" : "later";
+    return { mins, tone, text: mins < 0 ? "באיחור של " + part : "עוד " + part };
+  }
+
+  /** "לפני שעה", "אתמול"... לפי הזמן שנוצרה ההתראה */
+  function agoText(createdAt, now) {
+    const mins = Math.max(0, Math.round((now.getTime() - new Date(createdAt).getTime()) / 60000));
+    if (mins < 2) return "עכשיו";
+    if (mins < 60) return "לפני " + mins + " דקות";
+    const h = Math.floor(mins / 60);
+    if (h < 24) return h === 1 ? "לפני שעה" : "לפני " + h + " שעות";
+    const d = Math.floor(h / 24);
+    return d === 1 ? "אתמול" : d === 2 ? "לפני יומיים" : "לפני " + d + " ימים";
+  }
+
+  /** מסווג שורת inbox לסוג התראה ומוסיף מועד אם אפשר למצוא אותו (באירוע או בשינוי לבדיקה). null = לא מוצג. */
+  function alertModel(m, ctx) {
+    if (!m || HIDDEN_INBOX.includes(m.kind)) return null;
+    const key = String(m.dedupe_key || "");
+    const events = (ctx && ctx.events) || [], review = (ctx && ctx.review) || [];
+    let type = "other", due = null, time = null, courseId = null;
+    if (m.kind === "review") {
+      type = "approve";
+      const r = review.find((x) => x.id === m.ref_id);
+      if (r) { due = r.new_date || r.date; time = r.start_time || null; courseId = r.course_id; }
+    } else if (key.startsWith("moodle-")) {
+      type = "newtask";
+      const e = events.find((x) => x.external_id === key.slice(7));
+      if (e) { due = e.date; time = e.time || null; courseId = e.course_id; }
+    } else if (key.startsWith("mail-dl-")) {
+      type = "datechange";
+      const mt = key.match(/^mail-dl-(.*)-(\d+)$/), e = mt && events.find((x) => x.external_id === mt[1] + "#" + mt[2]);
+      if (e) { due = e.date; time = e.time || null; courseId = e.course_id; }
+    } else if (key.startsWith("mail-ch-")) type = "classchange";
+    else if (key.startsWith("syncfail|")) type = "system";
+    return { id: "m" + m.id, msgId: m.id, refId: m.ref_id, type, group: ALERT_TYPES[type].group, label: ALERT_TYPES[type].label, title: m.title, body: m.body || "", courseId, due, time, created: m.created_at, read: !!m.read };
+  }
+
+  /** "דורש החלטה" מעל "לידיעה"; בכל קבוצה המועד הקרוב קודם (בלי מועד: בסוף, החדש קודם). "מערכת" נפרדת. */
+  function sortAlerts(list) {
+    const rank = { decide: 0, info: 1, system: 2 };
+    const when = (a) => (a.due ? a.due + " " + (a.time || "23:59") : "9999");
+    return [...list].sort((a, b) => (rank[a.group] ?? 1) - (rank[b.group] ?? 1) || (when(a) < when(b) ? -1 : when(a) > when(b) ? 1 : String(b.created || "").localeCompare(String(a.created || ""))));
+  }
+
   const api = {
-    escapeHtml, safeUrl, ATTENDANCE, attendancePrefersRecording, draftMissing, draftReview, buildSemester, freshSemesterState,
+    escapeHtml, safeUrl, ATTENDANCE, attendancePrefersRecording, draftMissing, draftReview, buildSemester, freshSemesterState, ALERT_TYPES, timeLeft, agoText, alertModel, sortAlerts,
     DAY_NAMES, SESSION_LABEL, TIERS,
     parseDate, iso, addDays, matchMoodleGrades, matchSubmitted, daysUntil, fmt, fmtLong, startOfWeek, withTime,
     sessionOccurrences, coursePace, paceStatus, seenKey, sessionsOnDate, weekSessions,
