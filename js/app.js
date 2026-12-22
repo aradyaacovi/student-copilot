@@ -32,6 +32,7 @@
   const cached = (() => { try { return DEMO || !(window.COPILOT_CONFIG || {}).supabaseUrl ? null : JSON.parse(localStorage.getItem(CACHE) || "null"); } catch { return null; } })();
   if (cached && cached.sd && !state.dataOverride) { baseData = cached.sd; source = "cloud"; }
   if (cached && cached.remote) Object.assign(remote, cached.remote);
+  const dayEndOf = () => (data && data.semester && data.semester.dayEnd) || "19:30"; // ברירת מחדל: סוף יום לימודים 19:30
   function setData() {
     const merged = L.applyRemote(baseData, remote);
     // משקל שהשלמת בעצמך משלים רק מה שחסר בנתונים, ולא דורס משקל שהגיע מהמקור
@@ -590,7 +591,7 @@
       const cat = catalog[catalogKey(c)];
       const own = c.sessions.find((s) => s.type === open);
       const minutes = L.hmMin(own.end) - L.hmMin(own.start);
-      const recs = L.freeSlots({ now, minutes, dayEnd: data.semester.dayEnd, takenOn }, 3);
+      const recs = L.freeSlots({ now, minutes, dayEnd: dayEndOf(), takenOn }, 3);
       const when = (x) => `${L.fmtLong(x.date).replace("יום ", "")} <bdi dir="ltr">${x.start}–${x.end}</bdi>`;
       const offer = (x, kind, head, note) => `<div class="dash-row"><div><b>${head}</b><div class="small muted">${note}</div></div><span class="spacer"></span><button class="btn ghost" data-mkadd="${offers.push({ ...x, kind, courseId: c.id, type: open }) - 1}">לשבץ</button></div>`;
       const groups = cat ? L.makeupOptions(cat.meetings, c.sessions, open, now, data.semester, takenOn) : [];
@@ -622,11 +623,13 @@
     const busy = [...calendarBusyToday(todays), ...movedClassesOn(todayIso), ...makeupsOn(todayIso)];
     // אותו זמן תפוס גם לחישוב השעות הפנויות וגם לשיבוץ, כדי ש"4 ש׳ פנויות" ו"בלי חלון פנוי" לא יסתרו זו את זו
     const titled = titledEvents().filter((e) => e.date === todayIso && e.start && e.end);
-    const capacity = L.freeHoursToday(todays, now, data.semester.dayEnd, Number(state.dailyHours) || 4, [...busy, ...titled]);
+    const capacity = L.freeHoursToday(todays, now, dayEndOf(), Number(state.dailyHours) || 4, [...busy, ...titled]);
+    const freeWhy = capacity ? "" : L.noFreeText(todays, now, dayEndOf(), [...busy, ...titled]);
     const plan = L.buildPlan(planItems(), now, { capacity, hoursPerDay: Math.max(1, (Number(state.dailyHours) || 4) - 1), paceMult: L.paceMultipliers(state.effortLog) });
     // שעות בפועל: מוסיפות start/end לכל פריט, בלי לשנות את הסדר
     Object.assign(plan, L.applyPlanned(plan, state.planned, todayIso));
-    plan.today = L.assignSlots(plan.today, { now, dayEnd: data.semester.dayEnd, sessions: todays, busy: [...busy, ...titledEvents().filter((e) => e.date === todayIso), ...studyOn(todayIso, todays)], reserved: L.movedReserved(remote.blocks, todayIso) });
+    plan.today = L.assignSlots(plan.today, { now, dayEnd: dayEndOf(), sessions: todays, busy: [...busy, ...titledEvents().filter((e) => e.date === todayIso), ...studyOn(todayIso, todays)], reserved: L.movedReserved(remote.blocks, todayIso) });
+    plan.freeWhy = freeWhy;
     logTodaysPlan(plan);
     return { todays, plan };
   }
@@ -716,7 +719,7 @@
           </div>`
           : plan.week.length
             ? `<h2 class="focus-title">${plan.capacity ? "אין משימה מתוכננת להיום" : "אין זמן פנוי היום"}</h2>
-               <p class="focus-why">משימות שמחכות ב״בהמשך השבוע״: ${plan.week.length}.</p>`
+               <p class="focus-why">משימות שמחכות ב״בהמשך השבוע״: ${plan.week.length}.</p>${plan.freeWhy ? `<p class="focus-why">${esc(plan.freeWhy)}</p>` : ""}`
             : `<h2 class="focus-title">הכול סגור</h2>
                <p class="focus-why">אין משימות דחופות לשבוע הקרוב.</p>`}
       </div>
@@ -766,7 +769,7 @@
     const body = first
       ? `<div class="small">עכשיו${first.start ? " · " + range(first.start, first.end) : ""}</div><h2>${esc(first.title)}</h2>
          <div class="small">${[cname(first.courseId), first.reason].filter(Boolean).map(esc).join(" · ")}</div>${taskChips(first)}${progressControls(first)}`
-      : plan.week.length ? `<h2>${plan.capacity ? "אין משימה מתוכננת להיום" : "אין זמן פנוי היום"}</h2><div class="small">משימות שמחכות בהמשך השבוע: ${plan.week.length}</div>`
+      : plan.week.length ? `<h2>${plan.capacity ? "אין משימה מתוכננת להיום" : "אין זמן פנוי היום"}</h2><div class="small">משימות שמחכות בהמשך השבוע: ${plan.week.length}</div>${plan.freeWhy ? `<div class="small muted">${esc(plan.freeWhy)}</div>` : ""}`
       : `<h2>הכול סגור</h2><div class="small">אין משימות דחופות לשבוע הקרוב</div>`;
     return `<div class="today-hero" style="${paint(c ? c.color : "var(--accent)")}">${body}</div>`;
   }
@@ -937,7 +940,7 @@
     const cal = L.syncHealth(remote.sync, now).items.find((i) => i.source === "5-calendar-sync");
     const list = [...plan.today, ...plan.week, ...plan.later.filter((x) => everything || x.slack <= 10)].filter((x) => x.kind !== "review");
     return L.suggestWeek(list, {
-      now, dayEnd: data.semester.dayEnd, perDay: Number(state.dailyHours) || 4, planned: state.planned, repeat,
+      now, dayEnd: dayEndOf(), perDay: Number(state.dailyHours) || 4, planned: state.planned, repeat,
       sessionsOn: (d) => sessionsFor(d),
       busyOn: (d) => [...(cal && cal.status === "ok" ? remote.busy.filter((r) => r.date === d).map(L.busyFromRow) : []), ...makeupsOn(d)],
     });
@@ -1534,7 +1537,7 @@
     const undo = prevSemester();
     return `<div class="ns">
       <div class="card"><h3>${icon("doc")} הקובץ</h3>
-        <p class="small muted">טעינת קובץ טיוטה (JSON) עם פרטי הקורסים. קריאה אוטומטית של מסמך וסילבוסים מ-Moodle תתווסף בשלב הבא. אפשר גם להוסיף קורסים ידנית.</p>
+        <p class="small muted">טעינת קובץ טיוטה עם פרטי הקורסים. קריאה אוטומטית של מסמך וסילבוסים ממודל תתווסף בשלב הבא. אפשר גם להוסיף קורסים ידנית.</p>
         <div class="row"><label class="btn ghost" style="cursor:pointer">טעינת קובץ טיוטה<input type="file" accept=".json" data-nsfile hidden></label><button class="btn ghost" data-ns="addcourse">+ הוסיפי קורס ידנית</button></div>
         ${dr && dr.file ? `<p class="small muted">נקרא: ${esc(dr.file)} · ${review.cards.length} קורסים</p>` : ""}</div>
       ${dr ? `<div class="card"><h3>${icon("calendar")} תאריכי הסמסטר</h3><div class="row">
@@ -1691,7 +1694,7 @@
       .map(([k, v]) => `<button data-tab="${k}" class="${k === state.tab || VIEWS[state.tab].parent === k ? "active" : ""}" title="${v.title}">
         <i>${ICONS[k] || ""}</i><span>${v.title}</span></button>`).join("");
     document.getElementById("railFoot").innerHTML =
-      `<button data-tab="settings" class="${state.tab === "settings" ? "active" : ""}" title="הגדרות"><i>${ICONS.settings}</i><span>הגדרות</span></button>
+      `<button data-tab="settings" class="${state.tab === "settings" || VIEWS[state.tab].parent === "settings" ? "active" : ""}" title="הגדרות"><i>${ICONS.settings}</i><span>הגדרות</span></button>
        <button data-action="theme" title="מצב כהה / בהיר"><i>${document.documentElement.dataset.theme === "dark" ? icon("sun") : icon("moon")}</i><span>${document.documentElement.dataset.theme === "dark" ? "בהיר" : "כהה"}</span></button>`;
     const first = ((data.student && data.student.name) || "").split(" ")[0];
     const hello = now.getHours() < 12 ? "בוקר טוב" : now.getHours() < 17 ? "צהריים טובים" : now.getHours() < 22 ? "ערב טוב" : "לילה טוב";

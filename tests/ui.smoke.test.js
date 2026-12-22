@@ -362,6 +362,8 @@ async function scenarios() {
     const draft = { semester: { name: "בדוי", start: "2027-03-01", end: "2027-06-30" }, courses: [{ id: "q1", name: "קורס בדוי", credits: 3, components: [{ key: "e", name: "מבחן", weight: 100, type: "hw" }], sessions: [{ type: "lecture", day: 0, start: "10:00", end: "12:00", from: "2027-03-01", location: "בניין 1, חדר 1" }] }, { id: "q2", name: "קורס בדוי ב", components: [{ key: "p", name: "פרויקט", type: "project" }], sessions: [] }], deadlines: [] };
     const seed = JSON.stringify({ tab: "newsem", done: { "old|1": true }, tasks: [{ id: "t9", title: "משימה ישנה" }], draft: { draft, answers: {}, attendance: {}, file: "x.json" } });
     await open(`${PIN}&tab=newsem`, { seed });
+    ok(await evaluate(`!!document.querySelector('#tabs button.active[data-tab="settings"], #railFoot button.active[data-tab="settings"]')`), "no active nav marker on the new-semester screen");
+    ok(await evaluate(`!/Moodle|JSON/.test(document.querySelector(".ns").innerText.split("\\n").filter((l) => /[א-ת]/.test(l)).join(" "))`), "Latin words in a Hebrew line");
     ok(await evaluate(`document.querySelector('[data-ns="ask"]').disabled`), "open button enabled with open questions");
     ok(await evaluate(`document.querySelectorAll(".ns-course").length === 2`), "course cards missing");
     // ראיון: עוד לא החלטתי לא חוסם, ומענה והשארה פתוחה פותחים את הכפתור
@@ -377,6 +379,18 @@ async function scenarios() {
     ok(Object.keys(v.done).length === 0 && v.tasks.length === 0 && v.draft === null, "old semester state not reset");
     ok(v.dataOverride.courses.length === 2 && v.dataOverride.openItems.length === 3, "new data missing or invented values");
     ok(await evaluate(`!document.body.innerText.includes("משימה ישנה")`), "old item still visible");
+    noErrors();
+  });
+
+  await test("phone: safe areas and 44px touch targets", async () => {
+    const css = require("fs").readFileSync(require("path").join(__dirname, "../css/style.css"), "utf8");
+    ok(/\.work \{ padding-bottom: calc\(72px \+ env\(safe-area-inset-bottom\)\)/.test(css), "bottom padding ignores the safe area");
+    ok(/data-view=alerts[^}]*\.top \{ padding-top: calc\(18px \+ env\(safe-area-inset-top\)\)/.test(css), "title ignores the top safe area");
+    ok(/body::before \{ content: ""; position: fixed; inset: 0 0 auto 0; height: env\(safe-area-inset-top\); background: #121019/.test(css), "no dark band behind the status bar");
+    const fs = require("fs"), root = require("path").join(__dirname, ".."), man = JSON.parse(fs.readFileSync(require("path").join(root, "manifest.webmanifest"), "utf8")), html = fs.readFileSync(require("path").join(root, "index.html"), "utf8");
+    ok(man.theme_color === "#121019" && man.background_color === "#121019" && html.includes("name=\"theme-color\" content=\"#121019\""), "theme colour differs between index.html and the manifest");
+    await open(`demo=1&${PIN}&tab=today`, { width: 390, height: 844, mobile: true });
+    ok(await evaluate(`[...document.querySelectorAll("#view button.chip, #view summary")].every((e) => { const r = e.getBoundingClientRect(); return r.height + (getComputedStyle(e, "::after").position === "absolute" ? 26 : 0) >= 43.5; })`), "small touch target on Today");
     noErrors();
   });
 

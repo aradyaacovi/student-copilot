@@ -23,7 +23,7 @@ Built for Hebrew (RTL) first. No framework, no build step. The calendar is the o
 | **Approach** | One prioritization function ranks every task by effort and slack, so the app shows one "now" task and a plan sized to today's free hours. |
 | **Stack** | Vanilla JavaScript, Supabase (Postgres, row-level security), GitHub Actions, n8n, optional Claude API for email interpretation |
 | **My part** | Designed and directed the product and its rules, built it around my own seven-course semester; Claude Code implemented. See [How it was built](#how-it-was-built). |
-| **Proof** | 183 tests in CI, a live demo, and a documented security model. The demo interface is in Hebrew (right to left). |
+| **Proof** | 219 tests in CI, a live demo, and a documented security model. The demo interface is in Hebrew (right to left). |
 
 ![Today view](docs/screenshots/today.png)
 
@@ -34,11 +34,17 @@ Built for Hebrew (RTL) first. No framework, no build step. The calendar is the o
 <details>
 <summary>More screenshots</summary>
 
+![Tasks](docs/screenshots/tasks.png)
 ![Courses](docs/screenshots/courses.png)
-![Grades](docs/screenshots/grades.png)
 ![Dark mode](docs/screenshots/today-dark.png)
 
 </details>
+
+### Portfolio graphics
+
+Dark, ready-to-post visuals in English and Hebrew: GitHub social preview, LinkedIn cover, a 9-slide carousel (PDF), architecture, prioritization, before and after, and a measured versus not measured card. See [docs/portfolio/graphics](docs/portfolio/graphics/README.md). Regenerate with `node tools/graphics.js`.
+
+[![Carousel cover](docs/portfolio/graphics/en/carousel/slide-1.png)](docs/portfolio/graphics/README.md)
 
 All screenshots use the bundled demo data and a pinned clock (`?demo=1&today=…&now=…`), so they are reproducible: `node tools/shots.js`.
 
@@ -59,12 +65,12 @@ A semester's obligations are scattered: syllabi, Moodle, the calendar, lecturer 
 - **Calendar.** Classes, busy time and study blocks in a day, week or list view, with suggested study slots drawn dashed. Drag or resize a suggestion, then approve it by saving the prefilled event in Google Calendar. The next three submissions, each with a schedule button, and `.ics` export sit below.
 - **Alerts.** A bell with a count: a new task arrives with a suggested slot (take it, ask for another time, or dismiss it), followed by schedule changes awaiting approval and other updates.
 - **Sign-in.** With cloud sync configured and no personal data on the device yet, a dedicated screen offers password or emailed code, with a way into the demo.
-- **Grades.** Weighted course grades with pass rules, credit-weighted semester and cumulative averages, and the exam grade needed to hit a target.
+- **Grades** *(hidden in the current build)*. Weighted course grades with pass rules, credit-weighted semester and cumulative averages, and the exam grade needed to hit a target.
 - **Courses.** A card per course with what is left to watch and the next submission, filtered by "to catch up" or "due this week".
 - **Course dashboard.** Progress rings, the next thing to do, and tabs for submissions, grades, conditions and catch-up, with a what-if exam grade and your group members.
 - **Missed a class?** Offers other group times for the same course in the next seven days, or a free window to watch the recording. Group times come from [bgu-schedule](https://github.com/Plan-Schedule/bgu-schedule), a schedule planner by BGU students (a third-party project; its repository has no licence file). Only the course number is requested, and the demo does not call it.
-- **Quick question.** A chat-style screen that answers about deadlines, classes, grades and what to catch up on. It is a rule-based lookup over your own data in the browser, not an AI model, and nothing is sent out.
-- **Automations.** Moodle sync, email-driven schedule changes (with job ads and promotions filtered out), a morning brief, deadline reminders and calendar sync.
+- **Quick question** *(hidden in the current build)*. A chat-style screen that answers about deadlines, classes, grades and what to catch up on. It is a rule-based lookup over your own data in the browser, not an AI model, and nothing is sent out.
+- **Automations.** Moodle sync, email-driven schedule changes (with job ads and promotions filtered out), and calendar sync. Alerts are built into the app (five notification types) instead of separate brief and reminder messages.
 - **No postpone button.** A task stays until it is scheduled, done or dismissed as irrelevant.
 - **Installable.** A progressive web app: installs to the home screen, runs full-screen, and works offline from a cached app shell.
 
@@ -72,7 +78,7 @@ A semester's obligations are scattered: syllabi, Moodle, the calendar, lecturer 
 
 | Measured | Not measured yet |
 | --- | --- |
-| 183 automated tests pass (17 Dec 2026) | Time until the student knows what to do (target: under 10 s) |
+| 219 automated tests pass (22 Dec 2026) | Time until the student knows what to do (target: under 10 s) |
 | Lighthouse on the demo, 28 Nov: performance 57 mobile, 88 desktop; accessibility 93 ([details](docs/QUALITY.md)) | Share of days the plan was completed (the data is collected) |
 | Line coverage of logic and automations ([details](docs/QUALITY.md)) | Whether other students have the same problem: no interviews recorded |
 
@@ -106,14 +112,12 @@ flowchart LR
   subgraph GH[GitHub Actions, scheduled]
     W1[Moodle sync]
     W2[Email changes]
-    W3[Morning brief]
-    W4[Reminders]
     W5[Calendar sync]
   end
   UI <-->|publishable key + user JWT| DB
   UI --> Auth
-  W1 & W2 & W3 & W4 & W5 -->|secret key| DB
-  W1 & W2 & W3 & W4 & W5 -->|heartbeat| Sync[(sync_state)]
+  W1 & W2 & W5 -->|secret key| DB
+  W1 & W2 & W5 -->|heartbeat| Sync[(sync_state)]
   Sync -. late or failing .-> UI
   Moodle[Moodle iCal feed] --> W1
   Mail[IMAP inbox] --> W2
@@ -123,7 +127,7 @@ flowchart LR
 
 More diagrams (data model, automation run, email decision flow, planner, CI/CD): [docs/DIAGRAMS.md](docs/DIAGRAMS.md). The design decisions and their trade-offs are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). The short version:
 
-- **One logic module, two runtimes.** `js/logic.js` is pure (no DOM, no I/O). The browser loads it directly, and a small build script bundles the same file into the n8n Code nodes, so the morning brief and the app can never disagree about priorities.
+- **One logic module, two runtimes.** `js/logic.js` is pure (no DOM, no I/O). The browser loads it directly, and a small build script bundles the same file into the n8n Code nodes, so the automations and the app can never disagree about priorities.
 - **Workflows are generated, not hand-edited.** `automations/build.js` produces the n8n JSON from tested source in `automations/lib/`. The test suite executes the generated workflow code against a fake Supabase, Moodle and Claude.
 - **Extraction is separate from the decision.** An email is first turned into a structured description, by code rules when no API key is configured (the current deployment) or by Claude with a JSON schema. Deterministic code then resolves which class instance is meant, checks it against the real timetable, and either applies the change or queues it for the student's approval.
 - **Works with no backend.** Without Supabase configured, the app runs entirely from a local data file and `localStorage`.
@@ -134,9 +138,7 @@ More diagrams (data model, automation run, email decision flow, planner, CI/CD):
 | --- | --- | --- |
 | Moodle sync | every 30 min, 07:00-22:00 | Reads the Moodle iCal feed, matches each event to a course by its course number, upserts deadlines and alerts on new ones |
 | Email changes | every 30 min, 07:00-22:00 (IMAP) | Extracts cancellations, make-ups, moves and new deadlines; applies confident ones, queues uncertain ones for approval |
-| Morning brief | daily in the morning, weekly on Sunday | Today's classes, top priorities, pace per course, what changed |
 | Calendar sync *(needs a Google token)* | every 30 min, 07:00-22:00 | Reads busy hours only (never titles) from Google Calendar, read-only; the plan then subtracts them from free time. Setup: [docs/CALENDAR_SETUP.he.md](docs/CALENDAR_SETUP.he.md) |
-| Reminders | daily, from 16:00 | Due tomorrow, large submission in 3 days, time to start exam prep, unwatched lecture before tomorrow's tutorial |
 
 Automatic runs are triggered every 30 minutes by Supabase pg_cron, with a GitHub schedule as backup; a repeated run does not create duplicate messages. The email workflow needs a Gmail app password and skips quietly without one. It is configured in the current deployment.
 
@@ -155,7 +157,7 @@ Safety rules for the email workflow: email content is treated as data, never as 
 npm test
 ```
 
-183 tests (86 logic, 68 automations, 4 migrations, 25 UI smoke), no packages to install, run in CI on every push. They cover session counting against a known timetable, grade rules, the planner, iCal parsing in the real Moodle format, email interpretation rules, and end-to-end execution of the generated workflows in a simulated n8n runtime.
+219 tests (113 logic, 72 automations, 4 migrations, 30 UI smoke), no packages to install, run in CI on every push. They cover session counting against a known timetable, grade rules, the planner, iCal parsing in the real Moodle format, email interpretation rules, and end-to-end execution of the generated workflows in a simulated n8n runtime.
 
 The UI smoke tests (`npm run test:ui`, about 10 seconds) open the demo in a headless Chrome or Edge over the DevTools protocol, with the date and time pinned (`?today=` and `?now=`). They check: no console errors, one task plus today's plan, tab switching, that "done" and "seen" are saved in localStorage and never reach the cloud, that an empty semester does not break the page, that grades and settings are saved, and that nothing scrolls sideways at 375px. A failed test saves a screenshot to `test-results/` (CI uploads it as an artifact). Personal data, cloud settings and the network are mocked, so the result is the same on every machine. Set `CHROME_PATH` if no browser is found; locally the test skips without one, in CI it fails.
 
@@ -179,7 +181,7 @@ js/logic.js             pure logic: pace, grades, planner, calendar, merge
 js/app.js               views and event handling
 vendor/fullcalendar/    the calendar library, bundled (MIT)
 data/sample-semester.js demo data
-automations/lib/        Moodle, email, briefs, Supabase helper
+automations/lib/        Moodle, email, calendar, Supabase helper
 automations/build.js    generates automations/workflows/*.json
 automations/run-local.js run one automation without n8n
 supabase/schema.sql     tables and RLS policies

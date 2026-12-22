@@ -634,6 +634,21 @@
     return Math.max(0, Math.min(cap, Math.round((Math.max(0, free) / 60) * 2) / 2));
   }
 
+  /** למה אין זמן פנוי היום: כמה נשאר עד סוף יום הלימודים, וכמה מזה תפוס בשיעורים וביומן. */
+  function noFreeText(sessions, now, dayEnd, busy) {
+    const toMin = (t) => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
+    const end = toMin(dayEnd || "19:30"), from = Math.max(now.getHours() * 60 + now.getMinutes(), 8 * 60);
+    if (from >= end) return "יום הלימודים הסתיים (" + (dayEnd || "19:30") + ").";
+    const hrs = (m) => { const h = Math.round((m / 60) * 2) / 2; return (Number.isInteger(h) ? h : h.toFixed(1)) + " ש׳"; };
+    const classes = sessions.filter((s) => !(s.session && (s.session.recorded || s.session.online))).map((s) => [toMin(s.start), toMin(s.end)]);
+    const cal = (busy || []).map((b) => [toMin(b.start), toMin(b.end)]);
+    const parts = [];
+    const c = busyMinutes(classes, from, end), y = busyMinutes([...classes, ...cal], from, end) - c; // יומן = מה שלא כבר נספר כשיעור
+    if (c) parts.push("שיעורים " + hrs(c));
+    if (y) parts.push("תפוס ביומן " + hrs(y));
+    return "עד " + (dayEnd || "19:30") + " נשארו " + hrs(end - from) + (parts.length ? ", ומתוכן " + parts.join(" ו") : "") + ", ולכן אין חלון פנוי.";
+  }
+
   /** תווית דחיפות קצרה ובולטת לפי הימים שנשארו: באיחור, היום, מחר, עוד יומיים. אחרת null. */
   function dueBadge(daysLeft) {
     if (daysLeft === null || daysLeft === undefined || Number.isNaN(daysLeft)) return null;
@@ -1972,7 +1987,7 @@
   }
 
   const api = {
-    escapeHtml, safeUrl, ATTENDANCE, attendancePrefersRecording, draftMissing, draftReview, buildSemester, freshSemesterState, ALERT_TYPES, timeLeft, agoText, alertModel, sortAlerts,
+    escapeHtml, safeUrl, noFreeText, ATTENDANCE, attendancePrefersRecording, draftMissing, draftReview, buildSemester, freshSemesterState, ALERT_TYPES, timeLeft, agoText, alertModel, sortAlerts,
     DAY_NAMES, SESSION_LABEL, TIERS,
     parseDate, iso, addDays, matchMoodleGrades, matchSubmitted, daysUntil, fmt, fmtLong, startOfWeek, withTime,
     sessionOccurrences, coursePace, paceStatus, seenKey, sessionsOnDate, weekSessions,

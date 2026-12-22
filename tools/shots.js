@@ -21,6 +21,7 @@ const OUT = path.join(__dirname, "..", "docs", "screenshots");
 const SHOTS = [
   { name: "today", query: "theme=light&tab=today" },
   { name: "schedule", query: "theme=light&tab=schedule", height: 1150 },
+  { name: "tasks", query: "theme=light&tab=tasks", height: 1000 },
   { name: "courses", query: "theme=light&tab=courses", height: 900 },
   { name: "course", query: "theme=light&tab=course&course=algo", height: 1000 },
   { name: "grades", query: "theme=light&tab=grades", height: 1000 },

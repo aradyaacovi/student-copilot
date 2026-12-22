@@ -303,7 +303,7 @@ code.uid { display: block; direction: ltr; text-align: left; padding: 8px 12px; 
   .focus-now { padding: 20px 18px 18px; }
   .focus-title { font-size: 1.5rem; }
   .focus-rest { padding: 16px 18px 20px; }
-  .work { padding-bottom: 72px; }
+  .work { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
   .top { padding: 18px 16px 4px; }
   .top h1 { font-size: 1.5rem; }
   main { padding: 12px 16px 24px; }
@@ -674,3 +674,17 @@ h2.g small { font-weight: 400; color: var(--muted); }
 .dd b { display: block; font: 600 1.5rem/1.1 var(--num); letter-spacing: -.5px; }
 .dd span { font-size: .8rem; color: var(--muted); }
 .n .row { gap: 8px; }
+
+/* ---------- טלפון: אזורי מגע ומרווחי מסך (safe area) ---------- */
+@media (max-width: 1080px) {
+  /* מסכים בלי הפאנל הצבעוני: הכותרת לא נכנסת מתחת לשעון ול-Dynamic Island */
+  body:is([data-view=alerts], [data-view=course], [data-view=courses], [data-view=chat]) .top { padding-top: calc(18px + env(safe-area-inset-top)); }
+  /* שורת הסטטוס שקופה (black-translucent) והשעון לבן: ברקע בהיר הוא היה נעלם. פס כהה מאחוריו, רק במכשיר עם חריץ */
+  body::before { content: ""; position: fixed; inset: 0 0 auto 0; height: env(safe-area-inset-top); background: #121019; z-index: 60; pointer-events: none; }
+  /* אזור מגע של 44px בלי לשנות את הפריסה: מרחיבים בלי לשנות גודל נראה */
+  button.chip, button.link, button.tl-check { position: relative; }
+  button.chip::after, button.link::after, button.tl-check::after { content: ""; position: absolute; inset: -13px -6px; }
+  summary { padding-block: 10px; }
+  .tabs-inline button { min-height: 44px; }
+  input:not([type=checkbox], [type=radio], [type=file]), select { min-height: 44px; }
+}
