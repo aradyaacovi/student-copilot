@@ -10,19 +10,12 @@ const os = require("os");
 
 const OUT = path.join(__dirname, "..", "icons");
 const BLUE = "#17151f";
-const YELLOW = "#ffc400";
-const CORAL = "#ff2d6f";
-const INK = "#141a3c";
 
-/** The mark: a cobalt square, a yellow quarter-circle and a coral dot – the hero shapes, in miniature. */
+/** The mark: five rounded bars in the course colours, stepping down on a dark ground. */
+const BARS = ["#ff2d6f", "#6d5bd0", "#1f9e8a", "#f5a524", "#2f54eb"];
 const svg = (bleed) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <rect width="512" height="512" rx="${bleed ? 0 : 112}" fill="${BLUE}"/>
-  <!-- circles centred on the corners: the viewBox clips each to a clean quarter -->
-  <circle cx="0" cy="512" r="226" fill="${YELLOW}"/>
-  <circle cx="404" cy="124" r="78" fill="${CORAL}"/>
-  <g fill="#fff" font-family="Rubik, Arial, sans-serif" font-weight="700" text-anchor="middle">
-    <text x="256" y="330" font-size="188" letter-spacing="-6">SC</text>
-  </g>
+  ${BARS.map((c, i) => `<rect x="${98 + i * 66}" y="${118 + i * 22}" width="52" height="${276 - i * 20}" rx="26" fill="${c}"/>`).join("")}
 </svg>`;
 
 const SIZES = [

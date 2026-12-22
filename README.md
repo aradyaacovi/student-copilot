@@ -1,5 +1,7 @@
 # Student Copilot
 
+![Student Copilot](docs/banner.png)
+
 [![tests](https://github.com/aradyaacovi/student-copilot/actions/workflows/test.yml/badge.svg)](https://github.com/aradyaacovi/student-copilot/actions/workflows/test.yml)
 [![live demo](https://img.shields.io/badge/live-demo-2f54eb)](https://aradyaacovi.github.io/student-copilot/?demo=1)
 [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
