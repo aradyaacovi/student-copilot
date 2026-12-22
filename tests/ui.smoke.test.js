@@ -395,6 +395,27 @@ async function scenarios() {
     noErrors();
   });
 
+  await test("phone with a notch: no view is cut at the top, nor at the sides in landscape", async () => {
+    const probe = `(() => { let top = 1e9, left = 1e9, right = 1e9;
+      for (const e of document.querySelectorAll("body *")) {
+        if (!e.offsetParent && getComputedStyle(e).position !== "fixed") continue;
+        if (!([...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) || ["svg", "INPUT", "BUTTON"].includes(e.tagName))) continue;
+        const r = e.getBoundingClientRect(); if (!r.width || !r.height || r.left < -5) continue;
+        top = Math.min(top, r.top); left = Math.min(left, r.left); right = Math.min(right, innerWidth - r.right);
+      } return JSON.stringify({ top, left, right }); })()`;
+    for (const [w, h, side] of [[390, 844, 0], [844, 390, 47]]) {
+      for (const tab of ["today", "schedule", "tasks", "courses", "grades", "reqs", "summaries", "course", "settings", "newsem", "alerts", "chat"]) {
+        await open(`demo=1&${PIN}&tab=${tab}`, { width: w, height: h, mobile: true });
+        await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 47, bottom: 34, left: side, right: side } });
+        await wait(300);
+        const m = JSON.parse(await evaluate(probe));
+        ok(m.top >= 47, tab + " " + w + "px: content starts at " + m.top + " under the notch");
+        ok(m.left >= side && m.right >= side, tab + " " + w + "px: content cut at the side (" + m.left + "/" + m.right + ")");
+      }
+    }
+    noErrors();
+  });
+
   await test("settings: opens and a changed setting is saved", async () => {
     await open(`${PIN}&tab=settings`);
     ok(await evaluate(`document.getElementById("pageTitle").textContent.length > 0 && document.getElementById("view").innerHTML.length > 200`), "settings view empty");
