@@ -1022,3 +1022,12 @@ test("lookup: ציונים בלי ממוצע ובלי כמה צריך, רק מה
   const text = JSON.stringify(a);
   assert.ok(!/ממוצע|צריך/.test(text), text);
 });
+
+test("isNoise: כותרת סעיף כללית, פורום וערעור מ-Moodle הם רעש; משימה אמיתית והקובץ שלה לא", () => {
+  const m = (title, extra) => ({ source: "moodle", title, ...extra });
+  assert.ok(L.isNoise(m("תרגולים ועבודות בית")));
+  assert.ok(L.isNoise(m("פורום שאלות")));
+  assert.ok(!L.isNoise(m("תרגיל בית 3")));
+  assert.ok(!L.isNoise(m("עבודת בית 2")));
+  assert.ok(!L.isNoise({ title: "תרגולים ועבודות בית" }));
+});

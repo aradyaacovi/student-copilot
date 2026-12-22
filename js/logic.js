@@ -1182,6 +1182,10 @@
 
   // פריטים מ-Moodle שאינם מטלות: פורום, תיבת ערעור, הודעת "פרסום" של תרגיל
   const NOT_ASSIGNMENT = /פורום|ערעור|פרסום|forum|appeal/i;
+  // כותרת כללית של סעיף ב-Moodle ("תרגולים ועבודות בית") אינה משימה
+  const SECTION_TITLE = /^(תרגולים|תרגילים|עבודות|מטלות|הגשות)( ו(תרגולים|תרגילים|עבודות|מטלות|הגשות))*( בית)?$|^תרגולים ועבודות בית$/;
+  /** פריט שהגיע ממקור חיצוני (Moodle) ואינו משימה: פורום, ערעור, פרסום או כותרת סעיף. פריט מהקובץ שלה אינו נחשב. */
+  const isNoise = (d) => !!(d && d.source && (NOT_ASSIGNMENT.test(d.title || "") || SECTION_TITLE.test(cleanTitle(d.title))));
 
   /** אותה מטלה פעמיים מ-Moodle: אותו קורס ושם, במרחק של עד 3 ימים. נשארת המוקדמת. */
   function dropRepeats(list) {
@@ -1198,7 +1202,7 @@
   /** כל הגשה ומשימה אישית פעם אחת, לפי תאריך. בוחנים, מבחנים ומועד ב' אינם מטלות. סדר תצוגה בלבד, לא תעדוף. */
   function assignments(deadlines, tasks, st, todayIso) {
     const list = [
-      ...dropRepeats((deadlines || []).filter((d) => !d.moedB && d.kind !== "exam" && d.kind !== "quiz" && !(d.source && NOT_ASSIGNMENT.test(d.title || "")))),
+      ...dropRepeats((deadlines || []).filter((d) => !d.moedB && d.kind !== "exam" && d.kind !== "quiz" && !isNoise(d))),
       ...(tasks || []).map((t) => ({ ...t, custom: true })),
     ];
     return list.map((x) => ({ ...x, status: assignmentStatus(x, st), group: assignmentGroup(x, todayIso) }))
@@ -1821,7 +1825,7 @@
     sessionOccurrences, coursePace, paceStatus, seenKey, sessionsOnDate, weekSessions,
     courseGrade, courseStatus, neededExam, averages, prioritize, examPrepDays, buildIcs,
     weekLoad, semesterWeek, REVIEW_STEPS, dueReviews, layoutLanes,
-    deadlineId, nextSessionAfter, applyRemote, isLight, resetReviewsOnce, assignmentStatus, assignmentGroup, assignments, projects, matchItemGrades, itemGradeKey, calendarWindow, attendedSessions,
+    deadlineId, nextSessionAfter, applyRemote, isLight, resetReviewsOnce, assignmentStatus, assignmentGroup, assignments, isNoise, projects, matchItemGrades, itemGradeKey, calendarWindow, attendedSessions,
     estimateEffort, paceMultiplier, paceMultipliers, effortSample, effortChoices, addEffortSample, PACE_LIMITS, missingWeights, withMissingWeightItems, learningStatus, buildPlan, freeHoursToday, busyMinutes, catchupItems,
     syncHealth, activeHoursBetween, calendarAgeText, SYNC_LABEL, calendarBusyForDay, dropSessionEchoes, shownBusy, busyFromRow, courseOfTitle, replacedSessions, shownTitled, sessionKey, suggestWeek, gcalLink, pickQuestion, questionOf, answerQuestion, postponeQuestion, assignSlots, applyPlanned, freeWindows, blockKey, blockEventId, writeWindow, plannedBlocks, dropCancelledBlocks, desiredBlocks, canWriteBlocks, diffBlockEvents, movedReserved, wallClock, hhmm, adherence, dueBadge,
     exportRows, toCsv, semesterWeekOf,
