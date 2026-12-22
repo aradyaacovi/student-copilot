@@ -347,6 +347,17 @@ async function scenarios() {
     noErrors();
   });
 
+  await test("course page: open before done by date, no weight field per row, received grade on the row", async () => {
+    const seed = JSON.stringify({ moodle: { at: null, grades: {}, items: { "econ|עבודה מסכמת הצעה": 88 } } });
+    await open(`${PIN}&tab=courses`, { seed });
+    ok(await click("#view [data-course='econ']"), "no econ card");
+    ok(await evaluate(`!document.querySelector(".dash-row [data-weight]") || !!document.querySelector("details.fold [data-weight]")`), "weight field still inline in a row");
+    ok(await evaluate(`!document.querySelector("li.dash-row [data-weight]")`), "weight input inside a row");
+    ok(await evaluate(`!!document.querySelector(".item-grade")`), "received grade not shown on the row");
+    ok(await evaluate(`(() => { const r = [...document.querySelectorAll("#view ul.clean > li.dash-row")]; const open = r.findIndex((x) => x.classList.contains("done")); return open === -1 || r.slice(open).every((x) => x.classList.contains("done")); })()`), "done rows are mixed with open ones");
+    noErrors();
+  });
+
   await test("settings: opens and a changed setting is saved", async () => {
     await open(`${PIN}&tab=settings`);
     ok(await evaluate(`document.getElementById("pageTitle").textContent.length > 0 && document.getElementById("view").innerHTML.length > 200`), "settings view empty");
@@ -391,7 +402,7 @@ async function scenarios() {
     await open(PIN, { seed: data });
     ok(await evaluate(`(() => { const i = document.querySelector("[data-weight$='|x|עבודה']"); if (!i) return false; i.value = "15"; i.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`), "no weight input");
     await until(async () => { const v = await stored(); return v && v.weights && Object.values(v.weights)[0] === 15; }, "weight saved");
-    ok(await evaluate(`document.querySelector("[data-weight$='|x|עבודה']").value === "15"`), "weight not shown after render");
+    ok(await evaluate(`document.body.innerText.includes("15%")`), "weight not shown after render");
     noErrors();
   });
 
