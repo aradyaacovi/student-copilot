@@ -1104,6 +1104,9 @@ test("התראות: זמן שנשאר, סיווג, מיון והסתרת תדר�
   assert.equal(L.alertModel(mk({ dedupe_key: "mail-dl-r9-0" }), ctx).due, "2026-12-30");
   assert.equal(L.alertModel(mk({ dedupe_key: "mail-ch-abc" }), ctx).type, "classchange");
   assert.equal(L.alertModel(mk({ dedupe_key: "syncfail|1-moodle-sync|2026-12-21" }), ctx).type, "system");
+  const mc = L.alertModel(mk({ dedupe_key: "mail-unknown-r1-0", title: "מייל לבירור – לא זוהה קורס", body: "סיכום\n\nרכז@bgu.ac.il · שינוי מועד הגשה" }), ctx);
+  assert.deepEqual([mc.type, mc.sender, mc.subject], ["mailcheck", "רכז@bgu.ac.il", "שינוי מועד הגשה"]);
+  assert.equal(L.alertModel(mk({ dedupe_key: "mail-unknown-r1-0", body: "בלי שורת מקור" }), ctx).subject, "");
   // סוג שלא מוכר לא נעלם: מופיע בלידיעה כמו שהוא
   const unk = L.alertModel(mk({ dedupe_key: "something-new", title: "דבר חדש" }), ctx);
   assert.deepEqual([unk.type, unk.group, unk.title], ["other", "info", "דבר חדש"]);

@@ -306,7 +306,7 @@
   }
 
   // ---------- מרכז ההתראות: חמישה סוגים, אייקון לכל סוג, בלוק דדליין ----------
-  const ALERT_ICON = { approve: "question", slot: "clock", newtask: "doc", datechange: "swap", classchange: "swap", system: "alert", other: "alert" };
+  const ALERT_ICON = { mailcheck: "doc", approve: "question", slot: "clock", newtask: "doc", datechange: "swap", classchange: "swap", system: "alert", other: "alert" };
   const badSync = () => { const h = L.syncHealth(remote.sync, now); return cloud.user && (h.status === "stale" || h.status === "failing") ? h.text : ""; };
   const reviewIds = () => new Set((remote.review || []).map((r) => r.id));
   const sameTask = (a, b) => a.courseId === b.courseId && a.due === b.due && !!a.title && !!b.title && (a.title.includes(b.title) || b.title.includes(a.title));
@@ -336,8 +336,8 @@
   }
 
   // משימה חדשה מהאפליקציה: "שבצי" מציע בלוק לפני המועד, "ראיתי" סוגר
-  function newTaskCard(item) {
-    const days = weekSuggestions([item], true, true).filter((d) => d.items.length);
+  function newTaskCard(item, sugg) {
+    const days = sugg.map((d) => ({ ...d, items: d.items.filter((x) => x.id === item.id) })).filter((d) => d.items.length);
     const day = days[(slotPick[item.id] || 0) % (days.length || 1)];
     const slot = day && day.items[0];
     const actions = (slot ? planButton(slot, day.date, "שבצי") : "") + (days.length > 1 ? `<button class="btn sm ghost" data-otherslot="${esc(item.id)}">זמן אחר</button>` : "") + `<button class="btn ghost sm" data-known="${esc(item.id)}">ראיתי</button>`;
@@ -348,9 +348,11 @@
 
   function viewAlerts() {
     const fresh = freshItems(), list = inboxAlerts(fresh);
-    const cards = L.sortAlerts(list.filter((x) => x.type !== "system"));
+    const mails = list.filter((x) => x.type === "mailcheck");
+    const cards = L.sortAlerts(list.filter((x) => x.type !== "system" && x.type !== "mailcheck"));
     const decide = cards.filter((x) => x.group === "decide"), info = cards.filter((x) => x.group !== "decide");
-    const freshCards = fresh.map(newTaskCard);
+    const sugg = fresh.length ? weekSuggestions(fresh, true, true) : []; // הכול יחד, כדי שכל מטלה תקבל חלון אחר
+    const freshCards = fresh.map((it) => newTaskCard(it, sugg));
     const act = (x) => x.type === "approve"
       ? `<button class="btn sm" data-cloud="approve" data-id="${x.refId}">אשרי</button><button class="btn ghost sm" data-cloud="reject" data-id="${x.refId}">לא</button>`
       : `<button class="btn ghost sm" data-seenmsg="${esc(x.msgId)}">ראיתי</button>`;
@@ -362,7 +364,8 @@
       <div class="row" style="gap:10px">${cloud.user ? `<button class="link small" data-cloud="refresh">רענון</button>` : ""}<span class="spacer"></span>${info.length ? `<button class="link small" data-cloud="readAll">סימון הכול כנקרא</button>` : ""}</div>
       ${decide.length ? `<h2 class="g">דורש החלטה <small>${decide.length}</small></h2>${decide.map((x) => alertCard(x, act(x))).join("")}` : ""}
       ${infoCount ? `<h2 class="g">לידיעה <small>${infoCount}</small></h2>${freshCards.join("")}${info.map((x) => alertCard(x, act(x))).join("")}` : ""}
-      ${total ? "" : `<div class="card empty">אין התראות. משימה או עדכון חדשים יופיעו כאן.</div>`}
+      ${mails.length ? `<details class="fold"><summary>${icon("doc")} מיילים לבירור <span class="muted small">${mails.length}</span></summary>${mails.map((x) => `<div class="ns-q"><label><b>${esc(x.subject || "מייל בלי נושא ידוע")}</b>${x.sender ? ` <span class="muted small">${esc(x.sender)}</span>` : ""}</label><button class="btn ghost sm" data-seenmsg="${esc(x.msgId)}">ראיתי</button></div>`).join("")}</details>` : ""}
+      ${total || mails.length ? "" : `<div class="card empty">אין התראות. משימה או עדכון חדשים יופיעו כאן.</div>`}
       ${sysCount ? `<details class="fold"><summary>מערכת <span class="muted small">${sysCount}</span></summary>${warn ? `<p class="warn small" style="margin:0 0 6px">${icon("alert")} ${esc(warn)}</p>` : ""}${system.map((x) => `<p class="small muted" style="margin:0 0 6px"><b>${esc(x.title)}</b> ${esc(x.body)} <button class="link small" data-seenmsg="${esc(x.msgId)}">ראיתי</button></p>`).join("")}</details>` : ""}
       ${askPermission ? `<button class="link small" data-notify>להפעיל התראות במכשיר</button>` : ""}
     </div>`;

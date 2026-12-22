@@ -418,6 +418,19 @@ async function scenarios() {
     noErrors();
   });
 
+  await test("new-task suggestions differ from each other and never start before 09:00", async () => {
+    await open(`demo=1&${PIN}&tab=tasks`);
+    for (const t of ["משימה א", "משימה ב", "משימה ג"]) {
+      await evaluate(`(() => { const f = document.getElementById("addTask"); f.title.value = "${t}"; f.requestSubmit(); return true; })()`);
+    }
+    await click("#bell");
+    await until(() => evaluate(`document.querySelectorAll(".new-task [data-planlink]").length === 3`), "three suggestions");
+    const slots = JSON.parse(await evaluate(`JSON.stringify([...document.querySelectorAll(".new-task [data-planlink]")].map((a) => a.dataset.date + " " + a.dataset.start))`));
+    ok(new Set(slots).size === 3, "same window offered twice: " + slots.join(" | "));
+    ok(slots.every((x) => x.slice(11) >= "09:00"), "suggestion before 09:00: " + slots.join(" | "));
+    noErrors();
+  });
+
   await test("course page: dashboard tabs work and a group member is saved", async () => {
     await open(`${PIN}&tab=course`);
     ok(await evaluate(`document.querySelectorAll(".course-dash .ring").length === 3`), "rings missing");
