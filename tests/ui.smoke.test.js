@@ -354,6 +354,7 @@ async function scenarios() {
     ok(await evaluate(`!document.querySelector(".dash-row [data-weight]") || !!document.querySelector("details.fold [data-weight]")`), "weight field still inline in a row");
     ok(await evaluate(`!document.querySelector("li.dash-row [data-weight]")`), "weight input inside a row");
     ok(await evaluate(`!!document.querySelector(".item-grade")`), "received grade not shown on the row");
+    ok(await evaluate(`!/—/.test(document.querySelector(".dash-tabs").innerText)`), "dash in the course tiles");
     ok(await evaluate(`![...document.querySelectorAll("#view > ul.clean > li.dash-row.done, #view .course-dash > ul.clean > li.dash-row.done")].length`), "done rows are mixed with open ones");
     noErrors();
   });
