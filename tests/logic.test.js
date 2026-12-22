@@ -1023,6 +1023,31 @@ test("lookup: ציונים בלי ממוצע ובלי כמה צריך, רק מה
   assert.ok(!/ממוצע|צריך/.test(text), text);
 });
 
+test("יומן: אירוע בכותרת לא מזוהה לא מחזיק שיעור, וכפילות הרצאה בהזזה קטנה מוסתרת", () => {
+  const w = { from: "2026-12-20", to: "2027-01-05" };
+  const cls = [{ course: { id: "e", short: "חשמל", name: "מבוא לחשמל" }, start: "10:00", end: "12:00" }];
+  const ev = (extra) => ({ date: "2026-12-22", start: "10:00", end: "12:00", ...extra });
+  assert.equal(L.attendedSessions(cls, "2026-12-22", [ev({ title: "גורמי אנוש", courseId: null })], w).length, 0);
+  assert.equal(L.attendedSessions(cls, "2026-12-22", [ev({ title: "גורמי אנוש", courseId: "h" })], w).length, 0);
+  assert.equal(L.attendedSessions(cls, "2026-12-22", [ev({ title: "תרגול חשמל", courseId: null })], w).length, 1);
+  assert.equal(L.attendedSessions(cls, "2026-12-22", [ev({})], w).length, 1);
+  const shown = (e) => L.shownTitled([e], [{ ...cls[0], date: "2026-12-22" }]).length;
+  assert.equal(shown({ ...ev({ start: "10:30", end: "12:20" }), title: "הרצאה 5", courseId: "e" }), 0);
+  assert.equal(shown({ ...ev({ start: "13:00", end: "14:00" }), title: "הרצאה 5", courseId: "e" }), 1);
+  const long = L.shownTitled([{ date: "2026-12-22", start: "12:00", end: "18:00", title: "חשמל – סיכום חומר", courseId: "e" }], [{ ...cls[0], start: "14:00", end: "15:00", date: "2026-12-22" }]);
+  assert.equal(long.length, 1, "long study block is not a duplicate of a one-hour class");
+});
+
+test("paceStatus: סדנה בנוכחות נשארת בספירה אבל לא מאחור ולא מוצעת, ומוקלטת כן", () => {
+  const sem = { start: "2026-11-01", end: "2027-01-31" };
+  const mk = (extra) => ({ id: "w", sessions: [{ type: "workshop", day: 1, start: "10:00", end: "12:00", from: "2026-11-01", ...extra }] });
+  const now = new Date(2026, 11, 22, 18, 0);
+  const att = L.paceStatus(mk({}), sem, now, {});
+  assert.equal(att.behind, 0);
+  assert.ok(att.items.length > 0 && att.items.every((i) => i.attendance && !i.urgent), "attendance stays in the count");
+  assert.ok(L.paceStatus(mk({ recorded: true }), sem, now, {}).behind > 0);
+});
+
 test("isNoise: כותרת סעיף כללית, פורום וערעור מ-Moodle הם רעש; משימה אמיתית והקובץ שלה לא", () => {
   const m = (title, extra) => ({ source: "moodle", title, ...extra });
   assert.ok(L.isNoise(m("תרגולים ועבודות בית")));

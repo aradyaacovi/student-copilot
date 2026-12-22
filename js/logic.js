@@ -147,16 +147,19 @@
     let behind = 0;
     for (const type of Object.keys(pace)) {
       for (const o of pace[type].held) {
+        // סדנה בנוכחות נשארת בספירת "מפגשים שראית", אבל אין בה מה לצפות: לא "מאחור", לא דחוף ולא מוצעת
+        const attendance = type === "workshop" && !o.recorded && !o.online;
         const key = seenKey(course.id, type, o.n);
         const isSeen = !!(seen && seen[key]);
         const age = -daysUntil(o.date, now);
         const nextTut = pace.tutorial && pace.tutorial.next;
         const blocksTutorial = type === "lecture" && nextTut && !isSeen && daysUntil(nextTut.date, now) <= 3;
-        if (!isSeen) behind++;
+        if (!isSeen && !attendance) behind++;
         items.push({
           key, type, n: o.n, date: o.date, seen: isSeen, age, extra: o.extra,
           label: `${SESSION_LABEL[type] || type} ${o.n}`,
-          urgent: !isSeen && (age > 7 || blocksTutorial),
+          urgent: !attendance && !isSeen && (age > 7 || blocksTutorial),
+          attendance,
           recorded: o.recorded,
         });
       }
@@ -845,7 +848,10 @@
 
   /** אירועים עם כותרת שמוצגים: בלי אלה שהם בעצם שיעור שכבר מוצג (אותו קורס, אותן שעות). */
   function shownTitled(events, sessions) {
-    return (events || []).filter((e) => NEVER_A_SESSION.test(e.title) || shownBusy([e], sessions.filter((s) => s.course.id === e.courseId)).length);
+    // כפילות = אותו קורס ואותן שעות (עד רבע שעה), או חפיפה של חצי מהשיעור באירוע שאורכו עד כפול ממנו. בלוק לימוד ארוך אינו כפילות
+    const dup = (e) => sessions.some((s) => s.course.id === e.courseId && ((Math.abs(hmMin(e.start) - hmMin(s.start)) <= 15 && Math.abs(hmMin(e.end) - hmMin(s.end)) <= 15)
+      || (hmMin(e.end) - hmMin(e.start) <= 2 * (hmMin(s.end) - hmMin(s.start)) && Math.min(hmMin(e.end), hmMin(s.end)) - Math.max(hmMin(e.start), hmMin(s.start)) >= (hmMin(s.end) - hmMin(s.start)) / 2)));
+    return (events || []).filter((e) => NEVER_A_SESSION.test(e.title) || !dup(e));
   }
 
   /**
@@ -1050,7 +1056,7 @@
     for (const c of courses) {
       const p = paceStatus(c, semester, now, seen);
       const nextTut = p.pace.tutorial && p.pace.tutorial.next;
-      for (const it of p.items.filter((x) => !x.seen)) {
+      for (const it of p.items.filter((x) => !x.seen && !x.attendance)) {
         const base = { id: "pace|" + it.key, paceKey: it.key, kind: "catchup", sessionType: it.type, courseId: c.id, title: `${it.label} (${fmt(it.date)})`, sessionDate: it.date };
         if (it.age <= 7) {
           const due = it.type === "lecture" && nextTut ? nextTut.date : iso(addDays(parseDate(it.date), 7));
@@ -1230,6 +1236,8 @@
     const near = (a, b) => Math.abs(hmMin(a) - hmMin(b)) <= 15;
     return sessions.filter((s) => today.some((e) => {
       if (e.courseId && e.courseId !== s.course.id) return false;
+      // אירוע עם כותרת שלא זוהה כקורס שלי: מחזיק את השיעור רק אם הכותרת מזכירה אותו
+      if (e.title && !e.courseId && !normName(e.title).includes(normName(s.course.short || s.course.name))) return false;
       if (near(e.start, s.start) && near(e.end, s.end)) return true;
       return !!e.courseId && Math.min(hmMin(e.end), hmMin(s.end)) - Math.max(hmMin(e.start), hmMin(s.start)) >= (hmMin(s.end) - hmMin(s.start)) / 2;
     }));
@@ -1760,7 +1768,7 @@
     }
 
     if (has(/להשלים|לא ראיתי|פספסתי|פיגור|מאחור/)) {
-      const lines = list.map((c) => ({ c, open: paceStatus(c, ctx.semester, now, ctx.seen).items.filter((i) => !i.seen) })).filter((x) => x.open.length)
+      const lines = list.map((c) => ({ c, open: paceStatus(c, ctx.semester, now, ctx.seen).items.filter((i) => !i.seen && !i.attendance) })).filter((x) => x.open.length)
         .map((x) => (course ? "" : (x.c.short || x.c.name) + ": ") + x.open.map((i) => i.label).join(", "));
       return reply(lines.length ? "מה שנשאר להשלים" : "אין מה להשלים, הכול מסומן כנצפה", lines);
     }
