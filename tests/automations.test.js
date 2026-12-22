@@ -6,7 +6,6 @@ const path = require("path");
 const L = require("../js/logic.js");
 const Moodle = require("../automations/lib/moodle.js");
 const Email = require("../automations/lib/email.js");
-const Briefs = require("../automations/lib/briefs.js");
 global.window = {};
 require("../data/sample-semester.js");
 const DATA = window.SAMPLE_DATA;
@@ -205,15 +204,6 @@ test("applyRemote: ביטול מהענן מוריד מפגש, אירוע מהמ�
   assert.ok(d.courses[0].sessions[0].cancelled.includes("2026-11-22"));
   assert.ok(!(DATA.courses[0].sessions[0].cancelled || []).includes("2026-11-22")); // המקור לא השתנה
 });
-test("תדריכים ותזכורות", () => {
-  const ctx = { data: DATA, base: DATA, state: {}, events: [], changes: [] };
-  const now = new Date(2026, 10, 19, 7, 23);
-  assert.match(Briefs.dailyBrief(ctx, L, now).body, /הכי דחוף/);
-  assert.match(Briefs.weeklyBrief(ctx, L, now).body, /תרגיל בית 3/);
-  const rem = Briefs.reminders(ctx, L, now);
-  assert.ok(rem.some((r) => r.title.startsWith("מחר:"))); // ההגשה ב-20.11
-});
-
 // ---------- הרצת ה-workflows עצמם בסביבת n8n מדומה ----------
 function runWorkflow(file, { inputs = [], claude, noKey, extraEnv = {}, google, no0005, no0006 } = {}) {
   const wf = JSON.parse(fs.readFileSync(path.join(__dirname, "../automations/workflows", file), "utf8"));
@@ -323,10 +313,6 @@ test("remove: דורש תנאי כדי שלא יימחקו כל השורות", (
   const supa = makeSupa(async () => [], "https://x.supabase.co", "k");
   assert.throws(() => supa.remove("calendar_busy", ""), /דורש תנאי/);
 });
-test("workflow תדריך ותזכורות רצים", async () => {
-  assert.ok((await runWorkflow("3-briefs.json")).db.inbox.some((m) => m.kind === "brief"));
-  await runWorkflow("4-reminders.json");
-});
 test("קבצי ה-workflow תקינים: כל חיבור מצביע על node קיים", () => {
   for (const f of fs.readdirSync(path.join(__dirname, "../automations/workflows"))) {
     const wf = JSON.parse(fs.readFileSync(path.join(__dirname, "../automations/workflows", f), "utf8"));
@@ -349,7 +335,7 @@ test("הגדרות: קובץ .env נקרא, ומשתני סביבה גוברים
 
 test("הגדרות: בענן אין קובץ, ומשתנה ריק לא דורס ערך קיים", () => {
   const cloud = Env.loadEnv("", { SUPABASE_URL: "https://x", SUPABASE_SERVICE_KEY: "k", USER_ID: "u" });
-  assert.deepEqual(Env.missingKeys(cloud, "3-briefs"), []);
+  assert.deepEqual(Env.missingKeys(cloud, "upload"), []);
   const kept = Env.loadEnv("USER_ID=file", { USER_ID: "  " });
   assert.equal(kept.USER_ID, "file");
 });
@@ -364,9 +350,9 @@ test("הגדרות: הדבקה עם רווחים, מירכאות או קידומ
   const env = Env.loadEnv("", { SUPABASE_URL: " \"https://abc.supabase.co/\"\n", SUPABASE_SERVICE_KEY: "SUPABASE_SERVICE_KEY=k1 \n", USER_ID: "12345678-1234-1234-1234-123456789012\n" });
   assert.equal(env.SUPABASE_URL, "https://abc.supabase.co");
   assert.equal(env.SUPABASE_SERVICE_KEY, "k1");
-  assert.deepEqual(Env.invalidKeys(env, "3-briefs"), []);
+  assert.deepEqual(Env.invalidKeys(env, "upload"), []);
   const bad = Env.loadEnv("", { SUPABASE_URL: "abc.supabase.co", SUPABASE_SERVICE_KEY: "secret-value", USER_ID: "short" });
-  assert.deepEqual(Env.invalidKeys(bad, "3-briefs"), ["SUPABASE_URL", "USER_ID"]);
+  assert.deepEqual(Env.invalidKeys(bad, "upload"), ["SUPABASE_URL", "USER_ID"]);
 });
 
 test("מייל: קורא רק מיילים שלא טופלו, ומסמן תווית רק אחרי הצלחה", async () => {
@@ -565,13 +551,13 @@ test("דופק: אישור Google שפג מגיע לאפליקציה כאזהר�
 test("דופק: כשל ברישום עצמו לא זורק ולא מסתיר את השגיאה המקורית", async () => {
   const { recordRun } = require("../automations/lib/common.js");
   const supa = { select: async () => { throw new Error("down"); }, upsert: async () => { throw new Error("down"); } };
-  assert.equal(await recordRun(supa, "u1", "3-briefs", "boom", new Date(), {}), false);
+  assert.equal(await recordRun(supa, "u1", "1-moodle-sync", "boom", new Date(), {}), false);
 });
 const secretsIn = (text) => [...new Set([...text.matchAll(/secrets\.([A-Z_]+)/g)].map((m) => m[1]))].sort();
 test("workflow מתוזמן: כל אוטומציה ב-job משלה, כשל באחת לא עוצר את האחרות", () => {
   const y = fs.readFileSync(path.join(__dirname, "../.github/workflows/automations.yml"), "utf8");
   const jobs = splitJobs(y);
-  for (const k of ["moodle", "email", "briefs", "reminders", "calendar"]) {
+  for (const k of ["moodle", "email", "calendar"]) {
     assert.ok(jobs[k], k);
     assert.ok(/needs: decide\n/.test(jobs[k]), k + " תלוי רק בשלב ההחלטה");
   }
@@ -584,7 +570,6 @@ test("workflow מתוזמן: כל job מקבל רק את הסודות שהוא �
   const allowed = {
     moodle: [...S, "MOODLE_ICS_URL"],
     email: [...S, "GMAIL_ADDRESS", "GMAIL_APP_PASSWORD", "ANTHROPIC_API_KEY"],
-    briefs: S, reminders: S,
     calendar: [...S, "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REFRESH_TOKEN"],
     calendarwrite: [...S, "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_WRITE_REFRESH_TOKEN", "GOOGLE_WRITE_CALENDAR_ID"],
   };
@@ -614,7 +599,6 @@ test("workflow מתוזמן: כל job מקבל רק את הסודות שהוא �
   const allowed = {
     moodle: [...S, "MOODLE_ICS_URL"],
     email: [...S, "GMAIL_ADDRESS", "GMAIL_APP_PASSWORD", "ANTHROPIC_API_KEY"],
-    briefs: S, reminders: S,
     calendar: [...S, "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REFRESH_TOKEN"],
     calendarwrite: [...S, "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_WRITE_REFRESH_TOKEN", "GOOGLE_WRITE_CALENDAR_ID"],
   };
@@ -863,7 +847,7 @@ test("מזהה היומן לא מגיע ללוג, ואסימון הכתיבה ל
 test("בלי מיגרציה 0005 שאר האוטומציות רצות כרגיל", async () => {
   const claude = { stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({ relevant: false, summary: "", items: [] }) }] };
   const google = { token: { access_token: "t" }, events: { items: [] } };
-  for (const file of ["1-moodle-sync", "2-email-changes", "3-briefs", "4-reminders", "5-calendar-sync"]) {
+  for (const file of ["1-moodle-sync", "2-email-changes", "5-calendar-sync"]) {
     const { calls } = await runWorkflow(file + ".json", { no0005: true, claude, google, extraEnv: GENV, inputs: [] });
     assert.ok(!calls.some((c) => /accepted_blocks|block_events/.test(c.url)), file);
   }

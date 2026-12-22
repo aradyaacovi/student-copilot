@@ -66,6 +66,7 @@
    "sun": "<circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6 19 19M19 5l-1.4 1.4M6.4 17.6 5 19\"/>",
    "moon": "<path d=\"M20 14.5A8 8 0 0 1 9.500 4a8 8 0 1 0 10.500 10.500Z\"/>",
    "calendar": "<rect x=\"3\" y=\"5\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M3 10h18M8 3v4M16 3v4\"/>",
+   "swap": "<path d=\"M5 9h13l-3-3M19 15H6l3 3\"/>",
    "clock": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7v5l3 2\"/>",
    "alert": "<path d=\"M12 3 2 20h20L12 3ZM12 10v4M12 17v.01\"/>",
    "question": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M9.5 9a2.500 2.500 0 1 1 3.500 2.300c-.7.300-1 .900-1 1.700M12 17v.01\"/>",
@@ -290,7 +291,7 @@
     } else if (a === "refresh") {
       await cloudPull(); render(); toast("עודכן מהענן ✓");
     } else if (a === "readAll") {
-      const ids = remote.inbox.filter((m) => !m.read).map((m) => m.id);
+      const ids = remote.inbox.filter((m) => !m.read && m.kind !== "review").map((m) => m.id);
       if (ids.length) await c.from("inbox").update({ read: true }).in("id", ids);
       remote.inbox.forEach((m) => (m.read = true)); render();
     } else if (a === "approve" || a === "reject") {
@@ -302,36 +303,65 @@
     }
   }
 
-  const inboxIcon = { brief: icon("sun"), weekly: icon("calendar"), reminder: icon("clock"), alert: icon("alert"), review: icon("question") };
-  const msgTime = (m) => new Date(m.created_at).toLocaleString("he-IL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
-  const KIND_LABEL = { brief: "תדריכים", weekly: "סיכומים שבועיים", reminder: "תזכורות", alert: "התראות מהמייל ומהמודל", review: "שינויים לבדיקה" };
+  // ---------- מרכז ההתראות: חמישה סוגים, אייקון לכל סוג, בלוק דדליין ----------
+  const ALERT_ICON = { approve: "question", slot: "clock", newtask: "doc", datechange: "swap", classchange: "swap", system: "alert", other: "alert" };
   const badSync = () => { const h = L.syncHealth(remote.sync, now); return cloud.user && (h.status === "stale" || h.status === "failing") ? h.text : ""; };
   const reviewIds = () => new Set((remote.review || []).map((r) => r.id));
-  const alertCount = (fresh) => fresh.length + remote.inbox.filter((m) => !m.read).length + (badSync() ? 1 : 0);
+  const sameTask = (a, b) => a.courseId === b.courseId && a.due === b.due && !!a.title && !!b.title && (a.title.includes(b.title) || b.title.includes(a.title));
 
-  const msgRow = (m, decide) => `<details class="msg ${m.read ? "" : "unread"}" data-msg="${esc(m.id)}">
-      <summary>${inboxIcon[m.kind] || "•"} <b>${esc(m.title)}</b> <span class="muted small">${msgTime(m)}</span></summary>
-      <div class="msg-body">${esc(m.body)}</div>
-      ${decide ? `<div class="row"><button class="btn" data-cloud="approve" data-id="${m.ref_id}">לאשר ולעדכן את הלו״ז</button><button class="btn ghost" data-cloud="reject" data-id="${m.ref_id}">לא נכון</button></div>` : ""}
-    </details>`;
+  // שורות inbox כהתראות: בלי תדריכים ותזכורות (גם ישנים); לאישור רק מה שעדיין מחכה; לידיעה רק מה שעוד לא סומן "ראיתי"
+  function inboxAlerts(fresh) {
+    const ctx = { events: remote.events, review: remote.review }, pending = reviewIds();
+    return remote.inbox.map((m) => L.alertModel(m, ctx)).filter((x) => x && (x.type === "approve" ? pending.has(x.refId) : !x.read))
+      .filter((x) => !(x.type === "newtask" && fresh.some((f) => sameTask(x, { courseId: f.courseId, due: f.due, title: f.title }))));
+  }
+  const alertCount = (fresh) => fresh.length + inboxAlerts(fresh).filter((x) => x.type !== "system").length + inboxAlerts(fresh).filter((x) => x.type === "system").length + (badSync() ? 1 : 0);
 
-  // מרכז ההתראות: קודם מה שמחכה להחלטה, אחר כך עדכונים (שלושה ומעלה מאותו סוג מקובצים)
+  function deadlineBlock(a) {
+    if (!a.due) return "";
+    const left = L.timeLeft(a.due, a.time, now), day = L.DAY_NAMES[L.parseDate(a.due).getDay()];
+    const tag = left.tone === "later" ? `<span class="muted small">${left.text}</span>` : `<span class="badge ${left.tone === "late" ? "now" : "soon"}">${left.text}</span>`;
+    return `<div class="dl"><div class="dd"><b dir="ltr">${L.fmt(a.due)}${a.time ? " · " + esc(a.time) : ""}</b><span>יום ${day}</span></div>${tag}</div>`;
+  }
+
+  function alertCard(a, actions) {
+    const color = a.courseId ? ccolor(a.courseId) : "#94a3b8";
+    return `<div class="card n" style="${paint(esc(color))}">
+      <div class="nh"><span class="row" style="gap:8px;flex-wrap:nowrap"><span class="nic">${icon(ALERT_ICON[a.type] || "alert")}</span><b class="small">${esc(a.label)}</b>${a.courseId ? `<span class="muted small">${esc(cname(a.courseId))}</span>` : ""}</span><span class="muted small">${a.created ? L.agoText(a.created, now) : ""}</span></div>
+      <div class="nt">${esc(a.title)}</div>${deadlineBlock(a)}
+      ${a.body && !a.fresh ? `<details class="small muted"><summary>פרטים</summary><div class="msg-body">${esc(a.body)}</div></details>` : ""}
+      <div class="row">${actions}</div></div>`;
+  }
+
+  // משימה חדשה מהאפליקציה: "שבצי" מציע בלוק לפני המועד, "ראיתי" סוגר
+  function newTaskCard(item) {
+    const days = weekSuggestions([item], true, true).filter((d) => d.items.length);
+    const day = days[(slotPick[item.id] || 0) % (days.length || 1)];
+    const slot = day && day.items[0];
+    const actions = (slot ? planButton(slot, day.date, "שבצי") : "") + (days.length > 1 ? `<button class="btn sm ghost" data-otherslot="${esc(item.id)}">זמן אחר</button>` : "") + `<button class="btn ghost sm" data-known="${esc(item.id)}">ראיתי</button>`;
+    const a = { type: "newtask", label: L.ALERT_TYPES.newtask.label, title: item.title, courseId: item.courseId, due: item.due, time: item.time, fresh: true };
+    const note = slot ? `<p class="small muted">מוצע: ${L.fmtLong(day.date)} <bdi dir="ltr">${slot.start}–${slot.end}</bdi></p>` : `<p class="small muted">לא נמצא חלון פנוי השבוע.</p>`;
+    return alertCard(a, actions).replace('<div class="card n', '<div class="card n new-task').replace('<div class="row">', note + '<div class="row">');
+  }
+
   function viewAlerts() {
-    const fresh = freshItems(), pending = reviewIds();
-    const decide = remote.inbox.filter((m) => m.kind === "review" && pending.has(m.ref_id));
-    const rest = remote.inbox.filter((m) => !decide.includes(m)).slice(0, 20);
-    const groups = {};
-    for (const m of rest) (groups[m.kind] = groups[m.kind] || []).push(m);
-    const updates = Object.entries(groups).map(([kind, list]) => list.length < 3 ? list.map((m) => msgRow(m)).join("")
-      : `<details class="msg-group"><summary>${inboxIcon[kind] || "•"} <b>${list.length} ${KIND_LABEL[kind] || "עדכונים"}</b>${list.some((m) => !m.read) ? ` <span class="badge now">חדש</span>` : ""}</summary>${list.map((m) => msgRow(m)).join("")}</details>`).join("");
-    const warn = badSync();
-    const waiting = fresh.map(newTaskRow).join("") + decide.map((m) => msgRow(m, true)).join("") + (warn ? `<div class="warn small">${icon("alert")} ${esc(warn)}</div>` : "");
+    const fresh = freshItems(), list = inboxAlerts(fresh);
+    const cards = L.sortAlerts(list.filter((x) => x.type !== "system"));
+    const decide = cards.filter((x) => x.group === "decide"), info = cards.filter((x) => x.group !== "decide");
+    const freshCards = fresh.map(newTaskCard);
+    const act = (x) => x.type === "approve"
+      ? `<button class="btn sm" data-cloud="approve" data-id="${x.refId}">אשרי</button><button class="btn ghost sm" data-cloud="reject" data-id="${x.refId}">לא</button>`
+      : `<button class="btn ghost sm" data-seenmsg="${esc(x.msgId)}">ראיתי</button>`;
+    const system = list.filter((x) => x.type === "system"), warn = badSync();
+    const sysCount = system.length + (warn ? 1 : 0);
     const askPermission = !DEMO && "Notification" in window && Notification.permission === "default";
-    return `<div class="card alerts">
-      <div class="row" style="gap:10px">${cloud.user ? `<button class="link small" data-cloud="refresh">רענון</button>` : ""}<span class="spacer"></span>${remote.inbox.some((m) => !m.read) ? `<button class="link small" data-cloud="readAll">סימון הכול כנקרא</button>` : ""}</div>
-      ${waiting ? `<h3>מחכה להחלטה שלך</h3>${waiting}` : ""}
-      ${updates ? `<h3>עדכונים</h3>${updates}` : ""}
-      ${waiting || updates ? "" : `<div class="empty">אין התראות. משימה או עדכון חדשים יופיעו כאן.</div>`}
+    const infoCount = info.length + freshCards.length, total = decide.length + infoCount;
+    return `<div class="alerts">
+      <div class="row" style="gap:10px">${cloud.user ? `<button class="link small" data-cloud="refresh">רענון</button>` : ""}<span class="spacer"></span>${info.length ? `<button class="link small" data-cloud="readAll">סימון הכול כנקרא</button>` : ""}</div>
+      ${decide.length ? `<h2 class="g">דורש החלטה <small>${decide.length}</small></h2>${decide.map((x) => alertCard(x, act(x))).join("")}` : ""}
+      ${infoCount ? `<h2 class="g">לידיעה <small>${infoCount}</small></h2>${freshCards.join("")}${info.map((x) => alertCard(x, act(x))).join("")}` : ""}
+      ${total ? "" : `<div class="card empty">אין התראות. משימה או עדכון חדשים יופיעו כאן.</div>`}
+      ${sysCount ? `<details class="fold"><summary>מערכת <span class="muted small">${sysCount}</span></summary>${warn ? `<p class="warn small" style="margin:0 0 6px">${icon("alert")} ${esc(warn)}</p>` : ""}${system.map((x) => `<p class="small muted" style="margin:0 0 6px"><b>${esc(x.title)}</b> ${esc(x.body)} <button class="link small" data-seenmsg="${esc(x.msgId)}">ראיתי</button></p>`).join("")}</details>` : ""}
       ${askPermission ? `<button class="link small" data-notify>להפעיל התראות במכשיר</button>` : ""}
     </div>`;
   }
@@ -1028,15 +1058,6 @@
         <button class="link small" data-known="${esc(item.id)}">לא רלוונטי</button></div></div>`;
   }
 
-  document.addEventListener("toggle", (e) => {
-    const d = e.target;
-    if (!d.open || !d.dataset || !d.dataset.msg) return;
-    const m = remote.inbox.find((x) => String(x.id) === d.dataset.msg);
-    if (!m || m.read) return;
-    m.read = true; d.classList.remove("unread");
-    drawBell(alertCount(freshItems()));
-    if (cloud.client) cloud.client.from("inbox").update({ read: true }).eq("id", m.id).then(() => {});
-  }, true);
 
   // התראה של המכשיר, פעם אחת לכל משימה. עובדת כשהאפליקציה פתוחה או ברקע
   async function notifyNew(fresh) {
@@ -1050,6 +1071,12 @@
   }
 
   document.addEventListener("click", (e) => {
+    const sm = e.target.closest("[data-seenmsg]");
+    if (sm) {
+      const m = remote.inbox.find((x) => String(x.id) === sm.dataset.seenmsg);
+      if (m) { m.read = true; if (cloud.client) cloud.client.from("inbox").update({ read: true }).eq("id", m.id).then(() => {}); }
+      return render();
+    }
     const k = e.target.closest("[data-known]");
     if (k) { markKnown(k.dataset.known); save(); return render(); }
     const o = e.target.closest("[data-otherslot]");
