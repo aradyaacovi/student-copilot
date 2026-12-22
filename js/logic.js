@@ -643,7 +643,7 @@
     const classes = sessions.filter((s) => !(s.session && (s.session.recorded || s.session.online))).map((s) => [toMin(s.start), toMin(s.end)]);
     const cal = (busy || []).map((b) => [toMin(b.start), toMin(b.end)]);
     const parts = [];
-    const c = busyMinutes(classes, from, end), y = busyMinutes(cal, from, end);
+    const c = busyMinutes(classes, from, end), y = busyMinutes([...classes, ...cal], from, end) - c; // יומן = מה שלא כבר נספר כשיעור
     if (c) parts.push("שיעורים " + hrs(c));
     if (y) parts.push("תפוס ביומן " + hrs(y));
     return "עד " + (dayEnd || "19:30") + " נשארו " + hrs(end - from) + (parts.length ? ", ומתוכן " + parts.join(" ו") : "") + ", ולכן אין חלון פנוי.";

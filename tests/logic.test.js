@@ -1044,6 +1044,8 @@ test("noFreeText: מסביר למה אין זמן פנוי", () => {
   assert.match(t, /עד 19:30 נשארו 9.5 ש׳/);
   assert.match(t, /שיעורים 2 ש׳/);
   assert.match(t, /תפוס ביומן 7.5 ש׳/);
+  // שיעור שמופיע גם ביומן לא נספר פעמיים
+  assert.match(L.noFreeText([{ start: "10:00", end: "12:00" }], now, "19:30", [{ start: "10:00", end: "13:00" }]), /שיעורים 2 ש׳ ותפוס ביומן 1 ש׳/);
   assert.match(L.noFreeText([], new Date(2026, 11, 22, 20, 0), "19:30", []), /הסתיים/);
   assert.match(L.noFreeText([], now, undefined, []), /19:30/); // ברירת מחדל
 });
