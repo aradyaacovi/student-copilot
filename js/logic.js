@@ -1828,6 +1828,75 @@
     return reply("לא הבנתי את השאלה", ["אפשר לשאול על מועדים, מפגשים, ציונים, מה יש היום או מה להשלים."]);
   }
 
+  // ---------- סמסטר חדש: טיוטה, מה חסר, בנייה, איפוס ----------
+  const ATTENDANCE = { class: "בכיתה", recorded: "מוקלט", zoom: "זום", none: "לא מגיעה", undecided: "עוד לא החלטתי" };
+  /** מוקלט או לא מגיעה: מעדיפה צפייה בהקלטה. "עוד לא החלטתי" (וגם בכיתה/זום): ברירת מחדל ניטרלית, לא מניחה הקלטה. */
+  const attendancePrefersRecording = (mode) => mode === "recorded" || mode === "none";
+
+  /** מה חסר בקורס בטיוטה. input: number | date | text | none (אפשר רק "השאירי פתוח"). לא מנחשים: רק מציגים. */
+  function draftMissing(course, deadlines) {
+    const out = [], add = (key, text, input) => out.push({ id: course.id + "|" + key, courseId: course.id, key, text, input });
+    if (!String(course.name || "").trim()) add("name", "שם הקורס", "text");
+    if (!(Number(course.credits) > 0)) add("credits", "כמה נקודות זכות?", "number");
+    const comps = course.components || [];
+    if (!comps.length) add("components", "רכיבי הציון והמשקלים", "none");
+    else {
+      for (const k of comps) if (!(Number(k.weight) > 0)) add("w:" + k.key, "משקל: " + k.name, "number");
+      const sum = comps.reduce((s, k) => s + (Number(k.weight) || 0), 0);
+      if (comps.every((k) => Number(k.weight) > 0) && Math.round(sum) !== 100) add("sum", "המשקלים מסתכמים ב-" + sum + " ולא ב-100", "none");
+    }
+    if (!(course.sessions || []).length) add("sessions", "מתי נפגשים (יום ושעה)", "none");
+    if (comps.some((k) => k.type === "exam") && !(deadlines || []).some((d) => d.courseId === course.id && d.kind === "exam")) add("examDate", "מועד המבחן", "date");
+    return out;
+  }
+
+  /** answers[id] = { value } או { open: true }. הכול נענה או הושאר פתוח = אפשר לפתוח. */
+  function draftReview(draft, answers) {
+    answers = answers || {};
+    const cards = ((draft && draft.courses) || []).map((course) => {
+      const missing = draftMissing(course, draft.deadlines).map((m) => {
+        const a = answers[m.id], has = a && a.value !== undefined && String(a.value).trim() !== "";
+        return { ...m, status: has ? "answered" : a && a.open ? "open" : "todo", value: has ? a.value : "" };
+      });
+      const todo = missing.filter((m) => m.status === "todo").length;
+      return { course, missing, todo, ready: todo === 0 };
+    });
+    const todo = cards.reduce((s, c) => s + c.todo, 0);
+    return { cards, todo, readyCourses: cards.filter((c) => c.ready).length, ready: cards.length > 0 && todo === 0 };
+  }
+
+  const NS_COLORS = ["#2f6bff", "#00b368", "#e0457b", "#f59e0b", "#8b5cf6", "#00a9c7", "#ef6c3a", "#64748b"];
+  /** בונה את נתוני הסמסטר מהטיוטה ומהתשובות. ערך שלא נענה לא נכנס: מה שהושאר פתוח הופך ל-openItems. */
+  function buildSemester(draft, answers, now) {
+    const review = draftReview(draft, answers);
+    const deadlines = (draft.deadlines || []).map((d) => ({ ...d }));
+    const openItems = [...(draft.openItems || [])];
+    const courses = review.cards.map(({ course, missing }, i) => {
+      const c = JSON.parse(JSON.stringify(course));
+      c.id = c.id || "c" + (i + 1);
+      c.color = c.color || NS_COLORS[i % NS_COLORS.length];
+      c.short = c.short || c.name;
+      for (const m of missing) {
+        if (m.status === "open") { openItems.push({ id: "open|" + m.id, courseId: c.id, text: m.text, question: (c.name || c.id) + ": " + m.text + "?" }); continue; }
+        if (m.status !== "answered") continue;
+        if (m.key === "name") c.name = c.short = String(m.value).trim();
+        else if (m.key === "credits") c.credits = Number(m.value);
+        else if (m.key.startsWith("w:")) { const k = (c.components || []).find((x) => "w:" + x.key === m.key); if (k) k.weight = Number(m.value); }
+        else if (m.key === "examDate") {
+          const exam = (c.components || []).find((k) => k.type === "exam");
+          deadlines.push({ date: m.value, time: null, courseId: c.id, title: "מבחן", weight: exam ? Number(exam.weight) || 0 : 0, kind: "exam" });
+        }
+      }
+      return c;
+    });
+    return { student: draft.student || {}, updated: iso(now), semester: draft.semester, previous: null, courses, deadlines, undated: [], openItems, rules: draft.rules || [] };
+  }
+
+  /** מה מתאפס בפתיחת סמסטר. נשאר: פרופיל, צבעים, ערכת נושא, חיבורי ענן והגדרות. */
+  function freshSemesterState() {
+    return { seen: {}, done: {}, reviewed: {}, grades: {}, tasks: [], notes: {}, moodle: { at: null, grades: {} }, planned: {}, known: null, groups: {}, weights: {}, progress: {}, makeups: [], questions: {}, snooze: {}, preferRec: {}, attendance: {}, log: [], effortLog: [], draft: null };
+  }
+
   // ---------- התראות: חמישה סוגים, זמן שנשאר ומיון (תצוגה בלבד; התעדוף נשאר ב-buildPlan) ----------
   const ALERT_TYPES = {
     approve: { label: "לאישור", group: "decide" },
@@ -1895,7 +1964,7 @@
   }
 
   const api = {
-    escapeHtml, safeUrl, ALERT_TYPES, timeLeft, agoText, alertModel, sortAlerts,
+    escapeHtml, safeUrl, ATTENDANCE, attendancePrefersRecording, draftMissing, draftReview, buildSemester, freshSemesterState, ALERT_TYPES, timeLeft, agoText, alertModel, sortAlerts,
     DAY_NAMES, SESSION_LABEL, TIERS,
     parseDate, iso, addDays, matchMoodleGrades, matchSubmitted, daysUntil, fmt, fmtLong, startOfWeek, withTime,
     sessionOccurrences, coursePace, paceStatus, seenKey, sessionsOnDate, weekSessions,

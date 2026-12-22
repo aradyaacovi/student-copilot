@@ -358,6 +358,28 @@ async function scenarios() {
     noErrors();
   });
 
+  await test("new semester: cannot open before everything is answered; opening resets the old semester", async () => {
+    const draft = { semester: { name: "בדוי", start: "2027-03-01", end: "2027-06-30" }, courses: [{ id: "q1", name: "קורס בדוי", credits: 3, components: [{ key: "e", name: "מבחן", weight: 100, type: "hw" }], sessions: [{ type: "lecture", day: 0, start: "10:00", end: "12:00", from: "2027-03-01", location: "בניין 1, חדר 1" }] }, { id: "q2", name: "קורס בדוי ב", components: [{ key: "p", name: "פרויקט", type: "project" }], sessions: [] }], deadlines: [] };
+    const seed = JSON.stringify({ tab: "newsem", done: { "old|1": true }, tasks: [{ id: "t9", title: "משימה ישנה" }], draft: { draft, answers: {}, attendance: {}, file: "x.json" } });
+    await open(`${PIN}&tab=newsem`, { seed });
+    ok(await evaluate(`document.querySelector('[data-ns="ask"]').disabled`), "open button enabled with open questions");
+    ok(await evaluate(`document.querySelectorAll(".ns-course").length === 2`), "course cards missing");
+    // ראיון: עוד לא החלטתי לא חוסם, ומענה והשארה פתוחה פותחים את הכפתור
+    for (const id of ["q2|credits", "q2|w:p", "q2|sessions"]) {
+      ok(await evaluate(`(() => { const b = document.querySelector('[data-ns="open"][data-id="${id}"]'); if (!b) return false; b.click(); return true; })()`), "no question " + id);
+    }
+    ok(await evaluate(`!document.querySelector('[data-ns="ask"]').disabled`), "button still disabled after all answered");
+    await click('[data-ns="ask"]');
+    ok(await evaluate(`!!document.querySelector('[data-ns="confirm"]')`), "no confirm step");
+    await click('[data-ns="confirm"]');
+    await until(async () => { const v = await stored(); return v && v.semesterOpened; }, "semester opened");
+    const v = await stored();
+    ok(Object.keys(v.done).length === 0 && v.tasks.length === 0 && v.draft === null, "old semester state not reset");
+    ok(v.dataOverride.courses.length === 2 && v.dataOverride.openItems.length === 3, "new data missing or invented values");
+    ok(await evaluate(`!document.body.innerText.includes("משימה ישנה")`), "old item still visible");
+    noErrors();
+  });
+
   await test("settings: opens and a changed setting is saved", async () => {
     await open(`${PIN}&tab=settings`);
     ok(await evaluate(`document.getElementById("pageTitle").textContent.length > 0 && document.getElementById("view").innerHTML.length > 200`), "settings view empty");

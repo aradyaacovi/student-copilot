@@ -168,7 +168,7 @@
   // ---------- cloud (Supabase) ----------
   const cfg = window.COPILOT_CONFIG || {};
   const cloud = { client: null, user: null, status: "off", error: "" };
-  const STATE_KEYS = ["snooze", "dailyHours", "seen", "done", "reviewed", "grades", "tasks", "notes", "moodle", "previous", "target", "assume", "reviews", "reviewsReset", "log", "calWrite", "effortLog", "questions", "planned", "known", "groups", "weights", "progress", "makeups", "preferRec"];
+  const STATE_KEYS = ["snooze", "dailyHours", "seen", "done", "reviewed", "grades", "tasks", "notes", "moodle", "previous", "attendance", "semesterOpened", "target", "assume", "reviews", "reviewsReset", "log", "calWrite", "effortLog", "questions", "planned", "known", "groups", "weights", "progress", "makeups", "preferRec"];
 
   async function cloudInit() {
     if (DEMO || !cfg.supabaseUrl || !cfg.supabaseAnonKey) return;
@@ -230,10 +230,11 @@
       if (reset) save();
     }
     else cloudPushState(); // first sign-in: upload what this browser has
-    remote.events = ev.data || [];
-    remote.changes = (ch.data || []).filter((x) => x.status === "applied");
-    remote.review = (ch.data || []).filter((x) => x.status === "needs_review");
-    remote.inbox = ib.data || [];
+    const since = (state.semesterOpened || {}).start, ids = (state.semesterOpened || {}).courses, fresh = (x) => (!since || !x.date || x.date >= since) && (!ids || !x.course_id || ids.includes(x.course_id));
+    remote.events = (ev.data || []).filter(fresh);
+    remote.changes = (ch.data || []).filter((x) => x.status === "applied" && fresh(x));
+    remote.review = (ch.data || []).filter((x) => x.status === "needs_review" && fresh(x));
+    remote.inbox = (ib.data || []).filter((m) => !(state.semesterOpened || {}).at || String(m.created_at).slice(0, 10) >= state.semesterOpened.at);
     remote.sync = sy.error ? [] : sy.data || [];
     remote.busy = cb.error ? [] : cb.data || [];
     remote.accepted = ab.error ? [] : ab.data || [];
@@ -480,6 +481,7 @@
     summaries: { title: "סיכומים", render: viewSummaries, hidden: true, parent: "courses" },
     course: { title: "קורס", render: viewCourse, hidden: true, parent: "courses" },
     settings: { title: "הגדרות", render: viewSettings, hidden: true },
+    newsem: { title: "סמסטר חדש", render: viewNewSemester, hidden: true, parent: "settings" },
   };
 
 
@@ -1402,6 +1404,7 @@
     return `<div class="course-dash" style="${paint(c.color)}">
       <div class="course-hero">
         <h2>${esc(c.name)}</h2>
+        ${DEMO ? "" : `<div class="tabs-inline" style="margin:6px 0">${Object.entries(L.ATTENDANCE).map(([k, label]) => `<button type="button" data-att="${k}" data-course="${esc(c.id)}" class="${k === ((state.attendance || {})[c.id] || "undecided") ? "active" : ""}">${label}</button>`).join("")}</div>`}
         <div class="small">${esc(c.code)} · ${c.credits} נק״ז${(c.staff || []).length ? " · " + c.staff.map(esc).join(" · ") : ""}</div>
         <div class="rings">
           ${ring(passed, passed + "%", "מהסמסטר עבר")}
@@ -1498,6 +1501,129 @@
     save();
     toast("נשמר מ-Moodle ✓");
   }
+  // ---------- סמסטר חדש: טיוטה, ראיון קצר, מה חסר, פתיחה, ביטול ל-14 יום ----------
+  const PREV = "studentCopilot.prevSemester";
+  const prevSemester = () => { try { const p = JSON.parse(localStorage.getItem(PREV) || "null"); return p && p.until >= todayIso ? p : null; } catch { return null; } };
+
+  function nsQuestion(m) {
+    const open = m.status === "open";
+    const field = m.input === "none" ? "" : `<input type="${m.input === "date" ? "date" : m.input === "number" ? "number" : "text"}" ${m.input === "number" ? 'min="0" step="0.5" inputmode="decimal"' : ""} data-nsanswer="${esc(m.id)}" value="${esc(m.value)}" aria-label="${esc(m.text)}">`;
+    const openBtn = m.status === "answered" ? "" : open ? `<span class="muted small">נשאר פתוח</span> <button class="link small" data-ns="reopen" data-id="${esc(m.id)}">בטלי</button>` : `<button class="link small" data-ns="open" data-id="${esc(m.id)}">אין מידע, השאירי פתוח</button>`;
+    return `<div class="ns-q"><label>${esc(m.text)}</label>${field}${openBtn}</div>`;
+  }
+
+  function nsCourseCard(card, dr) {
+    const c = card.course, mode = (dr.attendance || {})[c.id] || "undecided";
+    const badge = card.ready ? `<span class="badge ok">מוכן</span>` : `<span class="badge soon">חסר ${card.todo}</span>`;
+    return `<div class="card ns-course" style="${paint(esc(c.color || "#2f6bff"))}">
+      <div class="row" style="justify-content:space-between"><b>${esc(c.name || "קורס חדש")}</b>${badge}</div>
+      <p class="small muted" style="margin:8px 0 4px">איך את מגיעה להרצאות?</p>
+      <div class="tabs-inline">${Object.entries(L.ATTENDANCE).map(([k, label]) => `<button type="button" data-ns="att" data-id="${esc(c.id)}" data-mode="${k}" class="${k === mode ? "active" : ""}">${label}</button>`).join("")}</div>
+      ${card.missing.length ? `<details class="fold" ${card.todo ? "open" : ""}><summary>מה חסר או לא הובן <span class="muted small">${card.missing.length}</span></summary>${card.missing.map(nsQuestion).join("")}</details>` : ""}
+      ${c.manual ? `<button class="link small" data-ns="rmcourse" data-id="${esc(c.id)}">הסירי את הקורס</button>` : ""}</div>`;
+  }
+
+  function viewNewSemester() {
+    const dr = state.draft, sem = (dr && dr.draft && dr.draft.semester) || {};
+    const review = dr ? L.draftReview(dr.draft, dr.answers) : null;
+    const semOk = !!(sem.start && sem.end && sem.start < sem.end);
+    const ready = !!review && review.ready && semOk;
+    const undo = prevSemester();
+    return `<div class="ns">
+      <div class="card"><h3>${icon("doc")} הקובץ</h3>
+        <p class="small muted">טעינת קובץ טיוטה (JSON) עם פרטי הקורסים. קריאה אוטומטית של מסמך וסילבוסים מ-Moodle תתווסף בשלב הבא. אפשר גם להוסיף קורסים ידנית.</p>
+        <div class="row"><label class="btn ghost" style="cursor:pointer">טעינת קובץ טיוטה<input type="file" accept=".json" data-nsfile hidden></label><button class="btn ghost" data-ns="addcourse">+ הוסיפי קורס ידנית</button></div>
+        ${dr && dr.file ? `<p class="small muted">נקרא: ${esc(dr.file)} · ${review.cards.length} קורסים</p>` : ""}</div>
+      ${dr ? `<div class="card"><h3>${icon("calendar")} תאריכי הסמסטר</h3><div class="row">
+        <label class="small">שם <input data-nssem="name" value="${esc(sem.name || "")}"></label>
+        <label class="small">התחלה <input type="date" data-nssem="start" value="${esc(sem.start || "")}"></label>
+        <label class="small">סיום <input type="date" data-nssem="end" value="${esc(sem.end || "")}"></label></div></div>${review.cards.map((c) => nsCourseCard(c, dr)).join("")}` : ""}
+      <div class="card"><h3>פתיחת הסמסטר</h3>
+        <p class="small">${review ? `${review.readyCourses} מתוך ${review.cards.length} קורסים מוכנים · ${review.todo ? "עוד " + review.todo + " שאלות" : "אין שאלות פתוחות"}${semOk ? "" : " · חסרים תאריכי סמסטר"}` : "עוד לא נטען קובץ ולא נוסף קורס."}</p>
+        ${dr && dr.confirm ? `<p class="small">יורד קובץ גיבוי של הסמסטר הנוכחי. המטלות, הציונים והסימונים שלו יוצאים מהמסך, והוא לא יופיע באפליקציה. אפשר לבטל תוך 14 יום.</p>
+          <div class="row"><button class="btn" data-ns="confirm">אישור ופתיחה</button><button class="btn ghost" data-ns="cancel">חזרה</button></div>`
+          : `<button class="btn" data-ns="ask" ${ready ? "" : "disabled"}>פתחי סמסטר</button>`}
+        ${undo ? `<p class="small muted" style="margin-top:12px">נפתח סמסטר חדש. אפשר לבטל עד ${L.fmt(undo.until)}. <button class="link small" data-ns="undo">בטלי</button></p>` : ""}</div></div>`;
+  }
+
+  function nsSetAttendance(courseId, mode) {
+    state.attendance = state.attendance || {};
+    state.attendance[courseId] = mode;
+    state.preferRec = state.preferRec || {};
+    if (L.attendancePrefersRecording(mode)) state.preferRec[courseId] = true; else delete state.preferRec[courseId];
+  }
+
+  function openSemester() {
+    const dr = state.draft, review = dr && L.draftReview(dr.draft, dr.answers);
+    if (!review || !review.ready) return;
+    const next = L.buildSemester(dr.draft, dr.answers, now);
+    const backup = { archivedAt: new Date().toISOString(), state: { ...state, draft: undefined }, override: state.dataOverride || null, data: baseData };
+    download(`student-copilot-semester-backup-${todayIso}.json`, JSON.stringify(backup, null, 2), "application/json");
+    try { localStorage.setItem(PREV, JSON.stringify({ ...backup, until: L.iso(L.addDays(now, 14)) })); } catch { return toast("אין מקום לשמור את הביטול, לא פתחתי"); }
+    const attendance = dr.attendance || {};
+    Object.assign(state, L.freshSemesterState(), { dataOverride: next, semesterOpened: { at: todayIso, start: next.semester.start, courses: next.courses.map((c) => c.id) }, tab: "today" });
+    for (const [id, m] of Object.entries(attendance)) nsSetAttendance(id, m);
+    baseData = next; source = "import";
+    remote.events = []; remote.changes = []; remote.review = [];
+    if (cloud.client && cloud.user) cloud.client.from("semester_data").upsert({ user_id: cloud.user.id, data: { ...next, updated: todayIso }, updated_at: new Date().toISOString() }).then(() => {});
+    save(); setData(); render(); toast("הסמסטר נפתח ✓");
+  }
+
+  async function undoSemester() {
+    const p = prevSemester();
+    if (!p) return toast("אי אפשר לבטל, עברו 14 יום");
+    // מחכים לענן לפני הרענון, אחרת הסמסטר החדש שבענן מנצח אחרי הטעינה והישן לא חוזר
+    if (cloud.client && cloud.user && p.data) {
+      const { error } = await cloud.client.from("semester_data").upsert({ user_id: cloud.user.id, data: p.data, updated_at: new Date().toISOString() });
+      if (error) return toast("הביטול לא נשמר בענן: " + error.message + ". לא שיחזרתי.");
+    }
+    Object.assign(state, p.state, { dataOverride: p.override || null, semesterOpened: null, draft: null });
+    localStorage.removeItem(PREV); save(); location.reload();
+  }
+
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-ns], [data-att]");
+    if (!b) return;
+    if (b.dataset.att) { nsSetAttendance(b.dataset.course, b.dataset.att); save(); return render(); }
+    const a = b.dataset.ns, dr = state.draft;
+    if (a === "undo") return undoSemester();
+    if (a === "addcourse") {
+      state.draft = dr || { draft: { semester: {}, courses: [], deadlines: [] }, answers: {}, attendance: {}, file: "" };
+      state.draft.draft.courses.push({ id: "c" + Date.now(), name: "", credits: null, components: [], sessions: [], manual: true });
+    } else if (!dr) return;
+    else if (a === "att") { dr.attendance = dr.attendance || {}; dr.attendance[b.dataset.id] = b.dataset.mode; }
+    else if (a === "open") dr.answers[b.dataset.id] = { open: true };
+    else if (a === "reopen") delete dr.answers[b.dataset.id];
+    else if (a === "rmcourse") dr.draft.courses = dr.draft.courses.filter((c) => c.id !== b.dataset.id);
+    else if (a === "ask") dr.confirm = true;
+    else if (a === "cancel") dr.confirm = false;
+    else if (a === "confirm") return openSemester();
+    save(); render();
+  });
+
+  document.addEventListener("change", (e) => {
+    const t = e.target, dr = state.draft;
+    if (t.dataset && t.dataset.nsfile !== undefined && t.files && t.files[0]) {
+      const f = t.files[0], rd = new FileReader();
+      rd.onload = () => {
+        try {
+          const p = JSON.parse(rd.result);
+          if (!p || !Array.isArray(p.courses) || !p.courses.length) throw new Error("אין קורסים בקובץ");
+          state.draft = { draft: { ...p, semester: p.semester || {}, deadlines: Array.isArray(p.deadlines) ? p.deadlines : [] }, answers: {}, attendance: {}, file: f.name };
+          save(); render();
+        } catch (err) { toast("הקובץ לא נקרא: " + err.message); }
+      };
+      rd.readAsText(f);
+      return;
+    }
+    if (!dr || !t.dataset) return;
+    if (t.dataset.nsanswer) {
+      if (t.value === "") delete dr.answers[t.dataset.nsanswer]; else dr.answers[t.dataset.nsanswer] = { value: t.value };
+    } else if (t.dataset.nssem) dr.draft.semester = { ...dr.draft.semester, [t.dataset.nssem]: t.value };
+    else return;
+    save(); render();
+  });
+
   function viewSettings() {
     const srcText = { sample: "נתוני הדגמה (data/sample-semester.js)", mine: "הקובץ שלך (data/my-semester.js)", import: "נתונים שייבאת לדפדפן הזה", cloud: "הענן (Supabase)" }[source];
     return `<div class="grid">
@@ -1505,6 +1631,7 @@
       ${cloudCard()}
       ${calWriteCard()}
       ${adherenceCard()}
+      ${DEMO ? "" : `<div class="card"><h3>${icon("cap")} סמסטר חדש</h3><p class="small muted">פתיחת סמסטר מקובץ: ראיון קצר, מה חסר, ורק אז פתיחה. הסמסטר הנוכחי נשמר בקובץ גיבוי.</p><button class="btn" data-tab="newsem">לפתיחת סמסטר חדש</button>${prevSemester() ? `<p class="small muted" style="margin-top:8px">אפשר עוד לבטל את הפתיחה האחרונה. <button class="link small" data-ns="undo">בטלי</button></p>` : ""}</div>`}
       <div class="card"><h3>${icon("cap")} ייבוא ציונים מ-Moodle</h3><div class="small">גררי את הכפתור לסרגל הסימניות. ב-Moodle, בדוח "ציונים", לחצי עליו פעם אחת: הציונים יעברו לכאן דרך הדפדפן בלבד, ותאשרי לפני השמירה.</div><p><a class="btn" href="${esc(moodleBookmarklet())}" onclick="return false">שאיבת ציונים</a></p></div>
       <div class="card"><h3>${icon("disk")} גיבוי ההתקדמות שלך</h3>
         <p class="small muted">מה שסימנת (ראיתי / בוצע), ציונים, משימות וסיכומים שהוספת נשמרים רק בדפדפן. כדאי לגבות מדי פעם.</p>
