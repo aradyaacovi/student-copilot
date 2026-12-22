@@ -1107,6 +1107,16 @@ test("התראות: זמן שנשאר, סיווג, מיון והסתרת תדר�
   const mc = L.alertModel(mk({ dedupe_key: "mail-unknown-r1-0", title: "מייל לבירור – לא זוהה קורס", body: "סיכום\n\nרכז@bgu.ac.il · שינוי מועד הגשה" }), ctx);
   assert.deepEqual([mc.type, mc.sender, mc.subject], ["mailcheck", "רכז@bgu.ac.il", "שינוי מועד הגשה"]);
   assert.equal(L.alertModel(mk({ dedupe_key: "mail-unknown-r1-0", body: "בלי שורת מקור" }), ctx).subject, "");
+  const mkNew = (created, due) => ({ type: "newtask", created, due });
+  assert.equal(L.isOldAlert(mkNew("2026-12-10T09:00:00", "2026-12-23"), now), false); // מועד מחר: גלוי
+  assert.equal(L.isOldAlert(mkNew("2026-12-10T09:00:00", "2026-12-20"), now), false); // באיחור: גלוי
+  assert.equal(L.isOldAlert(mkNew("2026-12-10T09:00:00", "2026-12-29"), now), true);  // מועד רחוק (7 ימים): מקופל
+  assert.equal(L.isOldAlert(mkNew("2026-12-10T09:00:00", "2026-12-28"), now), false); // 6 ימים: גלוי
+  assert.equal(L.isOldAlert(mkNew("2026-12-10T09:00:00", null), now), true);          // בלי מועד: מקופל
+  assert.equal(L.isOldAlert(mkNew("2026-12-15T09:00:00"), now), true);   // 7 ימים בדיוק
+  assert.equal(L.isOldAlert(mkNew("2026-12-16T09:00:00"), now), false);
+  assert.equal(L.isOldAlert({ type: "approve", created: "2026-01-01T00:00:00" }, now), false); // רק מטלה חדשה
+  assert.equal(L.isOldAlert({ type: "newtask" }, now), false); // בלי תאריך הגעה לא מקפלים
   // סוג שלא מוכר לא נעלם: מופיע בלידיעה כמו שהוא
   const unk = L.alertModel(mk({ dedupe_key: "something-new", title: "דבר חדש" }), ctx);
   assert.deepEqual([unk.type, unk.group, unk.title], ["other", "info", "דבר חדש"]);

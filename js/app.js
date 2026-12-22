@@ -292,6 +292,10 @@
       if (!error) { await cloudPull(); render(); }
     } else if (a === "refresh") {
       await cloudPull(); render(); toast("עודכן מהענן ✓");
+    } else if (a === "hideMails") {
+      const ids = remote.inbox.filter((m) => !m.read && String(m.dedupe_key || "").startsWith("mail-unknown-")).map((m) => m.id);
+      if (ids.length) await c.from("inbox").update({ read: true }).in("id", ids);
+      remote.inbox.forEach((m) => { if (ids.includes(m.id)) m.read = true; }); render();
     } else if (a === "readAll") {
       const ids = remote.inbox.filter((m) => !m.read && m.kind !== "review").map((m) => m.id);
       if (ids.length) await c.from("inbox").update({ read: true }).in("id", ids);
@@ -351,6 +355,7 @@
     const mails = list.filter((x) => x.type === "mailcheck");
     const cards = L.sortAlerts(list.filter((x) => x.type !== "system" && x.type !== "mailcheck"));
     const decide = cards.filter((x) => x.group === "decide"), info = cards.filter((x) => x.group !== "decide");
+    const older = info.filter((x) => L.isOldAlert(x, now)), recent = info.filter((x) => !older.includes(x));
     const sugg = fresh.length ? weekSuggestions(fresh, true, true) : []; // הכול יחד, כדי שכל מטלה תקבל חלון אחר
     const freshCards = fresh.map((it) => newTaskCard(it, sugg));
     const act = (x) => x.type === "approve"
@@ -361,9 +366,9 @@
     const askPermission = !DEMO && "Notification" in window && Notification.permission === "default";
     const infoCount = info.length + freshCards.length, total = decide.length + infoCount;
     return `<div class="alerts">
-      <div class="row" style="gap:10px">${cloud.user ? `<button class="link small" data-cloud="refresh">רענון</button>` : ""}<span class="spacer"></span>${info.length ? `<button class="link small" data-cloud="readAll">סימון הכול כנקרא</button>` : ""}</div>
+      <div class="row" style="gap:10px">${cloud.user ? `<button class="link small" data-cloud="refresh">רענון</button>` : ""}<span class="spacer"></span>${mails.length ? `<button class="link small" data-cloud="hideMails">הסתר שורות לבירור</button>` : ""}${info.length ? `<button class="link small" data-cloud="readAll">סימון הכול כנקרא</button>` : ""}</div>
       ${decide.length ? `<h2 class="g">דורש החלטה <small>${decide.length}</small></h2>${decide.map((x) => alertCard(x, act(x))).join("")}` : ""}
-      ${infoCount ? `<h2 class="g">לידיעה <small>${infoCount}</small></h2>${freshCards.join("")}${info.map((x) => alertCard(x, act(x))).join("")}` : ""}
+      ${infoCount ? `<h2 class="g">לידיעה <small>${infoCount}</small></h2>${freshCards.join("")}${recent.map((x) => alertCard(x, act(x))).join("")}${older.length ? `<details class="fold"><summary>בהמשך <span class="muted small">${older.length}</span></summary>${older.map((x) => alertCard(x, act(x))).join("")}</details>` : ""}` : ""}
       ${mails.length ? `<details class="fold"><summary>${icon("doc")} מיילים לבירור <span class="muted small">${mails.length}</span></summary>${mails.map((x) => `<div class="ns-q"><label><b>${esc(x.subject || "מייל בלי נושא ידוע")}</b>${x.sender ? ` <span class="muted small">${esc(x.sender)}</span>` : ""}</label><button class="btn ghost sm" data-seenmsg="${esc(x.msgId)}">ראיתי</button></div>`).join("")}</details>` : ""}
       ${total || mails.length ? "" : `<div class="card empty">אין התראות. משימה או עדכון חדשים יופיעו כאן.</div>`}
       ${sysCount ? `<details class="fold"><summary>מערכת <span class="muted small">${sysCount}</span></summary>${warn ? `<p class="warn small" style="margin:0 0 6px">${icon("alert")} ${esc(warn)}</p>` : ""}${system.map((x) => `<p class="small muted" style="margin:0 0 6px"><b>${esc(x.title)}</b> ${esc(x.body)} <button class="link small" data-seenmsg="${esc(x.msgId)}">ראיתי</button></p>`).join("")}</details>` : ""}
