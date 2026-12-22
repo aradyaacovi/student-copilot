@@ -18,7 +18,7 @@ Dark visuals in one design language: Rubik and Space Grotesk fonts, the five cou
 - Put the first line of the caption as the hook, within about 140 characters: the mobile "see more" cut-off.
 - Links inside a PDF are not clickable. Put the demo and repo URLs in the caption.
 - A LinkedIn document cannot be edited after posting. Proofread every slide first.
-- Add alt text to each image.
+- Add alt text to each image, one sentence each, for example: Today screen of the demo: one task and a plan for the free hours.
 - Be honest about status: the app is not in daily use yet. The scorecard says so.
 - Demo link: `https://aradyaacovi.github.io/student-copilot/?demo=1&today=2026-11-17&now=09:40`
 

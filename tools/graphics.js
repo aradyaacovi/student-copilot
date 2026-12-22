@@ -26,20 +26,20 @@ const T = {
   en: {
     dir: "ltr", font: `"Rubik","Space Grotesk",sans-serif`,
     name: "Student Copilot", q: "What should I work on right now?",
-    tag: "A semester command center", chips: ["4 tabs", "1 task on screen", "a plan sized to free hours"],
+    tag: "A semester command center", chips: ["219 tests", "live demo"],
     kicker: "CASE STUDY", kicker2: "RIGHT NOW",
-    s1sub: "Building a tool that answers one question.",
-    s2t: "Everything I needed was in four places", s2items: ["Course site", "Calendar", "Email", "My head"], s2b: "A long task list adds pressure. It does not say what to do next.",
+    s1sub: "I built an app that answers this question.",
+    s2t: "I opened four places and still did not know what came first", s2items: ["Course site", "Calendar", "Email", "My head"], s2b: "A long task list adds pressure. It does not say what to do next.",
     s3t: "My first version showed everything", s3before: "8 tabs", s3b: "Overwhelming. So I started over from one question.", s3after: "Now: 4 tabs and one task on screen", tabs: ["Today", "Calendar", "Tasks", "Courses"],
     s4k: "Decision 1", s4t: "One task, with the reason", s4b: "Not a list. One thing to do now, and a line saying why.",
     s5k: "Decision 2", s5t: "A model may read the email. Code decides.", s5steps: ["Email arrives", "Its content is extracted", "Code checks the real timetable", "Applied, or I approve"], s5b: "An email is data, never instructions.",
-    s6k: "How it picks", s6t: "One function ranks everything", s6steps: [["Estimate effort", "A 20% project is about 10 hours"], ["Find the start-by date", "Due date minus the days that effort needs"], ["Rank by slack", "Ties go to the bigger grade weight"], ["Fill today's free hours", "At most 2 hours per item"]],
+    s6k: "How it picks", s6t: "One function ranks everything", s6steps: [["Estimate effort", "For example: work worth 20% of the grade is about 10 hours"], ["Find the start-by date", "Due date minus the days that effort needs"], ["Rank by slack", "Ties go to the bigger grade weight"], ["Fill today's free hours", "At most 2 hours per item"]],
     s7k: "Under the hood", s7t: "One logic file, two places", s7b: `${FACTS.tests} automated tests run in CI.`,
     s8t: "What is measured, and what is not", m: "Measured", nm: "Not measured yet",
-    mlist: [`${FACTS.tests} automated tests pass in CI`, "Lighthouse on the demo, 28 Nov: performance 57 mobile, 88 desktop; accessibility 93"],
+    mlist: [`${FACTS.tests} automated tests pass in CI`, "Quality check on the demo, 28 Nov", "Performance: 57 mobile, 88 desktop. Accessibility: 93"],
     nmlist: ["Time until I know what to do", "Share of days the plan was completed", "Whether other students have this problem"],
     status: "Status: not in daily use yet.",
-    s9t: "Try the demo. Tell me what is wrong with it.", s9b: "Are you a student juggling several courses? I would like 15 minutes: how do you decide what to do first?", s9c: "Live demo and code", s9note: "Demo data, interface in Hebrew.",
+    s9t: "Try the demo. Tell me what is wrong with it.", s9b: "When you juggle several courses, how do you decide what to do first? I would like to hear.", s9c: "Live demo and code", s9note: "Demo data, interface in Hebrew.",
     arch: { title: "How it fits together", browser: "Browser", views: "app.js · views and events", logic: "logic.js · pure functions", cal: "FullCalendar · bundled", db: "Supabase", dbs: "Postgres with row-level security", auth: "Auth", gh: "GitHub Actions", wf: ["Moodle sync", "Email changes", "Calendar sync"], src: ["Moodle iCal feed", "Gmail (IMAP)", "Google Calendar, read-only"], ai: "Claude API (optional)", same: "the same logic.js", keyA: "publishable key + user token", keyB: "secret key, server side", hb: "heartbeat: the app warns when a sync is late" },
     pri: { title: "How the plan is built", ex: "Example", exs: ["20% project", "~10 hours", "start 10 days before the due date", "slack 0 days: first", "2 hours today"], foot: "Each item carries a one-line reason, so the order can be explained." },
     ba: { before: "First version", after: "Now", b1: "8 tabs, everything visible", a1: "4 tabs, one task" },
@@ -49,20 +49,20 @@ const T = {
   he: {
     dir: "rtl", font: `"Rubik",sans-serif`,
     name: "Student Copilot", q: "מה עושים עכשיו?",
-    tag: "מרכז שליטה לסמסטר", chips: ["4 לשוניות", "משימה אחת על המסך", "תוכנית לפי השעות הפנויות"],
+    tag: "מרכז שליטה לסמסטר", chips: ["219 בדיקות", "הדגמה חיה"],
     kicker: "מקרה בוחן", kicker2: "עכשיו",
-    s1sub: "בניית כלי שעונה על שאלה אחת.",
-    s2t: "כל מה שהייתי צריכה היה בארבעה מקומות", s2items: ["אתר הקורס", "היומן", "המייל", "הראש שלי"], s2b: "רשימת משימות ארוכה מוסיפה לחץ. היא לא אומרת מה לעשות עכשיו.",
+    s1sub: "בניתי אפליקציה שעונה על השאלה הזו.",
+    s2t: "פתחתי ארבעה מקומות, ועדיין לא ידעתי מה קודם", s2items: ["אתר הקורס", "היומן", "המייל", "הראש שלי"], s2b: "רשימה ארוכה לא אומרת מה לעשות עכשיו.",
     s3t: "הגרסה הראשונה הציגה הכול", s3before: "8 לשוניות", s3b: "זה היה מציף. אז התחלתי מחדש משאלה אחת.", s3after: "היום: 4 לשוניות ומשימה אחת על המסך", tabs: ["היום", "יומן", "מטלות", "קורסים"],
     s4k: "החלטה 1", s4t: "משימה אחת, עם הסיבה", s4b: "לא רשימה. דבר אחד לעשות עכשיו, ושורה שמסבירה למה.",
-    s5k: "החלטה 2", s5t: "מודל יכול לקרוא את המייל. הקוד מחליט.", s5steps: ["מגיע מייל", "מחלצים ממנו את התוכן", "הקוד בודק מול המערכת האמיתית", "מוחל, או שאני מאשרת"], s5b: "מייל הוא מידע, אף פעם לא הוראה.",
-    s6k: "איך זה בוחר", s6t: "פונקציה אחת מדרגת הכול", s6steps: [["מעריכים מאמץ", "עבודה של 20% היא בערך 10 שעות"], ["מוצאים מתי להתחיל", "תאריך ההגשה פחות הימים שהמאמץ דורש"], ["מדרגים לפי מרווח", "בשוויון, המשקל בציון מכריע"], ["ממלאים את השעות הפנויות", "עד שעתיים לכל משימה"]],
+    s5k: "החלטה 2", s5t: "המודל יכול לקרוא את המייל. הקוד מחליט.", s5steps: ["מגיע מייל", "מחלצים ממנו את התוכן", "הקוד בודק מול המערכת האמיתית", "מוחל, או שאני מאשרת"], s5b: "מייל הוא מידע, אף פעם לא הוראה.",
+    s6k: "איך זה בוחר", s6t: "פונקציה אחת מדרגת הכול", s6steps: [["מעריכים מאמץ", "לדוגמה: עבודה ששווה 20% מהציון היא בערך 10 שעות"], ["מוצאים מתי להתחיל", "תאריך ההגשה פחות הימים שהמאמץ דורש"], ["מדרגים לפי מרווח", "בשוויון, המשקל בציון מכריע"], ["ממלאים את השעות הפנויות", "עד שעתיים לכל משימה"]],
     s7k: "מתחת למכסה", s7t: "קובץ לוגיקה אחד, בשני מקומות", s7b: `${FACTS.tests} בדיקות אוטומטיות רצות בכל שינוי.`,
     s8t: "מה נמדד ומה עדיין לא", m: "נמדד", nm: "עוד לא נמדד",
-    mlist: [`${FACTS.tests} בדיקות אוטומטיות עוברות`, "בדיקת איכות אוטומטית על ההדגמה, 28.11: ביצועים 57 בנייד ו-88 במחשב, נגישות 93"],
+    mlist: [`${FACTS.tests} בדיקות אוטומטיות עוברות`, "בדיקת איכות אוטומטית על ההדגמה, 28.11", "ביצועים: 57 בנייד, 88 במחשב. נגישות: 93"],
     nmlist: ["הזמן עד שאני יודעת מה לעשות", "באיזה אחוז מהימים התוכנית בוצעה", "האם לסטודנטיות אחרות יש אותה בעיה"],
     status: "מצב: עוד לא בשימוש יומיומי.",
-    s9t: "נסו את ההדגמה, ותגידו לי מה לא עובד.", s9b: "את סטודנטית שמנהלת כמה קורסים במקביל? אשמח ל-15 דקות: איך את מחליטה מה לעשות קודם?", s9c: "הדגמה חיה וקוד", s9note: "נתוני הדגמה. הממשק בעברית.",
+    s9t: "נסו את ההדגמה, ותגידו לי מה לא עובד.", s9b: "איך את מחליטה מה לעשות קודם, כשיש כמה קורסים במקביל? אשמח לשמוע.", s9c: "הדגמה חיה וקוד", s9note: "נתוני הדגמה. הממשק בעברית.",
     arch: { title: "איך זה מתחבר", browser: "הדפדפן", views: "מסכים ואירועים", logic: "פונקציות טהורות", cal: "ספריית היומן, בתוך הפרויקט", db: "Supabase", dbs: "מסד נתונים עם הרשאות לפי שורה", auth: "התחברות", gh: "GitHub Actions", wf: ["סנכרון הקורסים", "שינויים מהמייל", "סנכרון יומן"], src: ["פיד לוח השנה של מודל", "Gmail (IMAP)", "יומן גוגל, קריאה בלבד"], ai: "מודל שפה (אופציונלי)", same: "אותו קובץ לוגיקה", keyA: "מפתח ציבורי + אסימון משתמשת", keyB: "מפתח סודי, בצד השרת", hb: "פעימת חיים: האפליקציה מתריעה כשסנכרון מתאחר" },
     pri: { title: "איך נבנית התוכנית", ex: "דוגמה", exs: ["עבודה של 20%", "~10 שעות", "מתחילים 10 ימים לפני ההגשה", "מרווח 0 ימים: ראשונה", "שעתיים היום"], foot: "לכל פריט יש שורת הסבר אחת, כך שאפשר להסביר את הסדר." },
     ba: { before: "הגרסה הראשונה", after: "היום", b1: "8 לשוניות, הכול גלוי", a1: "4 לשוניות, משימה אחת" },
@@ -83,7 +83,7 @@ const wrap = (l, w, h, bg, body, css = "") => `<!doctype html><html lang="${l}" 
 @font-face{font-family:"Rubik";font-weight:300 900;src:url(${url("fonts/rubik-hebrew.woff2")});unicode-range:U+0307-0308,U+0590-05FF,U+200C-2010,U+20AA,U+25CC,U+FB1D-FB4F}
 @font-face{font-family:"Rubik";font-weight:300 900;src:url(${url("fonts/rubik-latin.woff2")});unicode-range:U+0000-00FF,U+0131,U+2000-206F,U+20AC,U+2122,U+2190-2193,U+2212}
 @font-face{font-family:"Space Grotesk";font-weight:300 700;src:url(${url("fonts/space-grotesk-latin.woff2")});unicode-range:U+0000-00FF}
-*{box-sizing:border-box;margin:0}body{font-family:${T[l].font};color:#f2eee8;-webkit-font-smoothing:antialiased}
+*{box-sizing:border-box;margin:0}h1,h2,.bal{text-wrap:balance}body{font-family:${T[l].font};color:#f2eee8;-webkit-font-smoothing:antialiased}
 .cv{width:${w}px;height:${h}px;background:${bg};position:relative;overflow:hidden}
 .cv::before,.slide::before{content:"";position:absolute;top:0;left:0;right:0;height:10px;z-index:5;background:linear-gradient(90deg,#ff2d6f 0 20%,#6d5bd0 20% 40%,#1f9e8a 40% 60%,#f5a524 60% 80%,#2f54eb 80% 100%)}
 .dark{color:#f2eee8}.k{font-weight:700;letter-spacing:${l === "en" ? ".14em" : "0"};color:#ff2d6f;text-transform:uppercase}
@@ -104,12 +104,11 @@ function social(l, w, h) {
     ${rail(h, s, rtl ? "right" : "left")}
     <div style="position:absolute;left:${rtl ? 0 : 96 * s}px;right:${rtl ? 96 * s : 0}px;top:0;bottom:0;direction:${t.dir}">
       ${focus(`position:absolute;${rtl ? "right" : "left"}:${44 * s}px;top:${44 * s}px;bottom:${44 * s}px;width:${560 * s}px;padding:${44 * s}px;border-radius:${36 * s}px;display:flex;flex-direction:column`, `
-        <div style="font-size:${22 * s}px;font-weight:700;letter-spacing:${rtl ? 0 : ".14em"};opacity:.85">${esc(t.kicker2)}</div>
-        <div style="font-weight:800;font-size:${(rtl ? 70 : 62) * s}px;line-height:1.08;margin-top:${20 * s}px">${esc(t.q)}</div>
-        <div style="font-size:${26 * s}px;opacity:.9;margin-top:${18 * s}px">${esc(t.tag)}</div>
+        <div style="font:700 ${44 * s}px 'Space Grotesk';direction:ltr;text-align:${rtl ? "right" : "left"};color:#ff2d6f">Student Copilot</div>
+        <div style="font-weight:800;font-size:${(rtl ? 64 : 56) * s}px;line-height:1.08;margin-top:${18 * s}px">${esc(t.q)}</div>
+        <div style="font-size:${28 * s}px;opacity:.9;margin-top:${16 * s}px">${esc(t.tag)}</div>
         <div style="margin-top:auto;display:flex;gap:${10 * s}px;flex-wrap:wrap">${t.chips.map((c) => outline(c, 20 * s)).join("")}</div>`)}
-      <div style="position:absolute;${rtl ? "left" : "right"}:${-120 * s}px;top:${70 * s}px;direction:ltr">${browser(SHOT("today"), 640 * s)}</div>
-      <div style="position:absolute;${rtl ? "left" : "right"}:${330 * s}px;bottom:${-70 * s}px;direction:ltr">${phone(SHOT("mobile"), 210 * s)}</div>
+      <div style="position:absolute;${rtl ? "left" : "right"}:${40 * s}px;top:${110 * s}px;direction:ltr">${browser(SHOT("today"), 560 * s)}</div>
     </div></div>`);
 }
 
@@ -193,19 +192,19 @@ function scorecard(l, w = 1200, h = 627) {
 function slides(l) {
   const t = T[l], W = 1080, H = 1350, rtl = t.dir === "rtl", side = rtl ? "right" : "left", other = rtl ? "left" : "right";
   const S = (body, n, bare) => `<section class="slide" style="width:${W}px;height:${H}px;background:${BG_L};position:relative;overflow:hidden;page-break-after:always;padding:90px 80px">${body}
-    <div style="position:absolute;bottom:44px;${other}:70px;font-size:26px;color:#9a96a6;font-family:'Space Grotesk';direction:ltr">${n}/9</div>
+    <div style="position:absolute;bottom:44px;${other}:70px;font-size:28px;color:#c9c5d3;font-family:'Space Grotesk';direction:ltr">${n}/9</div>
     ${bare ? "" : `<div style="position:absolute;bottom:34px;${side}:70px;display:flex;align-items:center;gap:12px;font:700 26px 'Space Grotesk';color:#a8a3b5">${logoSvg(40)}${t.name}</div>`}</section>`;
   const K = (s) => `<div class="k" style="font-size:30px;margin-bottom:14px">${esc(s)}</div>`;
-  const H1 = (s, size = 76) => `<div style="font-size:${size}px;font-weight:800;line-height:1.08">${esc(s)}</div>`;
-  const P = (s, c = "#a8a3b5", size = 38) => `<div style="font-size:${size}px;line-height:1.3;color:${c};margin-top:30px">${esc(s)}</div>`;
+  const H1 = (s, size = 76) => `<div class="bal" style="font-size:${size}px;font-weight:800;line-height:1.08">${esc(s)}</div>`;
+  const P = (s, c = "#a8a3b5", size = 38) => `<div class="bal" style="font-size:${size}px;line-height:1.3;color:${c};margin-top:30px">${esc(s)}</div>`;
   const stripe = (i) => `border-${side}:14px solid ${COURSE[i % 5]}`;
   const out = [];
-  out.push(S(`${focus("height:960px;padding:70px 64px;display:flex;flex-direction:column;border-radius:56px", `
-      <div style="font-size:30px;font-weight:700;letter-spacing:${rtl ? 0 : ".14em"};opacity:.85">${esc(t.kicker2)}</div>
-      <div style="font-weight:800;font-size:${rtl ? 128 : 116}px;line-height:1.04;margin-top:34px">${esc(t.q)}</div>
-      <div style="font-size:44px;opacity:.92;margin-top:34px;line-height:1.25">${esc(t.s1sub)}</div>
-      <div style="margin-top:auto;display:flex;gap:12px;flex-wrap:wrap">${t.chips.map((c) => outline(c, 30)).join("")}</div>`)}
-    <div style="margin-top:44px;display:flex;align-items:center;gap:26px">${logoSvg(110)}<div><div style="font:700 52px 'Space Grotesk'">${t.name}</div><div style="font-size:30px;color:#a8a3b5;margin-top:4px">${esc(t.tag)}</div></div></div>`, 1, true));
+  out.push(S(`${focus("height:1170px;padding:70px 64px;display:flex;flex-direction:column;border-radius:56px;position:relative;overflow:hidden", `
+      <div style="font:700 34px 'Space Grotesk';color:#ff2d6f;direction:ltr;text-align:${rtl ? "right" : "left"}">Student Copilot</div>
+      <div class="bal" style="font-weight:800;font-size:${rtl ? 120 : 108}px;line-height:1.04;margin-top:24px">${esc(t.q)}</div>
+      <div style="font-size:38px;opacity:.92;margin-top:26px;line-height:1.25">${esc(t.s1sub)}</div>
+      <div style="margin-top:28px;display:flex;gap:12px;flex-wrap:wrap">${t.chips.map((c) => outline(c, 32)).join("")}</div>
+      <div style="position:absolute;bottom:-440px;left:50%;transform:translateX(-50%);direction:ltr">${phone(SHOT("mobile"), 420)}</div>`)}`, 1, true));
   out.push(S(`${H1(t.s2t)}<div style="display:grid;grid-template-columns:1fr 1fr;gap:26px;margin-top:70px">${t.s2items.map((x, i) => card(`${stripe(i)};padding:46px 36px;font-size:46px;font-weight:700;height:220px`, esc(x))).join("")}</div>${P(t.s2b, "#f2eee8", 44)}`, 2));
   out.push(S(`${H1(t.s3t, 70)}
     ${card("margin-top:44px;padding:40px", `<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px">${Array.from({ length: 8 }, () => `<div style="height:92px;border-radius:14px;background:#2a2735;border:2px solid #3a3648"></div>`).join("")}</div><div style="font-size:150px;font-weight:800;margin-top:22px;line-height:1">${esc(t.s3before)}</div><div style="font-size:36px;color:#a8a3b5;margin-top:10px">${esc(t.s3b)}</div>`)}
@@ -213,13 +212,9 @@ function slides(l) {
   out.push(S(`${K(t.s4k)}${H1(t.s4t, 74)}${P(t.s4b)}<div style="position:absolute;bottom:-170px;left:50%;transform:translateX(-50%);direction:ltr">${phone(SHOT("mobile"), 400)}</div>`, 4));
   out.push(S(`${K(t.s5k)}${H1(t.s5t, 66)}<div style="margin-top:50px;display:flex;flex-direction:column;gap:18px">${t.s5steps.map((x, i) => card(`${stripe(i)};padding:30px 34px;display:flex;align-items:center;gap:26px;font-size:40px;font-weight:600`, `<b style="color:${COURSE[i]};font-size:54px">${i + 1}</b>${esc(x)}`)).join("")}</div>${P(t.s5b, "#f2eee8", 40)}`, 5));
   out.push(S(`${K(t.s6k)}${H1(t.s6t, 70)}<div style="margin-top:50px;display:flex;flex-direction:column;gap:20px">${t.s6steps.map(([h, b], i) => card(`${stripe(i)};padding:28px 34px`, `<div style="font-size:40px;font-weight:800">${i + 1}. ${esc(h)}</div><div style="font-size:31px;color:#a8a3b5;margin-top:6px">${esc(b)}</div>`)).join("")}</div>`, 6));
-  out.push(S(`${K(t.s7k)}${H1(t.s7t, 66)}<div style="margin-top:44px;direction:${t.dir};display:flex;flex-direction:column;gap:18px">
-    ${card(`border-${side}:14px solid ${COURSE[4]};padding:26px 34px;font-size:36px`, l === "en" ? "<b>Browser</b> · app.js + logic.js" : "<b>הדפדפן</b> · המסכים והלוגיקה")}
-    ${card(`border-${side}:14px solid ${COURSE[2]};padding:26px 34px;font-size:36px`, l === "en" ? "<b>Supabase</b> · Postgres + RLS" : "<b>מסד הנתונים</b> · הרשאות לפי שורה")}
-    ${card(`border-${side}:14px solid ${COURSE[0]};padding:26px 34px;font-size:36px`, l === "en" ? "<b>GitHub Actions</b> · Moodle, email, calendar" : "<b>הרצה אוטומטית</b> · מודל, מייל, יומן")}</div>
-    ${focus("margin-top:34px;padding:30px 36px;font-size:40px;font-weight:800;border-radius:30px;direction:${t.dir}", l === "en" ? "logic.js = the same file on both sides" : "אותו קובץ לוגיקה בשני הצדדים")}${P(t.s7b, "#f2eee8", 40)}`, 7));
+  out.push(S(`${K(t.s7k)}${H1(t.s7t, 66)}${focus("margin-top:44px;padding:30px 36px;font-size:40px;font-weight:800;border-radius:30px;direction:${t.dir}", l === "en" ? "logic.js = the same file on both sides" : "אותו קובץ לוגיקה בשני הצדדים")}${P(t.s7b, "#f2eee8", 40)}<img src="${url(`docs/portfolio/graphics/${l}/architecture.png`)}" style="width:100%;margin-top:30px;border-radius:24px;border:1px solid #2e2a3c">`, 7));
   const item = (x, c, m) => `<div style="display:flex;gap:18px;font-size:34px;line-height:1.25;margin-top:20px"><b style="color:${c};font-size:40px">${m}</b><span>${esc(x)}</span></div>`;
-  out.push(S(`${H1(t.s8t, 66)}${card("margin-top:44px;padding:34px;border-top:12px solid #1f9e8a", `<div class="k" style="font-size:26px;color:#1f9e8a">${esc(t.m)}</div>${t.mlist.map((x) => item(x, "#1f9e8a", "✓")).join("")}`)}${card("margin-top:26px;padding:34px;border-top:12px solid #f5a524", `<div class="k" style="font-size:26px;color:#d98c00">${esc(t.nm)}</div>${t.nmlist.map((x) => item(x, "#d98c00", "?")).join("")}`)}${P(t.status, "#f2eee8", 36)}`, 8));
+  out.push(S(`${H1(t.s8t, 66)}${card("margin-top:44px;padding:34px;border-top:12px solid #1f9e8a", `<div class="k" style="font-size:30px;color:#1f9e8a">${esc(t.m)}</div>${t.mlist.map((x) => item(x, "#1f9e8a", "✓")).join("")}`)}${card("margin-top:26px;padding:34px;border-top:12px solid #f5a524", `<div class="k" style="font-size:30px;color:#f5a524">${esc(t.nm)}</div>${t.nmlist.map((x) => item(x, "#d98c00", "?")).join("")}`)}${P(t.status, "#f2eee8", 36)}`, 8));
   out.push(S(`${focus("height:1040px;padding:70px 64px;display:flex;flex-direction:column;border-radius:56px", `
       <div style="font-weight:800;font-size:${rtl ? 92 : 84}px;line-height:1.08">${esc(t.s9t)}</div>
       <div style="font-size:40px;opacity:.92;margin-top:34px;line-height:1.3">${esc(t.s9b)}</div>
