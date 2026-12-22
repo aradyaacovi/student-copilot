@@ -85,6 +85,7 @@ const wrap = (l, w, h, bg, body, css = "") => `<!doctype html><html lang="${l}" 
 @font-face{font-family:"Space Grotesk";font-weight:300 700;src:url(${url("fonts/space-grotesk-latin.woff2")});unicode-range:U+0000-00FF}
 *{box-sizing:border-box;margin:0}body{font-family:${T[l].font};color:#f2eee8;-webkit-font-smoothing:antialiased}
 .cv{width:${w}px;height:${h}px;background:${bg};position:relative;overflow:hidden}
+.cv::before,.slide::before{content:"";position:absolute;top:0;left:0;right:0;height:10px;z-index:5;background:linear-gradient(90deg,#ff2d6f 0 20%,#6d5bd0 20% 40%,#1f9e8a 40% 60%,#f5a524 60% 80%,#2f54eb 80% 100%)}
 .dark{color:#f2eee8}.k{font-weight:700;letter-spacing:${l === "en" ? ".14em" : "0"};color:#ff2d6f;text-transform:uppercase}
 .pill{display:inline-block;border-radius:99px;padding:10px 22px;font-weight:600}
 ${css}</style></head><body>${body}</body></html>`;

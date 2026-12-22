@@ -28,3 +28,7 @@ Dark visuals in one design language: Rubik and Space Grotesk fonts, the five cou
 node tools/shots.js      # screenshots, needs the local server
 node tools/graphics.js   # all graphics, needs Edge or Chrome
 ```
+
+## Brand book
+
+The design language and elements (logo, colours, type, components, strip, divider, pattern) are in [docs/brand](../../brand/): `brand-book.pdf`, `pages/`, `elements/`, `tokens.css`. Regenerate with `node tools/brand.js`.
