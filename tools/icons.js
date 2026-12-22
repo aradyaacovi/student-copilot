@@ -1,6 +1,6 @@
 /*
  * Generates the app icons from one SVG source – no dependencies, no design tool.
- *   node tools/icons.js     writes icons/*.png and icons/icon.svg
+ *   node tools/icons.js     writes icons/*.png, icons/icon.svg and docs/banner.png
  * Uses the same headless browser as tools/shots.js to rasterise.
  */
 const { spawn } = require("child_process");
@@ -9,10 +9,10 @@ const path = require("path");
 const os = require("os");
 
 const OUT = path.join(__dirname, "..", "icons");
-const BLUE = "#17151f";
+const BLUE = "#121019";
 
 /** The mark: five rounded bars in the course colours, stepping down on a dark ground. */
-const BARS = ["#ff2d6f", "#6d5bd0", "#1f9e8a", "#f5a524", "#2f54eb"];
+const BARS = ["#ff2d6f", "#00b368", "#00a9c7", "#ffc400", "#3b5bff"];
 const svg = (bleed) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <rect width="512" height="512" rx="${bleed ? 0 : 112}" fill="${BLUE}"/>
   ${BARS.map((c, i) => `<rect x="${98 + i * 66}" y="${118 + i * 22}" width="52" height="${276 - i * 20}" rx="26" fill="${c}"/>`).join("")}
@@ -94,6 +94,22 @@ async function main() {
     fs.writeFileSync(path.join(OUT, s.name), Buffer.from(data, "base64"));
     console.log("✓", s.name, `${s.size}×${s.size}`);
   }
+
+  // README banner: icon beside the name, 1584x396
+  const font = fs.readFileSync(path.join(__dirname, "..", "fonts", "space-grotesk-latin.woff2")).toString("base64");
+  const banner = `<!DOCTYPE html><meta charset="utf-8"><style>
+    @font-face{font-family:"SG";font-weight:300 700;src:url(data:font/woff2;base64,${font})}
+    html,body{margin:0;width:1584px;height:396px;background:${BLUE};font-family:"SG",sans-serif;color:#f2eee8}
+    .row{height:396px;display:flex;align-items:center;justify-content:center;gap:56px}
+    .row svg{width:190px;height:190px}h1{margin:0;font-size:104px;font-weight:700;letter-spacing:-.01em}
+    p{margin:10px 0 0;font-size:40px;color:#a8a3b5;font-weight:400}</style>
+    <div class="row">${svg(false)}<div><h1>Student Copilot</h1><p>What should I work on right now?</p></div></div>`;
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1584, height: 396, deviceScaleFactor: 1, mobile: false });
+  await cdp.send("Page.navigate", { url: "data:text/html;charset=utf-8," + encodeURIComponent(banner) });
+  await wait(1200);
+  const shot = await cdp.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: false });
+  fs.writeFileSync(path.join(__dirname, "..", "docs", "banner.png"), Buffer.from(shot.data, "base64"));
+  console.log("✓ docs/banner.png 1584×396");
 
   cdp.close();
   proc.kill();
