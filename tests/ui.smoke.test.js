@@ -362,6 +362,8 @@ async function scenarios() {
     const draft = { semester: { name: "בדוי", start: "2027-03-01", end: "2027-06-30" }, courses: [{ id: "q1", name: "קורס בדוי", credits: 3, components: [{ key: "e", name: "מבחן", weight: 100, type: "hw" }], sessions: [{ type: "lecture", day: 0, start: "10:00", end: "12:00", from: "2027-03-01", location: "בניין 1, חדר 1" }] }, { id: "q2", name: "קורס בדוי ב", components: [{ key: "p", name: "פרויקט", type: "project" }], sessions: [] }], deadlines: [] };
     const seed = JSON.stringify({ tab: "newsem", done: { "old|1": true }, tasks: [{ id: "t9", title: "משימה ישנה" }], draft: { draft, answers: {}, attendance: {}, file: "x.json" } });
     await open(`${PIN}&tab=newsem`, { seed });
+    ok(await evaluate(`!!document.querySelector('#tabs button.active[data-tab="settings"], #railFoot button.active[data-tab="settings"]')`), "no active nav marker on the new-semester screen");
+    ok(await evaluate(`!/Moodle|JSON/.test(document.querySelector(".ns").innerText.split("\\n").filter((l) => /[א-ת]/.test(l)).join(" "))`), "Latin words in a Hebrew line");
     ok(await evaluate(`document.querySelector('[data-ns="ask"]').disabled`), "open button enabled with open questions");
     ok(await evaluate(`document.querySelectorAll(".ns-course").length === 2`), "course cards missing");
     // ראיון: עוד לא החלטתי לא חוסם, ומענה והשארה פתוחה פותחים את הכפתור
