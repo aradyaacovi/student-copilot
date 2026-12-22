@@ -1038,6 +1038,16 @@ test("יומן: אירוע בכותרת לא מזוהה לא מחזיק שיעו
   assert.equal(long.length, 1, "long study block is not a duplicate of a one-hour class");
 });
 
+test("noFreeText: מסביר למה אין זמן פנוי", () => {
+  const now = new Date(2026, 11, 22, 10, 0);
+  const t = L.noFreeText([{ start: "10:00", end: "12:00" }], now, "19:30", [{ start: "12:00", end: "19:30" }]);
+  assert.match(t, /עד 19:30 נשארו 9.5 ש׳/);
+  assert.match(t, /שיעורים 2 ש׳/);
+  assert.match(t, /תפוס ביומן 7.5 ש׳/);
+  assert.match(L.noFreeText([], new Date(2026, 11, 22, 20, 0), "19:30", []), /הסתיים/);
+  assert.match(L.noFreeText([], now, undefined, []), /19:30/); // ברירת מחדל
+});
+
 test("סמסטר חדש: מה חסר, פתיחה רק כשהכול נענה, ולא ממציאים ערכים", () => {
   const draft = { semester: { name: "בדיקה", start: "2027-03-01", end: "2027-06-30" }, courses: [
     { id: "a", name: "קורס א", credits: 4, components: [{ key: "hw", name: "תרגילים", weight: 20, type: "hw" }, { key: "exam", name: "מבחן", weight: 80, type: "exam" }], sessions: [{ type: "lecture", day: 0, start: "10:00", end: "12:00", from: "2027-03-01" }] },
