@@ -147,6 +147,8 @@
     let behind = 0;
     for (const type of Object.keys(pace)) {
       for (const o of pace[type].held) {
+        // סדנה בנוכחות היא לא משהו לצפות בו ולהשלים: לא נספרת ולא מוצעת לצפייה
+        if (type === "workshop" && !o.recorded && !o.online) continue;
         const key = seenKey(course.id, type, o.n);
         const isSeen = !!(seen && seen[key]);
         const age = -daysUntil(o.date, now);
@@ -845,7 +847,10 @@
 
   /** אירועים עם כותרת שמוצגים: בלי אלה שהם בעצם שיעור שכבר מוצג (אותו קורס, אותן שעות). */
   function shownTitled(events, sessions) {
-    return (events || []).filter((e) => NEVER_A_SESSION.test(e.title) || shownBusy([e], sessions.filter((s) => s.course.id === e.courseId)).length);
+    // כפילות = אותו קורס ואותן שעות (עד רבע שעה), או חפיפה של חצי מהשיעור לפחות
+    const dup = (e) => sessions.some((s) => s.course.id === e.courseId && ((Math.abs(hmMin(e.start) - hmMin(s.start)) <= 15 && Math.abs(hmMin(e.end) - hmMin(s.end)) <= 15)
+      || Math.min(hmMin(e.end), hmMin(s.end)) - Math.max(hmMin(e.start), hmMin(s.start)) >= (hmMin(s.end) - hmMin(s.start)) / 2));
+    return (events || []).filter((e) => NEVER_A_SESSION.test(e.title) || !dup(e));
   }
 
   /**
@@ -1224,6 +1229,8 @@
     const near = (a, b) => Math.abs(hmMin(a) - hmMin(b)) <= 15;
     return sessions.filter((s) => today.some((e) => {
       if (e.courseId && e.courseId !== s.course.id) return false;
+      // אירוע עם כותרת שלא זוהה כקורס שלי: מחזיק את השיעור רק אם הכותרת מזכירה אותו
+      if (e.title && !e.courseId && !normName(e.title).includes(normName(s.course.short || s.course.name))) return false;
       if (near(e.start, s.start) && near(e.end, s.end)) return true;
       return !!e.courseId && Math.min(hmMin(e.end), hmMin(s.end)) - Math.max(hmMin(e.start), hmMin(s.start)) >= (hmMin(s.end) - hmMin(s.start)) / 2;
     }));

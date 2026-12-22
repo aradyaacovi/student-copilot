@@ -1022,3 +1022,24 @@ test("lookup: ציונים בלי ממוצע ובלי כמה צריך, רק מה
   const text = JSON.stringify(a);
   assert.ok(!/ממוצע|צריך/.test(text), text);
 });
+
+test("יומן: אירוע בכותרת לא מזוהה לא מחזיק שיעור, וכפילות הרצאה בהזזה קטנה מוסתרת", () => {
+  const w = { from: "2026-12-20", to: "2027-01-05" };
+  const cls = [{ course: { id: "e", short: "חשמל", name: "מבוא לחשמל" }, start: "10:00", end: "12:00" }];
+  const ev = (extra) => ({ date: "2026-12-22", start: "10:00", end: "12:00", ...extra });
+  assert.equal(L.attendedSessions(cls, "2026-12-22", [ev({ title: "גורמי אנוש", courseId: null })], w).length, 0);
+  assert.equal(L.attendedSessions(cls, "2026-12-22", [ev({ title: "גורמי אנוש", courseId: "h" })], w).length, 0);
+  assert.equal(L.attendedSessions(cls, "2026-12-22", [ev({ title: "תרגול חשמל", courseId: null })], w).length, 1);
+  assert.equal(L.attendedSessions(cls, "2026-12-22", [ev({})], w).length, 1);
+  const shown = (e) => L.shownTitled([e], [{ ...cls[0], date: "2026-12-22" }]).length;
+  assert.equal(shown({ ...ev({ start: "10:30", end: "12:20" }), title: "הרצאה 5", courseId: "e" }), 0);
+  assert.equal(shown({ ...ev({ start: "13:00", end: "14:00" }), title: "הרצאה 5", courseId: "e" }), 1);
+});
+
+test("paceStatus: סדנה בנוכחות לא נספרת להשלמה, אבל מוקלטת כן", () => {
+  const sem = { start: "2026-11-01", end: "2027-01-31" };
+  const mk = (extra) => ({ id: "w", sessions: [{ type: "workshop", day: 1, start: "10:00", end: "12:00", from: "2026-11-01", ...extra }] });
+  const now = new Date(2026, 11, 22, 18, 0);
+  assert.equal(L.paceStatus(mk({}), sem, now, {}).behind, 0);
+  assert.ok(L.paceStatus(mk({ recorded: true }), sem, now, {}).behind > 0);
+});
