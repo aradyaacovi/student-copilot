@@ -893,7 +893,7 @@
 
   let courseFilter = "all";
   function viewCourses() {
-    const open = (data.openItems || []).filter((o) => !state.done["open|" + o.id]);
+    const open = (data.openItems || []).filter((o) => !byId[o.courseId] && !state.done["open|" + o.id]); // של קורס: רק בדף הקורס
     const rows = courses.map((c) => {
       const p = L.paceStatus(c, data.semester, now, state.seen);
       const next = deadlineItems().filter((d) => d.courseId === c.id && !d.moedB && !state.done[d.id] && L.daysUntil(d.date, now) >= 0).sort((x, y) => x.date.localeCompare(y.date))[0];
@@ -1733,20 +1733,6 @@
   // ---------- render & events ----------
   const answerOf = (o) => (((state.questions || {}).answers || {})[o.id] || {}).answer || "";
 
-  // one question at a time about something only she knows; a small popup that never blocks the screen
-  let asked = null;
-  // שאלה מקופלת בתוך מסך היום, כדי שלא תסתיר את הלו״ז. נקרא אחרי שהמסך צויר
-  function renderQuestion() {
-    // not in the demo, and only on "today"
-    asked = DEMO || state.tab !== "today" ? null : L.pickQuestion({ ...data, courses }, todayIso, state.questions, state.done);
-    const after = asked && (document.querySelector("#view .day-card") || document.querySelector("#view .today-hero"));
-    if (!after) return;
-    const q = L.questionOf(asked);
-    after.insertAdjacentHTML("afterend", `<details id="ask" class="fold"><summary>שאלה אחת פתוחה ${chip(asked.courseId)}</summary><p>${esc(q.text)}</p>
-      <div class="row">${q.answers.map((a, i) => `<button class="btn sm" data-answer="${i}">${esc(a)}</button>`).join("")}
-        <button class="link small" data-later="1">לא עכשיו</button></div></details>`);
-  }
-
   function drawBell(count) {
     const cb = document.getElementById("chatBtn"); if (cb) cb.classList.toggle("active", state.tab === "chat");
     const bell = document.getElementById("bell");
@@ -1782,7 +1768,6 @@
     const v = VIEWS[state.tab];
     notifyNew(fresh);
     document.getElementById("view").innerHTML = `<h2 class="sr-only">${v.title}</h2>` + (v.parent && state.tab !== "alerts" ? `<button class="link back" data-tab="${v.parent}">→ חזרה ל${VIEWS[v.parent].title}</button>` : "") + v.render();
-    renderQuestion();
     mountCalendar();
   }
 
@@ -1793,15 +1778,6 @@
     }
     const cb = e.target.closest("[data-cloud]");
     if (cb) return cloudAction(cb.dataset.cloud, cb);
-    const reply = e.target.closest("[data-answer],[data-later]");
-    if (reply && asked) {
-      const snap = snapState();
-      state.questions = reply.dataset.later
-        ? L.postponeQuestion(state.questions, asked.id, todayIso)
-        : L.answerQuestion(state.questions, asked.id, L.questionOf(asked).answers[reply.dataset.answer], todayIso);
-      save(); toast(reply.dataset.later ? "אשאל שוב בעוד שבוע" : "נשמר ✓", snap);
-      return render();
-    }
     const tk = e.target.closest("[data-took]");
     if (tk && pendingTook) {
       const { item, snap } = pendingTook;
