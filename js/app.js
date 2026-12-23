@@ -169,7 +169,8 @@
   // ---------- cloud (Supabase) ----------
   const cfg = window.COPILOT_CONFIG || {};
   const cloud = { client: null, user: null, status: "off", error: "" };
-  const STATE_KEYS = ["snooze", "dailyHours", "seen", "done", "reviewed", "grades", "tasks", "notes", "moodle", "previous", "attendance", "semesterOpened", "target", "assume", "reviews", "reviewsReset", "log", "calWrite", "effortLog", "questions", "planned", "known", "groups", "weights", "progress", "makeups", "preferRec"];
+  let pulled = false;
+  const STATE_KEYS = ["snooze", "dailyHours", "seen", "done", "reviewed", "grades", "tasks", "notes", "moodle", "previous", "attendance", "semesterOpened", "target", "assume", "reviews", "reviewsReset", "log", "calWrite", "calAuto", "calAutoNames", "calAutoAt", "effortLog", "questions", "planned", "known", "groups", "weights", "progress", "makeups", "preferRec"];
 
   async function cloudInit() {
     if (DEMO || !cfg.supabaseUrl || !cfg.supabaseAnonKey) return;
@@ -240,6 +241,7 @@
     remote.busy = cb.error ? [] : cb.data || [];
     remote.accepted = ab.error ? [] : ab.data || [];
     remote.blocks = be.error ? [] : be.data || [];
+    pulled = !ab.error && !us.error; // רק אחרי משיכה תקינה מהענן משבצים אוטומטית
     try { localStorage.setItem(CACHE, JSON.stringify({ sd: sd.data ? sd.data.data : null, remote })); } catch { /* אחסון מלא: ממשיכים בלי העתק */ }
     setData();
   }
@@ -436,12 +438,68 @@
   // כותבים רק מה שהיא אישרה כאן. האוטומציה קוראת את accepted_blocks ומעדכנת יומן ייעודי בלבד. במצב הדגמה לא מוצג ולא נכתב כלום.
   const proposedBlocks = () => L.plannedBlocks(currentPlan().plan.today, todayIso, cname);
   const sameBlock = (b, r) => r.block_key === b.key && r.start_time === b.start && r.end_time === b.end && r.title === b.title;
+  const acceptedRow = (b) => ({ user_id: cloud.user.id, block_key: b.key, date: b.date, start_time: b.start, end_time: b.end, title: b.title, course_id: b.courseId, session_type: b.sessionType, session_date: b.sessionDate });
+
+  // ---------- שיבוץ אוטומטי: אותה כתיבה, בלי אישור לכל בלוק ----------
+  const AUTO_EVERY_MS = 30 * 60000;
+  let autoBusy = false, autoFailed = false;
+  function autoDesired() {
+    const today = L.plannedBlocks(currentPlan().plan.today.filter((t) => !state.planned[t.id]), todayIso, cname);
+    const all = L.autoBlocks(today, weekSuggestions(planItems()), todayIso, cname);
+    return state.calAutoNames === false ? all.map((b) => ({ ...b, title: "לימוד" })) : all;
+  }
+  async function autoSchedule() {
+    if (DEMO || qp || source === "sample" || autoBusy || !pulled || !cloud.client || !cloud.user) return;
+    if (state.calAuto !== true || state.calWrite !== true || !L.canWriteBlocks(remote.sync, now).ok) return;
+    if (Date.now() - (state.calAutoAt || 0) < AUTO_EVERY_MS) return;
+    const real = new Date();
+    const diff = L.autoBlockDiff(autoDesired(), remote.accepted, todayIso, String(real.getHours()).padStart(2, "0") + ":" + String(real.getMinutes()).padStart(2, "0"));
+    if (!diff.upsert.length && !diff.remove.length) return;
+    autoBusy = true;
+    try {
+      const c = cloud.client, rows = diff.upsert.map(acceptedRow);
+      let failed = false;
+      if (rows.length) failed = !!(await c.from("accepted_blocks").upsert(rows, { onConflict: "user_id,block_key" })).error;
+      if (!failed && diff.remove.length) failed = !!(await c.from("accepted_blocks").delete().in("block_key", diff.remove)).error;
+      autoFailed = failed;
+      state.calAutoAt = Date.now(); // גם אחרי כשל: ניסיון נוסף רק בעוד חצי שעה
+      // כובה תוך כדי השמירה: לא משאירים בלוקים
+      if (state.calAuto !== true) await clearAcceptedBlocks();
+      else if (!failed) {
+        const gone = new Set([...diff.remove, ...rows.map((r) => r.block_key)]);
+        remote.accepted = remote.accepted.filter((r) => !gone.has(r.block_key)).concat(rows);
+      }
+      save();
+    } finally { autoBusy = false; }
+    render();
+  }
+  function autoBody() {
+    const can = L.canWriteBlocks(remote.sync, now);
+    const written = Object.fromEntries(remote.blocks.map((r) => [r.block_key, r]));
+    const status = (b) => {
+      const w = written[b.block_key];
+      if (!w) return "ממתין לכתיבה";
+      if (w.state === "moved") return "הוזז ביומן ונשאר שם";
+      if (w.state === "removed") return "נמחק ביומן ולא ייכתב שוב";
+      return w.start_time === b.start_time && w.end_time === b.end_time && w.title === b.title ? "נכתב ליומן" : "ממתין לעדכון";
+    };
+    const list = remote.accepted.filter((b) => b.date >= todayIso).sort((a, b) => (a.date + a.start_time).localeCompare(b.date + b.start_time));
+    const mins = state.calAutoAt ? Math.max(0, Math.round((Date.now() - state.calAutoAt) / 60000)) : null;
+    return `<label class="row small" style="margin-top:8px;flex-wrap:nowrap"><input type="checkbox" data-setting-bool="calAutoNames" ${state.calAutoNames === false ? "" : "checked"}> לכתוב ל-Google שם קורס ומשימה (בלי סימון נכתב רק "לימוד")</label>
+      ${can.ok ? "" : `<p class="warn small">${icon("alert")} לא כותבים עכשיו: ${esc(can.reason)}</p>`}
+      ${autoFailed ? `<p class="warn small">${icon("alert")} השמירה נכשלה. ניסיון נוסף בעוד חצי שעה.</p>` : ""}
+      <div class="small" style="margin-top:8px"><b>מה נכתב השבוע</b>${mins === null ? "" : ` <span class="muted">עודכן ${mins < 1 ? "עכשיו" : "לפני " + (mins < 60 ? mins + " דקות" : hoursText(Math.round(mins / 60)))}</span>`}</div>
+      ${list.length ? `<ul class="clean small">${list.map((b) => `<li class="dash-row"><span><bdi dir="ltr">${esc(b.start_time)}–${esc(b.end_time)}</bdi> ${L.fmt(b.date)} · ${esc(b.title)}</span><span class="muted">${status(b)}</span></li>`).join("")}</ul>`
+        : `<p class="small muted">אין עדיין בלוקים לשבוע הקרוב.</p>`}
+      <p class="small muted">רק בלוקים של לימוד ומטלות, ביומן נפרד. התוכנית מתעדכנת כשהאפליקציה פתוחה, והכתיבה ל-Google נעשית עד שעה אחר כך.</p>`;
+  }
   function calWriteCard() {
     if (DEMO || !cloud.user) return "";
-    const on = state.calWrite === true;
+    const on = state.calWrite === true, auto = on && state.calAuto === true;
+    const sw = `<button type="button" class="switch" role="switch" aria-checked="${auto}" data-action="calauto"><span class="knob" aria-hidden="true"></span><span>לשבץ אוטומטית את התוכנית ליומן</span></button>`;
     const toggle = `<label class="row"><input type="checkbox" data-setting-bool="calWrite" ${on ? "checked" : ""}> לכתוב את התוכנית ליומן Google ייעודי (רק אחרי שאישרתי כאן)</label>`;
-    let body = `<p class="small muted">כבוי כברירת מחדל. ליומן הראשי שלך לא כותבים אף פעם, רק ליומן נפרד שהאפליקציה יצרה. כרגע רק התוכנית של היום.</p>${toggle}`;
-    if (on) {
+    let body = auto ? "" : `<p class="small muted">כבוי כברירת מחדל. ליומן הראשי שלך לא כותבים אף פעם, רק ליומן נפרד שהאפליקציה יצרה. כרגע רק התוכנית של היום.</p>${toggle}`;
+    if (on && !auto) {
       const can = L.canWriteBlocks(remote.sync, now);
       const prop = proposedBlocks();
       const unchanged = prop.length === remote.accepted.length && prop.every((b) => remote.accepted.some((r) => sameBlock(b, r)));
@@ -456,13 +514,13 @@
         <div class="row"><button class="btn" data-cloud="cal-accept" ${can.ok && !unchanged ? "" : "disabled"}>${unchanged && remote.accepted.length ? "אושר ✓" : "אישור וכתיבה ליומן"}</button></div>
         <p class="small muted">הכתיבה בפועל נעשית על ידי האוטומציה, עד שעה אחרי האישור. בלוק שתזיזי ב-Google נשאר שם.</p>`;
     }
-    return `<details class="card"><summary><h3 style="display:inline">${icon("calendar")} כתיבת התוכנית ליומן Google ${on ? '<span class="badge ok">דלוק</span>' : ""}</h3></summary>${body}</details>`;
+    return `<details class="card" ${foldAttr("set-calwrite")}><summary><h3 style="display:inline">${icon("calendar")} כתיבת התוכנית ליומן Google ${on ? '<span class="badge ok">דלוק</span>' : ""}</h3></summary>${sw}${auto ? autoBody() : body}</details>`;
   }
   async function calAccept() {
     const c = cloud.client;
     if (DEMO || !c || !cloud.user || state.calWrite !== true || !L.canWriteBlocks(remote.sync, now).ok) return;
     const prop = proposedBlocks();
-    const rows = prop.map((b) => ({ user_id: cloud.user.id, block_key: b.key, date: b.date, start_time: b.start, end_time: b.end, title: b.title, course_id: b.courseId, session_type: b.sessionType, session_date: b.sessionDate }));
+    const rows = prop.map(acceptedRow);
     if (rows.length) {
       const { error } = await c.from("accepted_blocks").upsert(rows, { onConflict: "user_id,block_key" });
       if (error) return toast("שגיאה בשמירת האישור");
@@ -1705,6 +1763,7 @@
     banner.classList.toggle("intro", DEMO);
     banner.textContent = DEMO ? "כל הסמסטר במקום אחד: מה לעשות עכשיו, ומה אחר כך. נתוני הדגמה." : "מוצגים נתוני דוגמה. עוד אין נתוני סמסטר משלך: אפשר לטעון קובץ בהגדרות.";
     renderFocus();
+    autoSchedule(); // שיבוץ אוטומטי, אם דלוק (לכל היותר פעם בחצי שעה)
     const v = VIEWS[state.tab];
     notifyNew(fresh);
     document.getElementById("view").innerHTML = `<h2 class="sr-only">${v.title}</h2>` + (v.parent ? `<button class="link back" data-tab="${v.parent}">→ חזרה ל${VIEWS[v.parent].title}</button>` : "") + v.render();
@@ -1782,6 +1841,12 @@
   });
 
   function action(a) {
+    if (a === "calauto") {
+      const on = !(state.calWrite === true && state.calAuto === true);
+      state.calAuto = on; state.calWrite = on; state.calAutoAt = 0; autoFailed = false;
+      if (!on) clearAcceptedBlocks();
+      save(); render();
+    }
     if (a === "ics") download("student-copilot-deadlines.ics", L.buildIcs(data.deadlines, courses), "text/calendar;charset=utf-8");
     if (a === "export") download(`student-copilot-backup-${todayIso}.json`, JSON.stringify({ ...state, dataOverride: undefined }, null, 2), "application/json");
     if (a === "clearData") { state.dataOverride = null; save(); location.reload(); }
@@ -1817,7 +1882,7 @@
     else if (d.weight) { if (t.value === "") delete state.weights[d.weight]; else state.weights[d.weight] = Math.max(0, Math.min(100, Number(t.value))); setData(); toast("נשמר ✓"); }
     else if (d.group) { const v = t.value.trim(); if (v) state.groups[d.group] = v; else delete state.groups[d.group]; toast("נשמר ✓"); }
     else if (d.settingStr) { state[d.settingStr] = t.value; }
-    else if (d.settingBool) { state[d.settingBool] = t.checked; if (d.settingBool === "calWrite" && !t.checked) clearAcceptedBlocks(); }
+    else if (d.settingBool) { state[d.settingBool] = t.checked; if (d.settingBool === "calAutoNames") state.calAutoAt = 0; if (d.settingBool === "calWrite" && !t.checked) clearAcceptedBlocks(); }
     else if (d.grade) {
       const [cid, key] = d.grade.split("|");
       const g = (state.grades[cid] = state.grades[cid] || { components: {} });

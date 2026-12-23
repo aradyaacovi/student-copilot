@@ -657,9 +657,26 @@ test("plannedBlocks: רק פריטים ששובצו בשעה, עם כותרת ש
   assert.equal(out.length, 1);
   assert.deepEqual([out[0].key, out[0].title, out[0].start, out[0].end], [TD + "|a", "סטטיסטיקה · הרצאה 3", "10:00", "11:30"]);
 });
-test("desiredBlocks: רק היום ומחר, בלי כפילויות", () => {
-  const acc = [B("a", TD, "10:00", "11:00"), B("a", TD, "10:00", "11:00"), B("b", "2026-11-18", "09:00", "10:00"), B("c", "2026-11-19", "09:00", "10:00"), B("d", "2026-11-16", "09:00", "10:00")];
-  assert.deepEqual(L.desiredBlocks(acc, TD, data.courses, data.semester).map((b) => b.itemId), ["a", "b"]);
+test("autoBlocks: היום מהתוכנית, אחר כך שישה ימים, בלי משימה כפולה", () => {
+  const block = { key: "2026-12-01|a", date: "2026-12-01", start: "10:00", end: "11:00", title: "א", itemId: "a" };
+  const it = (id) => ({ id, title: id, start: "12:00", end: "13:00" });
+  const week = [{ date: "2026-12-01", items: [it("x")] }, { date: "2026-12-02", items: [it("a"), it("b")] }, { date: "2026-12-07", items: [it("c")] }, { date: "2026-12-08", items: [it("d")] }];
+  assert.deepEqual(L.autoBlocks([block], week, "2026-12-01").map((b) => b.itemId), ["a", "b", "c"]);
+});
+
+test("autoBlockDiff: מוסיף, מעדכן ומסיר, ולא נוגע בבלוק שכבר התחיל", () => {
+  const b = (id, date, start, title = id) => ({ key: id, date, start, end: "23:00", title, itemId: id });
+  const r = (id, date, start, title = id) => ({ block_key: id, date, start_time: start, end_time: "23:00", title });
+  const desired = [b("same", "2026-12-02", "10:00"), b("changed", "2026-12-02", "12:00", "חדש"), b("new", "2026-12-03", "10:00"), b("running", "2026-12-01", "15:00"), b("past", "2026-12-01", "08:00")];
+  const accepted = [r("same", "2026-12-02", "10:00"), r("changed", "2026-12-02", "12:00"), r("gone", "2026-12-02", "14:00"), r("running", "2026-12-01", "09:00"), r("done", "2026-12-01", "09:30"), r("old", "2026-11-30", "10:00")];
+  const d = L.autoBlockDiff(desired, accepted, "2026-12-01", "10:00");
+  assert.deepEqual(d.upsert.map((x) => x.key), ["changed", "new"]);
+  assert.deepEqual(d.remove, ["gone"]);
+});
+
+test("desiredBlocks: שבעת הימים הקרובים, בלי כפילויות", () => {
+  const acc = [B("a", TD, "10:00", "11:00"), B("a", TD, "10:00", "11:00"), B("b", "2026-11-18", "09:00", "10:00"), B("c", "2026-11-19", "09:00", "10:00"), B("d", "2026-11-16", "09:00", "10:00"), B("e", "2026-11-24", "09:00", "10:00")];
+  assert.deepEqual(L.desiredBlocks(acc, TD, data.courses, data.semester).map((b) => b.itemId), ["a", "b", "c"]); // אתמול ויום שמיני מחוץ לחלון
 });
 test("desiredBlocks: בלוק של שיעור שבוטל נמחק, בלוק של שיעור שלא בוטל נשאר", () => {
   const cancelled = B("pace|x", TD, "10:00", "11:00", { courseId: "stats", sessionType: "lecture", sessionDate: "2026-11-08" }); // 8.11 מבוטל בנתוני הדוגמה
