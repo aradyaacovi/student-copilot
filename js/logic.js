@@ -972,8 +972,9 @@
     return "cp" + hex(cyrb53(key, 1)) + hex(cyrb53(key, 2));
   }
 
-  /** כותבים רק להיום ולמחר. */
-  const writeWindow = (todayIso) => [todayIso, iso(addDays(parseDate(todayIso), 1))];
+  /** כותבים לשבעת הימים הקרובים. */
+  const WRITE_DAYS = 7;
+  const writeWindow = (todayIso) => Array.from({ length: WRITE_DAYS }, (_, i) => iso(addDays(parseDate(todayIso), i)));
 
   /**
    * מפריטי התוכנית של יום אחד (אחרי assignSlots) לבלוקים שאפשר לכתוב. פריט בלי שעה לא נכנס.
@@ -1002,7 +1003,45 @@
     return blocks.filter((b) => !cancelled.has(b.key));
   }
 
-  /** מה אמור להיות ביומן: הבלוקים שאושרו, בלי מבוטלים, רק היום ומחר, בלי כפילויות. */
+  /**
+   * שיבוץ אוטומטי: הבלוקים של היום מהתוכנית, ושל ששת הימים הבאים מההצעות לשבוע.
+   * week: התוצאה של suggestWeek. משימה שכבר משובצת היום לא משובצת שוב בהמשך השבוע.
+   */
+  function autoBlocks(todayBlocks, week, todayIso, label) {
+    const win = new Set(writeWindow(todayIso));
+    const taken = new Set(todayBlocks.map((b) => b.itemId));
+    const later = (week || []).filter((d) => d.date > todayIso && win.has(d.date))
+      .flatMap((d) => plannedBlocks(d.items.filter((i) => !taken.has(i.id)), d.date, label));
+    return todayBlocks.concat(later);
+  }
+
+  /**
+   * מה לשנות ב-accepted_blocks כדי שיתאים ל-desired. בלוק שכבר התחיל היום לא זז ולא נמחק,
+   * ולא נוצר בלוק חדש בשעה שכבר עברה. ימים שעברו לא נוגעים בהם.
+   * owned: מפתחות שהשיבוץ האוטומטי כתב. רק אותם מסירים; מה שאושר ידנית נשאר.
+   */
+  function autoBlockDiff(desired, accepted, todayIso, nowHHMM, owned) {
+    const have = new Map((accepted || []).filter((r) => r.date >= todayIso).map((r) => [r.block_key, r]));
+    const started = (date, start) => date === todayIso && start <= nowHHMM;
+    const locked = new Set([...have.values()].filter((r) => started(r.date, r.start_time)).map((r) => r.block_key));
+    const want = new Set(desired.map((b) => b.key));
+    const upsert = desired.filter((b) => {
+      if (locked.has(b.key) || started(b.date, b.start)) return false;
+      const r = have.get(b.key);
+      return !r || r.start_time !== b.start || r.end_time !== b.end || r.title !== b.title;
+    });
+    const mine = new Set(owned || []);
+    const remove = [...have.keys()].filter((k) => mine.has(k) && !want.has(k) && !locked.has(k));
+    return { upsert, remove };
+  }
+
+  /** כיבוי השיבוץ: מוחקים רק את מה שהשיבוץ כתב ועוד לא התחיל. */
+  function autoOffKeys(accepted, owned, todayIso, nowHHMM) {
+    const mine = new Set(owned || []);
+    return (accepted || []).filter((r) => mine.has(r.block_key) && (r.date > todayIso || (r.date === todayIso && r.start_time > nowHHMM))).map((r) => r.block_key);
+  }
+
+  /** מה אמור להיות ביומן: הבלוקים שאושרו, בלי מבוטלים, רק בשבעת הימים הקרובים, בלי כפילויות. */
   function desiredBlocks(accepted, todayIso, courses, semester) {
     const win = new Set(writeWindow(todayIso));
     const seen = new Set();
@@ -2017,7 +2056,7 @@
     deadlineId, nextSessionAfter, applyRemote, isLight, resetReviewsOnce, assignmentStatus, assignmentGroup, assignments, isNoise, projects, matchItemGrades, itemGradeKey, calendarWindow, attendedSessions,
     estimateEffort, paceMultiplier, paceMultipliers, effortSample, effortChoices, addEffortSample, PACE_LIMITS, missingWeights, withMissingWeightItems, learningStatus, buildPlan, freeHoursToday, busyMinutes, catchupItems,
     syncHealth, activeHoursBetween, calendarAgeText, SYNC_LABEL, calendarBusyForDay, dropSessionEchoes, shownBusy, busyFromRow, courseOfTitle, replacedSessions, shownTitled, sessionKey, suggestWeek, gcalLink, pickQuestion, questionOf, answerQuestion, postponeQuestion, assignSlots, applyPlanned, freeWindows, blockKey, blockEventId, writeWindow, plannedBlocks, dropCancelledBlocks, desiredBlocks, canWriteBlocks, diffBlockEvents, movedReserved, wallClock, hhmm, adherence, dueBadge,
-    exportRows, toCsv, semesterWeekOf,
+    exportRows, toCsv, semesterWeekOf, autoBlocks, autoBlockDiff, autoOffKeys,
   };
   api.lookup = lookup;
   Object.assign(api, { hmMin, catalogSemester, catalogMeetings, makeupOptions, freeSlots });

@@ -436,6 +436,36 @@ async function scenarios() {
     noErrors();
   });
 
+  await test("auto scheduling: the switch writes accepted blocks, switching it off deletes them", async () => {
+    // a fake signed-in cloud that records every write; the calendar sync is fresh
+    const config = `window.COPILOT_CONFIG = { supabaseUrl: "https://smoke-test.invalid", supabaseAnonKey: "test" };
+      window.__writes = [];
+      Object.defineProperty(window, "supabase", { value: { createClient: () => ({
+        auth: { onAuthStateChange() {}, getSession: async () => ({ data: { session: { user: { id: "u1", email: "a@b.test" } } } }) },
+        from: (table) => {
+          const stamp = new Date().toISOString();
+          // a custom task a few days ahead, so there is always something to schedule whatever the date is
+          const due = new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10);
+          const data = table === "semester_data" ? { data: window.SAMPLE_DATA } : table === "user_state" ? { state: { tasks: [{ id: "t1", title: "smoke task", courseId: null, date: due, time: null, weight: 10, hours: 4 }] } } : table === "sync_state" ? [{ source: "5-calendar-sync", last_success: stamp, last_attempt: stamp, failures: 0 }] : [];
+          const q = new Proxy({}, { get: (_, k) => (k === "then" ? (ok, no) => Promise.resolve({ data, error: null }).then(ok, no)
+            : (...args) => { if (table === "accepted_blocks" && (k === "upsert" || k === "delete")) window.__writes.push([k, args[0] || null]); return q; }) });
+          return q;
+        },
+      }) } });`;
+    await open(`tab=settings`, { config });
+    await until(() => evaluate(`!!document.querySelector("#view [role=switch]")`), "switch shown");
+    ok(await evaluate(`document.querySelector("#view [role=switch]").getAttribute("aria-checked") === "false"`), "switch should start off");
+    await click('#view [data-fold="set-calwrite"] summary');
+    ok(await click('#view [role=switch]'), "no switch");
+    const rows = await until(() => evaluate(`(window.__writes.find((w) => w[0] === "upsert") || [])[1]`), "blocks written");
+    ok(rows.length > 0 && rows.every((r) => r.block_key && r.start_time && r.title && r.user_id === "u1"), "bad rows: " + JSON.stringify(rows).slice(0, 200));
+    ok(rows.every((r) => (Date.parse(r.date) - Date.parse(rows[0].date)) < 7 * 86400000), "block outside the 7 day window");
+    ok(await evaluate(`document.querySelector("#view [role=switch]").getAttribute("aria-checked") === "true"`), "switch not on");
+    await click('#view [role=switch]');
+    await until(() => evaluate(`window.__writes.some((w) => w[0] === "delete")`), "blocks deleted when switched off");
+    noErrors();
+  });
+
   await test("settings: opens and a changed setting is saved", async () => {
     await open(`${PIN}&tab=settings`);
     ok(await evaluate(`document.getElementById("pageTitle").textContent.length > 0 && document.getElementById("view").innerHTML.length > 200`), "settings view empty");
