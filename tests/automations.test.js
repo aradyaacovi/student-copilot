@@ -772,8 +772,8 @@ test("כתיבה ליומן: בלוק של שיעור שבוטל נמחק מהי
   assert.equal((await w2.run()).created, 0);
   assert.equal(w2.writes().length, 0);
 });
-test("כתיבה ליומן: כותבים רק להיום ולמחר", async () => {
-  const w = world({ accepted: [acc("a", "2026-11-21", "10:00", "11:00"), acc("b", "2026-11-18", "10:00", "11:00")] });
+test("כתיבה ליומן: כותבים רק לשבעת הימים הקרובים", async () => {
+  const w = world({ accepted: [acc("a", "2026-11-30", "10:00", "11:00"), acc("b", "2026-11-18", "10:00", "11:00")] });
   const out = await w.run();
   assert.equal(out.created, 0);
   assert.equal(w.writes().length, 0);
