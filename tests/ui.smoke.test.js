@@ -426,6 +426,16 @@ async function scenarios() {
     noErrors();
   });
 
+  await test("schedule and settings are decluttered: folded cards, no day strip, no style picker", async () => {
+    await open(`demo=1&${PIN}&tab=schedule`);
+    const s = JSON.parse(await evaluate(`JSON.stringify({ strip: !!document.querySelector("[data-calday]"), open: document.querySelectorAll("#view details[open]").length, folds: document.querySelectorAll("#view details").length })`));
+    ok(!s.strip && s.open === 0 && s.folds >= 3, "schedule not decluttered: " + JSON.stringify(s));
+    await open(`demo=1&${PIN}&tab=settings`);
+    const t = JSON.parse(await evaluate(`JSON.stringify({ look: !!document.querySelector("[data-setting-str=look]"), theme: !!document.querySelector("[data-setting-str=theme]"), day: /לבדוק יום אחר/.test(document.getElementById("view").innerText), open: document.querySelectorAll("#view details[open]").length })`));
+    ok(!t.look && t.theme && !t.day && t.open === 0, "settings not decluttered: " + JSON.stringify(t));
+    noErrors();
+  });
+
   await test("settings: opens and a changed setting is saved", async () => {
     await open(`${PIN}&tab=settings`);
     ok(await evaluate(`document.getElementById("pageTitle").textContent.length > 0 && document.getElementById("view").innerHTML.length > 200`), "settings view empty");

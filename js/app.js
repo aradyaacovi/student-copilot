@@ -953,8 +953,7 @@
     const items = planItems();
     calData = { byItem: Object.fromEntries(items.map((i) => [i.id, i])), week: weekSuggestions(items) };
     return `<div class="card week-plan"><h3>${icon("calendar")} היומן, עם ההצעות</h3>
-      <p class="small muted">המסגרות המקווקוות הן הצעות. אפשר לגרור אותן לשעה אחרת. "לשבץ" פותח אירוע מוכן ביומן Google, ושמירה שם היא האישור.</p>
-      <div class="chips">${calData.week.map((day) => `<button data-calday="${day.date}">${L.fmtLong(day.date).replace("יום ", "").split(" ")[0]}<small>${"•".repeat(ideasOn(day.date).length) || "–"}</small></button>`).join("")}</div>
+      <details class="fold small"><summary>איך לקרוא את היומן</summary><p class="muted">המסגרות המקווקוות הן הצעות. אפשר לגרור אותן לשעה אחרת. "לשבץ" פותח אירוע מוכן ביומן Google, ושמירה שם היא האישור.</p></details>
       <div id="cal"></div>
       <div id="calSide"></div>
     </div>`;
@@ -1025,10 +1024,6 @@
     if (card) card.outerHTML = nextSubmissionsCard();
   }
 
-  document.addEventListener("click", (e) => {
-    const b = e.target.closest("[data-calday]");
-    if (b && calendar) calendar.changeView("timeGridDay", b.dataset.calday);
-  });
 
   // ---------- משימה חדשה: התראה והצעת שיבוץ, מכל מקור (ידני, מודל, מייל, קובץ) ----------
   const incomingItems = () => {
@@ -1103,7 +1098,7 @@
         : `<span class="small muted">לא נמצא זמן פנוי לפני המועד</span>`;
       return `<li class="row next-sub">${chip(d.courseId)}<div><b>${esc(d.title)}</b><div class="small muted">${L.fmt(d.date)} · ${daysText(L.daysUntil(d.date, now))}</div></div><span class="spacer"></span>${action}</li>`;
     };
-    return `<div class="card next-subs" style="margin-top:16px"><h3>${icon("pin")} ההגשות הבאות</h3><ul class="clean">${next.map(row).join("")}</ul></div>`;
+    return `<details class="card fold next-subs" style="margin-top:16px"><summary>${icon("pin")} ההגשות הבאות <span class="muted small">(${next.length})</span></summary><ul class="clean">${next.map(row).join("")}</ul></details>`;
   }
 
   // שאלה ותשובה מתוך הנתונים (L.lookup). השיחה נשמרת רק עד לרענון הדף
@@ -1141,15 +1136,15 @@
     return `
       ${suggestionsCard()}
       ${nextSubmissionsCard()}
-      <div class="card" style="margin-top:16px">
-        <h3>${icon("calendar")} היומן שלך</h3>
+      <details class="card fold" style="margin-top:16px">
+        <summary>${icon("calendar")} היומן שלך (Google)</summary>
         <div class="row" style="gap:8px;flex-wrap:wrap">
           <a class="btn" href="https://calendar.google.com/calendar/r/week" target="_blank" rel="noopener">פתיחת השבוע ביומן Google</a>
           <a class="btn ghost" href="https://calendar.google.com/calendar/r/day" target="_blank" rel="noopener">היום</a>
           <button class="btn ghost" data-action="ics">הוספת ההגשות והמבחנים ליומן (.ics)</button>
         </div>
         ${state_ ? `<p class="small muted">${state_}</p>` : ""}
-      </div>
+      </details>
       `;
   }
 
@@ -1624,26 +1619,30 @@
     save(); render();
   });
 
+  // כרטיס קיים בתוך קיפול סגור (נפתח אוטומטית כשיש תקלה)
+  function wrapFold(key, title, html, forceOpen) {
+    if (!html) return "";
+    return `<details class="fold" ${foldAttr(key)}${forceOpen && !openFolds.has(key) ? " open" : ""}><summary>${title}</summary>${html}</details>`;
+  }
   function viewSettings() {
     const srcText = { sample: "נתוני הדגמה (data/sample-semester.js)", mine: "הקובץ שלך (data/my-semester.js)", import: "נתונים שייבאת לדפדפן הזה", cloud: "הענן (Supabase)" }[source];
     return `<div class="grid">
-      ${appCard()}
-      ${cloudCard()}
+      ${wrapFold("set-app", "התקנה כאפליקציה", appCard())}
+      ${wrapFold("set-cloud", "התחברות וענן", cloudCard(), cloud.status === "error")}
       ${calWriteCard()}
       ${adherenceCard()}
       ${DEMO ? "" : `<div class="card"><h3>${icon("cap")} סמסטר חדש</h3><p class="small muted">פתיחת סמסטר מקובץ: ראיון קצר, מה חסר, ורק אז פתיחה. הסמסטר הנוכחי נשמר בקובץ גיבוי.</p><button class="btn" data-tab="newsem">לפתיחת סמסטר חדש</button>${prevSemester() ? `<p class="small muted" style="margin-top:8px">אפשר עוד לבטל את הפתיחה האחרונה. <button class="link small" data-ns="undo">בטלי</button></p>` : ""}</div>`}
-      <div class="card"><h3>${icon("cap")} ייבוא ציונים מ-Moodle</h3><div class="small">גררי את הכפתור לסרגל הסימניות. ב-Moodle, בדוח "ציונים", לחצי עליו פעם אחת: הציונים יעברו לכאן דרך הדפדפן בלבד, ותאשרי לפני השמירה.</div><p><a class="btn" href="${esc(moodleBookmarklet())}" onclick="return false">שאיבת ציונים</a></p></div>
-      <div class="card"><h3>${icon("disk")} גיבוי ההתקדמות שלך</h3>
+      <details class="card fold" ${foldAttr("set-moodle")}><summary>${icon("cap")} ייבוא ציונים מ-Moodle</summary><div class="small">גררי את הכפתור לסרגל הסימניות. ב-Moodle, בדוח "ציונים", לחצי עליו פעם אחת: הציונים יעברו לכאן דרך הדפדפן בלבד, ותאשרי לפני השמירה.</div><p><a class="btn" href="${esc(moodleBookmarklet())}" onclick="return false">שאיבת ציונים</a></p></details>
+      <details class="card fold" ${foldAttr("set-backup")}><summary>${icon("disk")} גיבוי ההתקדמות שלך</summary>
         <p class="small muted">מה שסימנת (ראיתי / בוצע), ציונים, משימות וסיכומים שהוספת נשמרים רק בדפדפן. כדאי לגבות מדי פעם.</p>
         <div class="row"><button class="btn" data-action="export">ייצוא גיבוי</button>
-        <label class="btn ghost" style="cursor:pointer">ייבוא גיבוי<input type="file" accept=".json" data-import="state" hidden></label></div></div>
-      <div class="card"><h3>${icon("database")} מקור הנתונים</h3>
+        <label class="btn ghost" style="cursor:pointer">ייבוא גיבוי<input type="file" accept=".json" data-import="state" hidden></label></div></details>
+      <details class="card fold" ${foldAttr("set-source")}><summary>${icon("database")} מקור הנתונים</summary>
         <p class="small">כרגע: <b>${srcText}</b> · עודכן ${esc(data.updated || "—")}</p>
         <p class="small muted">באתר בגיטהאב (GitHub Pages) הקובץ האישי לא קיים, אז אפשר לטעון אותו כאן פעם אחת והוא יישמר בדפדפן.</p>
         <div class="row"><label class="btn ghost" style="cursor:pointer">טעינת my-semester.js<input type="file" accept=".js,.json" data-import="data" hidden></label>
-        ${source === "import" ? `<button class="btn danger" data-action="clearData">חזרה לקובץ המקומי</button>` : ""}</div></div>
+        ${source === "import" ? `<button class="btn danger" data-action="clearData">חזרה לקובץ המקומי</button>` : ""}</div></details>
       <div class="card"><h3>${icon("palette")} תצוגה</h3>
-        <div class="row">סגנון: <select data-setting-str="look">${[["spectrum", "ספקטרום (ברירת מחדל)"], ["board", "לוח"], ["garden", "גן"], ["berry", "פירות יער"]].map(([v, l]) => `<option value="${v}" ${(state.look || "spectrum") === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
         <div class="row" style="margin-top:8px">מצב כהה: <select data-setting-str="theme">${[["auto", "לפי המחשב"], ["light", "בהיר"], ["dark", "כהה"]].map(([v, l]) => `<option value="${v}" ${state.theme === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
         <label class="row" style="margin-top:8px"><input type="checkbox" data-setting-bool="reviews" ${state.reviews ? "checked" : ""}> חזרות מרווחות: יום, שבוע וחודש אחרי שראית הרצאה</label>
         <div class="muted small">קיצורי מקלדת: 1–4 מעבר בין לשוניות.</div></div>
@@ -1653,8 +1652,8 @@
         התוכנית להיום מתמלאת עד מספר השעות הפנויות (עד שעתיים למשימה ביום). פיגור בהרצאות מתפזר: 2 ביום, מהישן לחדש, הרצאה לפני תרגול.
         <div class="row" style="margin-top:6px">שעות לימוד ביום: <input type="number" min="1" max="10" step="0.5" data-setting="dailyHours" value="${esc(state.dailyHours)}"></div></details>
       <p class="muted small" style="margin:14px 0 0">הנתונים נשמרים בדפדפן הזה, ובענן אם התחברת.</p>
-      <div class="card"><h3>${icon("flask")} לבדוק יום אחר</h3>
-        <p class="small muted">להוסיף לכתובת <code>?today=2026-12-01</code> כדי לראות איך ייראה יום מסוים.</p></div>
+      ${new URLSearchParams(location.search).has("debug") ? `<div class="card"><h3>${icon("flask")} לבדוק יום אחר</h3>
+        <p class="small muted">להוסיף לכתובת <code>?today=2026-12-01</code> כדי לראות איך ייראה יום מסוים.</p></div>` : ""}
     </div>`;
   }
 
@@ -1789,8 +1788,6 @@
     if (a === "print") window.print();
     if (a === "pwaInstall") return window.PWA.install().then((ok) => { if (ok) toast("מותקן ✓"); render(); });
     if (a === "pwaUpdate") { toast("מעדכן…"); return window.PWA.update(); }
-    if (a === "why") { const w = document.getElementById("why"); w.hidden = !w.hidden; }
-    if (a === "theme") { state.theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; save(); render(); }
     if (a === "md") {
       const c = byId[summaryCourse];
       const all = [...(c.summaries || []), ...(state.notes[c.id] || [])];
