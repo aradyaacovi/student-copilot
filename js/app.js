@@ -1399,7 +1399,7 @@
     const passed = Math.max(0, Math.min(100, Math.round(((now - L.parseDate(data.semester.start)) / span) * 100))) || 0;
     const terms = (c.conditions || []).concat(c.notes || []).length;
     const tiles = [["subs", subs.length ? `${subs.filter((d) => state.done[d.id]).length}/${subs.length}` : "—", "הגשות"],
-      ["grades", receivedGrades(c).length || "—", "ציונים"], ["cond", terms || "—", "תנאים"], ["seen", p.items.filter((i) => !i.seen && !i.attendance).length, "להשלים"]];
+      ["grades", receivedGrades(c).length || "+", receivedGrades(c).length ? "ציונים" : "הוספת ציון"], ["cond", terms || "—", "תנאים"], ["seen", p.items.filter((i) => !i.seen && !i.attendance).length, "להשלים"]];
     const panel = { subs: () => subsPanel(c, dls), grades: () => gradesPanel(c, s), cond: () => condPanel(c), seen: () => seenPanel(c, p) }[courseTab]();
     return `<div class="course-dash" style="${paint(c.color)}">
       <div class="course-hero">

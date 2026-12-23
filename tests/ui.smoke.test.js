@@ -354,6 +354,7 @@ async function scenarios() {
     ok(await evaluate(`!document.querySelector(".dash-row [data-weight]") || !!document.querySelector("details.fold [data-weight]")`), "weight field still inline in a row");
     ok(await evaluate(`!document.querySelector("li.dash-row [data-weight]")`), "weight input inside a row");
     ok(await evaluate(`!!document.querySelector(".item-grade")`), "received grade not shown on the row");
+    ok(await evaluate(`!/—/.test(document.querySelector(".dash-tabs").innerText)`), "dash in the course tiles");
     ok(await evaluate(`![...document.querySelectorAll("#view > ul.clean > li.dash-row.done, #view .course-dash > ul.clean > li.dash-row.done")].length`), "done rows are mixed with open ones");
     noErrors();
   });
@@ -401,6 +402,27 @@ async function scenarios() {
     ok(o.folds <= 1 && !o.later && !o.foot && !o.theme && !o.nums && o.intro && o.chat, "today not decluttered: " + t);
     await open(`demo=1&${PIN}&tab=settings`);
     ok(await evaluate(`!!document.querySelector("#view details [data-setting=dailyHours]")`), "explainer/dailyHours missing from settings");
+    noErrors();
+  });
+
+  await test("phone with a notch: no view is cut at the top, nor at the sides in landscape", async () => {
+    const probe = `(() => { let top = 1e9, left = 1e9, right = 1e9;
+      for (const e of document.querySelectorAll("body *")) {
+        if (!e.offsetParent && getComputedStyle(e).position !== "fixed") continue;
+        if (!([...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) || ["svg", "INPUT", "BUTTON"].includes(e.tagName))) continue;
+        const r = e.getBoundingClientRect(); if (!r.width || !r.height || r.left < -5) continue;
+        top = Math.min(top, r.top); left = Math.min(left, r.left); right = Math.min(right, innerWidth - r.right);
+      } return JSON.stringify({ top, left, right }); })()`;
+    for (const [w, h, side] of [[390, 844, 0], [844, 390, 47]]) {
+      for (const tab of ["today", "schedule", "tasks", "courses", "grades", "reqs", "summaries", "course", "settings", "newsem", "alerts", "chat"]) {
+        await open(`demo=1&${PIN}&tab=${tab}`, { width: w, height: h, mobile: true });
+        await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 47, bottom: 34, left: side, right: side } });
+        await wait(300);
+        const m = JSON.parse(await evaluate(probe));
+        ok(m.top >= 47, tab + " " + w + "px: content starts at " + m.top + " under the notch");
+        ok(m.left >= side && m.right >= side, tab + " " + w + "px: content cut at the side (" + m.left + "/" + m.right + ")");
+      }
+    }
     noErrors();
   });
 

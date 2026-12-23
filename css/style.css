@@ -292,7 +292,7 @@ code.uid { display: block; direction: ltr; text-align: left; padding: 8px 12px; 
   .app { grid-template-columns: 1fr; }
   .rail {
     position: fixed; bottom: 0; inset-inline: 0; top: auto; height: auto; z-index: 20;
-    flex-direction: row; justify-content: space-around; padding: 4px 6px calc(4px + env(safe-area-inset-bottom));
+    flex-direction: row; justify-content: space-around; padding: 4px calc(6px + env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) calc(6px + env(safe-area-inset-left));
     border-radius: 0;
   }
   .rail-brand { display: none; }
@@ -442,8 +442,8 @@ header.top { display: flex; align-items: center; justify-content: space-between;
 .new-task a.btn.sm { margin-inline-start: 0; }
 .msg-group > summary { cursor: pointer; padding: 9px 0; border-bottom: 1px solid var(--line); }
 @media (max-width: 1080px) {
-  .bell { position: absolute; z-index: 20; top: 10px; inset-inline-end: 10px; }
-  .bell.chat-btn { inset-inline-end: 62px; }
+  .bell { position: absolute; z-index: 20; top: 10px; inset-inline-end: calc(10px + max(env(safe-area-inset-left), env(safe-area-inset-right))); }
+  .bell.chat-btn { inset-inline-end: calc(62px + max(env(safe-area-inset-left), env(safe-area-inset-right))); }
   body[data-view="alerts"] #focus, body[data-view="course"] #focus, body[data-view="courses"] #focus, body[data-view="chat"] #focus { display: none; }
 }
 
@@ -678,9 +678,11 @@ h2.g small { font-weight: 400; color: var(--muted); }
 /* ---------- טלפון: אזורי מגע ומרווחי מסך (safe area) ---------- */
 @media (max-width: 1080px) {
   /* מסכים בלי הפאנל הצבעוני: הכותרת לא נכנסת מתחת לשעון ול-Dynamic Island */
-  body:is([data-view=alerts], [data-view=course], [data-view=courses], [data-view=chat]) .top { padding-top: calc(18px + env(safe-area-inset-top)); }
+  body:is([data-view=today], [data-view=alerts], [data-view=course], [data-view=courses], [data-view=chat]) .top { padding-top: calc(18px + env(safe-area-inset-top)); }
   /* שורת הסטטוס שקופה (black-translucent) והשעון לבן: ברקע בהיר הוא היה נעלם. פס כהה מאחוריו, רק במכשיר עם חריץ */
   body::before { content: ""; position: fixed; inset: 0 0 auto 0; height: env(safe-area-inset-top); background: #121019; z-index: 60; pointer-events: none; }
+  /* מסך אופקי: חריץ בצד שמאל או ימין לא חותך תוכן */
+  body { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
   /* אזור מגע של 44px בלי לשנות את הפריסה: מרחיבים בלי לשנות גודל נראה */
   button.chip, button.link, button.tl-check { position: relative; }
   button.chip::after, button.link::after, button.tl-check::after { content: ""; position: absolute; inset: -13px -6px; }
