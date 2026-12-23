@@ -466,6 +466,14 @@ async function scenarios() {
     noErrors();
   });
 
+  await test("downloads go to the test's own temp folder, not to the real Downloads", async () => {
+    await open(`${PIN}&tab=settings`);
+    ok(await evaluate(`(() => { const b = document.querySelector("#view [data-action=export]"); if (!b) return false; b.click(); return true; })()`), "no export button");
+    const dir = path.join(mocks.profile, "downloads");
+    await until(async () => fs.existsSync(dir) && fs.readdirSync(dir).some((f) => /^student-copilot-backup-.*\.json$/.test(f)), "backup in temp folder");
+    noErrors();
+  });
+
   await test("settings: opens and a changed setting is saved", async () => {
     await open(`${PIN}&tab=settings`);
     ok(await evaluate(`document.getElementById("pageTitle").textContent.length > 0 && document.getElementById("view").innerHTML.length > 200`), "settings view empty");
@@ -677,8 +685,10 @@ async function main() {
 
     cdp = connect(target.webSocketDebuggerUrl);
     await cdp.ready;
-    errors = []; requests = []; mocks = { config: "" };
+    errors = []; requests = []; mocks = { config: "", profile };
     await cdp.send("Page.enable");
+    // הורדות (גיבוי, ics) נכנסות לתיקייה זמנית ונמחקות עם הפרופיל, ולא לתיקיית ההורדות האמיתית
+    await cdp.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: path.join(profile, "downloads") });
     await cdp.send("Runtime.enable");
     await cdp.send("Log.enable");
     await cdp.send("Network.enable");
