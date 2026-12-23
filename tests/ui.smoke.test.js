@@ -275,13 +275,13 @@ async function scenarios() {
     noErrors();
   });
 
-  await test("the open question is folded inside today and hides nothing", async () => {
+  await test("open items are not on today; a course's items are on its course page only", async () => {
     await open(PIN, { width: 375, height: 812, mobile: true });
-    await until(() => evaluate(`!!document.querySelector("#view details#ask")`), "question shown");
-    ok(await evaluate(`!document.getElementById("ask").open && getComputedStyle(document.getElementById("ask")).position === "static"`), "question floats or is open");
-    await click("#ask summary");
-    await click("#ask [data-later]");
-    await until(() => evaluate(`!document.getElementById("ask")`), "question gone");
+    ok(await evaluate(`!document.querySelector("#view #ask") && !/לבירור|שאלה אחת/.test(document.getElementById("view").innerText)`), "open items on today");
+    await open(`${PIN}&tab=courses`);
+    const n = await evaluate(`document.querySelectorAll('#view [data-fold="open-items"] [data-done]').length`);
+    const loose = await evaluate(`(() => { const d = window.SAMPLE_DATA; const ids = new Set(d.courses.map((c) => c.id)); return (d.openItems || []).filter((o) => !ids.has(o.courseId)).length; })()`);
+    ok(n === loose, "course items listed on the courses screen: " + n + " vs " + loose);
     noErrors();
   });
 
