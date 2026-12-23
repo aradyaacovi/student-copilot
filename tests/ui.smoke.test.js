@@ -504,7 +504,8 @@ async function scenarios() {
 
   await test("course page: dashboard tabs work and a group member is saved", async () => {
     await open(`${PIN}&tab=course`);
-    ok(await evaluate(`document.querySelectorAll(".course-dash .ring").length === 3`), "rings missing");
+    ok(await evaluate(`document.querySelectorAll(".course-dash .ring").length === 1 && !document.querySelector(".other-courses")`), "course top not decluttered");
+    ok(await evaluate(`(() => { const f = document.querySelector("[data-fold^='about|']"); return !!f && !f.open && !!f.querySelector("[data-group^='course|']"); })()`), "about fold missing or open");
     ok(await click(".dash-tabs [data-ctab='grades']"), "no grades tab");
     ok(await evaluate(`!document.querySelector("#exRange, .whatif")`), "what-if slider should be hidden");
     ok(await click(".dash-tabs [data-ctab='subs']"), "no submissions tab");

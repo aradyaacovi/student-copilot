@@ -480,9 +480,6 @@ input.round:checked::after { content: "✓"; color: #17151f; font-size: 14px; fo
 .whatif .total b { display: block; font-size: 1.8rem; }
 .fold { margin: 12px 0; }
 .fold summary { cursor: pointer; color: var(--muted); }
-.other-courses { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
-.other-courses button { background: transparent; color: var(--ink); border: 1px solid var(--line); border-radius: 99px; padding: 6px 14px; font: inherit; cursor: pointer; }
-.other-courses button.active { border-color: var(--accent); }
 
 /* ---------- מסך הקורסים ---------- */
 .course-list { max-width: 620px; margin-inline: auto; }

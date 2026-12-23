@@ -1418,7 +1418,7 @@
     const openOnes = dls.filter((d) => !state.done[d.id]), doneOnes = dls.filter((d) => state.done[d.id]);
     const missing = dls.filter((d) => !d.weight && d.kind !== "exam" && L.missingWeights({ deadlines: [d] }).length);
     const fill = missing.length ? `<details class="fold" ${foldAttr("weights-" + c.id)}><summary>להשלים משקלים (${missing.length})</summary>${missing.map((d) => `<label class="dash-row weight-fill"><span>${esc(d.title)}</span><span><input type="number" min="0" max="100" step="0.5" inputmode="decimal" data-weight="${esc(d.id)}" value="${esc(state.weights[d.id] != null ? state.weights[d.id] : "")}" aria-label="משקל: ${esc(d.title)}">%</span></label>`).join("")}</details>` : "";
-    return `<ul class="clean">${openOnes.map(row).join("") || `<li class="empty">${doneOnes.length ? "אין הגשות פתוחות" : "אין הגשות או מבחנים"}</li>`}</ul>${doneOnes.length ? `<details class="fold" ${foldAttr("subs-done-" + c.id)}><summary>הוגשו (${doneOnes.length})</summary><ul class="clean">${doneOnes.map(row).join("")}</ul></details>` : ""}${fill}${groupBox(c, dls)}`;
+    return `<ul class="clean">${openOnes.map(row).join("") || `<li class="empty">${doneOnes.length ? "אין הגשות פתוחות" : "אין הגשות או מבחנים"}</li>`}</ul>${doneOnes.length ? `<details class="fold" ${foldAttr("subs-done-" + c.id)}><summary>הוגשו (${doneOnes.length})</summary><ul class="clean">${doneOnes.map(row).join("")}</ul></details>` : ""}${fill}`;
   }
 
   // רק ציונים שהיא קיבלה: ציוני פריטים ששמרה מ-Moodle, והציון הכללי של הקורס אם יובא
@@ -1434,9 +1434,10 @@
     const g = state.grades[c.id] || {};
     const comps = c.components || [];
     const got = receivedGrades(c);
+    const determined = s.determined === null || s.determined === undefined ? "" : `<p class="small muted">${s.determined}% מהציון כבר נקבע</p>`;
     const received = got.length ? `<h4>${icon("check")} ציונים שקיבלת</h4><ul class="clean">${got.map((x) => `<li class="dash-row"><span>${esc(x.name)}</span><b>${x.grade}</b></li>`).join("")}</ul>` : "";
-    if (!comps.length) return `${received}<p class="small muted">מרכיבי הציון לא ידועים.</p><div class="row">ציון סופי: <input type="number" min="0" max="100" step="0.5" inputmode="decimal" data-grade="${c.id}|_final" value="${esc(g.final != null ? g.final : "")}" aria-label="ציון סופי"></div>`;
-    return `<ul class="clean">${comps.map((k) => `<li class="dash-row"><div>${esc(k.name)}<div class="small muted">${Number(k.weight) > 0 ? `${k.weight}% מהציון` : "משקל לא ידוע"}</div></div><input type="number" min="0" max="100" step="0.5" inputmode="decimal" data-grade="${c.id}|${k.key}" value="${esc(g.components && g.components[k.key] != null ? g.components[k.key] : "")}" placeholder="—" aria-label="ציון ב${esc(k.name)}"></li>`).join("")}</ul>
+    if (!comps.length) return `${determined}${received}<p class="small muted">מרכיבי הציון לא ידועים.</p><div class="row">ציון סופי: <input type="number" min="0" max="100" step="0.5" inputmode="decimal" data-grade="${c.id}|_final" value="${esc(g.final != null ? g.final : "")}" aria-label="ציון סופי"></div>`;
+    return `${determined}<ul class="clean">${comps.map((k) => `<li class="dash-row"><div>${esc(k.name)}<div class="small muted">${Number(k.weight) > 0 ? `${k.weight}% מהציון` : "משקל לא ידוע"}</div></div><input type="number" min="0" max="100" step="0.5" inputmode="decimal" data-grade="${c.id}|${k.key}" value="${esc(g.components && g.components[k.key] != null ? g.components[k.key] : "")}" placeholder="—" aria-label="ציון ב${esc(k.name)}"></li>`).join("")}</ul>
       ${received}`;
   }
 
@@ -1464,8 +1465,6 @@
     const s = L.courseStatus(c, g, p.items);
     const dls = deadlineItems().filter((d) => d.courseId === c.id).sort((a, b) => a.date.localeCompare(b.date));
     const subs = dls.filter((d) => d.kind === "submission" && !d.moedB);
-    const span = L.parseDate(data.semester.end) - L.parseDate(data.semester.start);
-    const passed = Math.max(0, Math.min(100, Math.round(((now - L.parseDate(data.semester.start)) / span) * 100))) || 0;
     const terms = (c.conditions || []).concat(c.notes || []).length;
     const tiles = [["subs", subs.length ? `${subs.filter((d) => state.done[d.id]).length}/${subs.length}` : "—", "הגשות"],
       ["grades", receivedGrades(c).length || "+", receivedGrades(c).length ? "ציונים" : "הוספת ציון"], ["cond", terms || "—", "תנאים"], ["seen", p.items.filter((i) => !i.seen && !i.attendance).length, "להשלים"]];
@@ -1473,11 +1472,7 @@
     return `<div class="course-dash" style="${paint(c.color)}">
       <div class="course-hero">
         <h2>${esc(c.name)}</h2>
-        ${DEMO ? "" : `<div class="tabs-inline" style="margin:6px 0">${Object.entries(L.ATTENDANCE).map(([k, label]) => `<button type="button" data-att="${k}" data-course="${esc(c.id)}" class="${k === ((state.attendance || {})[c.id] || "undecided") ? "active" : ""}">${label}</button>`).join("")}</div>`}
-        <div class="small">${esc(c.code)} · ${c.credits} נק״ז${(c.staff || []).length ? " · " + c.staff.map(esc).join(" · ") : ""}</div>
         <div class="rings">
-          ${ring(passed, passed + "%", "מהסמסטר עבר")}
-          ${ring(s.determined || 0, s.determined === null ? "?" : s.determined + "%", "מהציון נקבע", "grades")}
           ${ring(s.sessions ? Math.round((s.seen / s.sessions) * 100) : 0, `${s.seen}/${s.sessions}`, "מפגשים שראית", "seen")}
         </div>
       </div>
@@ -1486,7 +1481,11 @@
       <div class="dash-panel">${panel}</div>
       ${(c.links || []).length ? `<p class="small">${icon("link")} ${c.links.map((l) => `<a href="${esc(L.safeUrl(l.url))}" target="_blank" rel="noopener">${esc(l.title)}</a>`).join(" · ")}</p>` : ""}
       ${learnLine(c)}
-      <div class="chips other-courses">${courses.map((x) => `<button data-course="${x.id}" class="${x.id === c.id ? "active" : ""}">${esc(x.short)}</button>`).join("")}</div>
+      <details class="fold" ${foldAttr("about|" + c.id)}><summary>על הקורס</summary>
+        <div class="small">${esc(c.code)} · ${c.credits} נק״ז${(c.staff || []).length ? " · " + c.staff.map(esc).join(" · ") : ""}</div>
+        ${DEMO ? "" : `<div class="tabs-inline" style="margin:6px 0">${Object.entries(L.ATTENDANCE).map(([k, label]) => `<button type="button" data-att="${k}" data-course="${esc(c.id)}" class="${k === ((state.attendance || {})[c.id] || "undecided") ? "active" : ""}">${label}</button>`).join("")}</div>`}
+        ${groupBox(c, dls)}
+      </details>
     </div>`;
   }
 
@@ -1782,7 +1781,7 @@
     autoSchedule(); // שיבוץ אוטומטי, אם דלוק (לכל היותר פעם בחצי שעה)
     const v = VIEWS[state.tab];
     notifyNew(fresh);
-    document.getElementById("view").innerHTML = `<h2 class="sr-only">${v.title}</h2>` + (v.parent ? `<button class="link back" data-tab="${v.parent}">→ חזרה ל${VIEWS[v.parent].title}</button>` : "") + v.render();
+    document.getElementById("view").innerHTML = `<h2 class="sr-only">${v.title}</h2>` + (v.parent && state.tab !== "alerts" ? `<button class="link back" data-tab="${v.parent}">→ חזרה ל${VIEWS[v.parent].title}</button>` : "") + v.render();
     renderQuestion();
     mountCalendar();
   }
