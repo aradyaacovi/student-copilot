@@ -735,11 +735,6 @@
             <span class="rb-time">${r.time || "·"}</span>
             <span class="rb-body"><b>${esc(r.title)}</b>${r.note ? `<i>${esc(r.note)}</i>` : ""}</span>
           </li>`).join("")}</ol>` : `<p class="empty small">אין עוד שיעורים או משימות היום.</p>`}
-        <div class="focus-nums">
-          <div><b class="${behind ? "hot" : ""}">${behind}</b><span>לא נראו</span></div>
-          <div><b>${nextDl ? L.daysUntil(nextDl.date, now) : "—"}</b><span>${nextDl ? (L.daysUntil(nextDl.date, now) === 1 ? "יום ל" : "ימים ל") + cname(nextDl.courseId) : "אין הגשה"}</span></div>
-          ${plan.overload ? `<div><b class="hot">+${hoursText(plan.overload)}</b><span>מעבר לזמן</span></div>` : ""}
-        </div>
       </div>`;
   }
 
@@ -817,15 +812,9 @@
       ${unscheduled.length ? `<div class="card" style="margin-bottom:16px"><h3>להיום, בלי חלון פנוי</h3>${unscheduled.map((i) => planRow(i, true)).join("")}</div>` : ""}
       ${plan.overload ? `<div class="warn small">${icon("alert")} יש היום יותר ממה שנכנס בזמן הפנוי (עוד ${hoursText(plan.overload)}). להתחיל ממה שקרוב ליום-יומיים.</div>` : ""}
       ${fold("בהמשך השבוע", plan.week, false)}
-      ${fold("יכול לחכות", plan.later, false)}
-      <div class="row small" style="margin-top:14px"><button class="link" data-tab="tasks">+ משימה חדשה / כל המטלות</button>
-        <span class="spacer"></span><button class="link" data-action="why">איך נקבע הסדר?</button></div>
-      <div id="why" class="card small" hidden style="margin-top:10px">
-        <b>איך נקבע הסדר:</b> לכל משימה יש הערכת שעות (לפי הסוג והמשקל בציון). מזה נגזר <b>מתי חייבים להתחיל</b> כדי להספיק.
-        ככל שקרובים יותר למועד ההתחלה – המשימה גבוהה יותר; בשוויון, מה ששוקל יותר בציון קודם.
-        התוכנית להיום מתמלאת עד מספר השעות הפנויות (עד שעתיים למשימה ביום). פיגור בהרצאות מתפזר: 2 ביום, מהישן לחדש, הרצאה לפני תרגול.
-        <div class="row" style="margin-top:6px">שעות לימוד ביום: <input type="number" min="1" max="10" step="0.5" data-setting="dailyHours" value="${esc(state.dailyHours)}"></div>
-      </div>`;
+      <div class="row small" style="margin-top:14px">
+        <button class="link" data-tab="tasks" title="כל המטלות" aria-label="משימה חדשה או כל המטלות">+ משימה</button>
+        <span class="spacer"></span><button id="chatBtn" class="link" data-tab="chat">שאלה מהירה</button></div>`;
   }
 
   let courseFilter = "all";
@@ -1658,6 +1647,12 @@
         <div class="row" style="margin-top:8px">מצב כהה: <select data-setting-str="theme">${[["auto", "לפי המחשב"], ["light", "בהיר"], ["dark", "כהה"]].map(([v, l]) => `<option value="${v}" ${state.theme === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
         <label class="row" style="margin-top:8px"><input type="checkbox" data-setting-bool="reviews" ${state.reviews ? "checked" : ""}> חזרות מרווחות: יום, שבוע וחודש אחרי שראית הרצאה</label>
         <div class="muted small">קיצורי מקלדת: 1–4 מעבר בין לשוניות.</div></div>
+      <details class="card fold small"><summary>איך נקבע סדר המשימות</summary>
+        <b>איך נקבע הסדר:</b> לכל משימה יש הערכת שעות (לפי הסוג והמשקל בציון). מזה נגזר <b>מתי חייבים להתחיל</b> כדי להספיק.
+        ככל שקרובים יותר למועד ההתחלה – המשימה גבוהה יותר; בשוויון, מה ששוקל יותר בציון קודם.
+        התוכנית להיום מתמלאת עד מספר השעות הפנויות (עד שעתיים למשימה ביום). פיגור בהרצאות מתפזר: 2 ביום, מהישן לחדש, הרצאה לפני תרגול.
+        <div class="row" style="margin-top:6px">שעות לימוד ביום: <input type="number" min="1" max="10" step="0.5" data-setting="dailyHours" value="${esc(state.dailyHours)}"></div></details>
+      <p class="muted small" style="margin:14px 0 0">הנתונים נשמרים בדפדפן הזה, ובענן אם התחברת.</p>
       <div class="card"><h3>${icon("flask")} לבדוק יום אחר</h3>
         <p class="small muted">להוסיף לכתובת <code>?today=2026-12-01</code> כדי לראות איך ייראה יום מסוים.</p></div>
     </div>`;
@@ -1681,7 +1676,7 @@
   }
 
   function drawBell(count) {
-    document.getElementById("chatBtn").classList.toggle("active", state.tab === "chat");
+    const cb = document.getElementById("chatBtn"); if (cb) cb.classList.toggle("active", state.tab === "chat");
     const bell = document.getElementById("bell");
     bell.innerHTML = `${icon("bell")}${count ? `<em class="dotn">${count > 9 ? "9+" : count}</em>` : ""}`;
     bell.setAttribute("aria-label", count ? `התראות, ${count} חדשות` : "התראות");
@@ -1699,8 +1694,7 @@
       .map(([k, v]) => `<button data-tab="${k}" class="${k === state.tab || VIEWS[state.tab].parent === k ? "active" : ""}" title="${v.title}">
         <i>${ICONS[k] || ""}</i><span>${v.title}</span></button>`).join("");
     document.getElementById("railFoot").innerHTML =
-      `<button data-tab="settings" class="${state.tab === "settings" || VIEWS[state.tab].parent === "settings" ? "active" : ""}" title="הגדרות"><i>${ICONS.settings}</i><span>הגדרות</span></button>
-       <button data-action="theme" title="מצב כהה / בהיר"><i>${document.documentElement.dataset.theme === "dark" ? icon("sun") : icon("moon")}</i><span>${document.documentElement.dataset.theme === "dark" ? "בהיר" : "כהה"}</span></button>`;
+      `<button data-tab="settings" class="${state.tab === "settings" || VIEWS[state.tab].parent === "settings" ? "active" : ""}" title="הגדרות"><i>${ICONS.settings}</i><span>הגדרות</span></button>`;
     const first = ((data.student && data.student.name) || "").split(" ")[0];
     const hello = now.getHours() < 12 ? "בוקר טוב" : now.getHours() < 17 ? "צהריים טובים" : now.getHours() < 22 ? "ערב טוב" : "לילה טוב";
     document.getElementById("pageTitle").textContent = state.tab === "today" && first ? `${hello}, ${first}` : VIEWS[state.tab].title;
@@ -1708,7 +1702,7 @@
     document.getElementById("subtitle").textContent =
       `${L.fmtLong(todayIso)}${sw.n ? ` · שבוע ${sw.n} מתוך ${sw.total}` : ""}${qp && !DEMO ? " (תצוגת יום אחר)" : ""}`;
     const banner = document.getElementById("banner");
-    banner.hidden = source !== "sample";
+    banner.hidden = source !== "sample" || DEMO;
     banner.classList.toggle("intro", DEMO);
     banner.textContent = DEMO ? "כל הסמסטר במקום אחד: מה לעשות עכשיו, ומה אחר כך. נתוני הדגמה." : "מוצגים נתוני דוגמה. עוד אין נתוני סמסטר משלך: אפשר לטעון קובץ בהגדרות.";
     renderFocus();
