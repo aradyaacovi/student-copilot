@@ -395,6 +395,16 @@ async function scenarios() {
     noErrors();
   });
 
+  await test("today is decluttered: one fold, no footer, no theme toggle, explainer lives in settings", async () => {
+    await open(`demo=1&${PIN}&tab=today`);
+    const t = await evaluate(`JSON.stringify({ folds: document.querySelectorAll("#view > details").length, later: /יכול לחכות/.test(document.getElementById("view").innerText), foot: !!document.querySelector(".foot"), theme: !!document.querySelector("[data-action=theme]"), nums: !!document.querySelector(".focus-nums"), intro: !document.getElementById("banner").offsetParent, chat: !!document.querySelector("#view #chatBtn") })`);
+    const o = JSON.parse(t);
+    ok(o.folds <= 1 && !o.later && !o.foot && !o.theme && !o.nums && o.intro && o.chat, "today not decluttered: " + t);
+    await open(`demo=1&${PIN}&tab=settings`);
+    ok(await evaluate(`!!document.querySelector("#view details [data-setting=dailyHours]")`), "explainer/dailyHours missing from settings");
+    noErrors();
+  });
+
   await test("phone with a notch: no view is cut at the top, nor at the sides in landscape", async () => {
     const probe = `(() => { let top = 1e9, left = 1e9, right = 1e9;
       for (const e of document.querySelectorAll("body *")) {
@@ -419,7 +429,6 @@ async function scenarios() {
   await test("settings: opens and a changed setting is saved", async () => {
     await open(`${PIN}&tab=settings`);
     ok(await evaluate(`document.getElementById("pageTitle").textContent.length > 0 && document.getElementById("view").innerHTML.length > 200`), "settings view empty");
-    await click('#tabs [data-tab="today"]');
     ok(await evaluate(`(() => { const i = document.querySelector("[data-setting='dailyHours']"); if (!i) return false; i.value = "6"; i.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`), "no daily-hours input");
     const s = await until(async () => { const v = await stored(); return v && v.dailyHours === 6 ? v : null; }, "setting saved");
     ok(s.dailyHours === 6, "dailyHours not saved");
