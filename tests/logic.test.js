@@ -669,9 +669,13 @@ test("autoBlockDiff: מוסיף, מעדכן ומסיר, ולא נוגע בבלו
   const r = (id, date, start, title = id) => ({ block_key: id, date, start_time: start, end_time: "23:00", title });
   const desired = [b("same", "2026-12-02", "10:00"), b("changed", "2026-12-02", "12:00", "חדש"), b("new", "2026-12-03", "10:00"), b("running", "2026-12-01", "15:00"), b("past", "2026-12-01", "08:00")];
   const accepted = [r("same", "2026-12-02", "10:00"), r("changed", "2026-12-02", "12:00"), r("gone", "2026-12-02", "14:00"), r("running", "2026-12-01", "09:00"), r("done", "2026-12-01", "09:30"), r("old", "2026-11-30", "10:00")];
-  const d = L.autoBlockDiff(desired, accepted, "2026-12-01", "10:00");
+  const owned = ["same", "changed", "gone", "running", "done"];
+  const d = L.autoBlockDiff(desired, accepted.concat(r("manual", "2026-12-02", "16:00")), "2026-12-01", "10:00", owned);
   assert.deepEqual(d.upsert.map((x) => x.key), ["changed", "new"]);
-  assert.deepEqual(d.remove, ["gone"]);
+  assert.deepEqual(d.remove, ["gone"]); // "manual" אושר ידנית ולא נמחק
+  // כיבוי: רק מה שהשיבוץ כתב ועוד לא התחיל. בלוק שרץ ואישור ידני נשארים
+  const off = L.autoOffKeys(accepted.concat(r("manual", "2026-12-02", "16:00"), r("later", "2026-12-01", "18:00")), owned.concat("later"), "2026-12-01", "10:00");
+  assert.deepEqual(off.sort(), ["changed", "gone", "later", "same"]);
 });
 
 test("desiredBlocks: שבעת הימים הקרובים, בלי כפילויות", () => {

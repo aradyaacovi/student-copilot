@@ -1018,8 +1018,9 @@
   /**
    * מה לשנות ב-accepted_blocks כדי שיתאים ל-desired. בלוק שכבר התחיל היום לא זז ולא נמחק,
    * ולא נוצר בלוק חדש בשעה שכבר עברה. ימים שעברו לא נוגעים בהם.
+   * owned: מפתחות שהשיבוץ האוטומטי כתב. רק אותם מסירים; מה שאושר ידנית נשאר.
    */
-  function autoBlockDiff(desired, accepted, todayIso, nowHHMM) {
+  function autoBlockDiff(desired, accepted, todayIso, nowHHMM, owned) {
     const have = new Map((accepted || []).filter((r) => r.date >= todayIso).map((r) => [r.block_key, r]));
     const started = (date, start) => date === todayIso && start <= nowHHMM;
     const locked = new Set([...have.values()].filter((r) => started(r.date, r.start_time)).map((r) => r.block_key));
@@ -1029,8 +1030,15 @@
       const r = have.get(b.key);
       return !r || r.start_time !== b.start || r.end_time !== b.end || r.title !== b.title;
     });
-    const remove = [...have.keys()].filter((k) => !want.has(k) && !locked.has(k));
+    const mine = new Set(owned || []);
+    const remove = [...have.keys()].filter((k) => mine.has(k) && !want.has(k) && !locked.has(k));
     return { upsert, remove };
+  }
+
+  /** כיבוי השיבוץ: מוחקים רק את מה שהשיבוץ כתב ועוד לא התחיל. */
+  function autoOffKeys(accepted, owned, todayIso, nowHHMM) {
+    const mine = new Set(owned || []);
+    return (accepted || []).filter((r) => mine.has(r.block_key) && (r.date > todayIso || (r.date === todayIso && r.start_time > nowHHMM))).map((r) => r.block_key);
   }
 
   /** מה אמור להיות ביומן: הבלוקים שאושרו, בלי מבוטלים, רק בשבעת הימים הקרובים, בלי כפילויות. */
@@ -2048,7 +2056,7 @@
     deadlineId, nextSessionAfter, applyRemote, isLight, resetReviewsOnce, assignmentStatus, assignmentGroup, assignments, isNoise, projects, matchItemGrades, itemGradeKey, calendarWindow, attendedSessions,
     estimateEffort, paceMultiplier, paceMultipliers, effortSample, effortChoices, addEffortSample, PACE_LIMITS, missingWeights, withMissingWeightItems, learningStatus, buildPlan, freeHoursToday, busyMinutes, catchupItems,
     syncHealth, activeHoursBetween, calendarAgeText, SYNC_LABEL, calendarBusyForDay, dropSessionEchoes, shownBusy, busyFromRow, courseOfTitle, replacedSessions, shownTitled, sessionKey, suggestWeek, gcalLink, pickQuestion, questionOf, answerQuestion, postponeQuestion, assignSlots, applyPlanned, freeWindows, blockKey, blockEventId, writeWindow, plannedBlocks, dropCancelledBlocks, desiredBlocks, canWriteBlocks, diffBlockEvents, movedReserved, wallClock, hhmm, adherence, dueBadge,
-    exportRows, toCsv, semesterWeekOf, autoBlocks, autoBlockDiff,
+    exportRows, toCsv, semesterWeekOf, autoBlocks, autoBlockDiff, autoOffKeys,
   };
   api.lookup = lookup;
   Object.assign(api, { hmMin, catalogSemester, catalogMeetings, makeupOptions, freeSlots });
