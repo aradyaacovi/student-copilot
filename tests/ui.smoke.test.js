@@ -466,6 +466,27 @@ async function scenarios() {
     noErrors();
   });
 
+  await test("today shows calendar time: a named course block, an unnamed study block and a busy block", async () => {
+    const config = `window.COPILOT_CONFIG = { supabaseUrl: "https://smoke-test.invalid", supabaseAnonKey: "test" };
+      Object.defineProperty(window, "supabase", { value: { createClient: () => ({
+        auth: { onAuthStateChange() {}, getSession: async () => ({ data: { session: { user: { id: "u1", email: "a@b.test" } } } }) },
+        from: (table) => {
+          const stamp = new Date().toISOString(), d = "2026-11-17";
+          const course = window.SAMPLE_DATA.courses[0];
+          const data = table === "semester_data" ? { data: window.SAMPLE_DATA } : table === "user_state" ? null
+            : table === "sync_state" ? [{ source: "5-calendar-sync", last_success: stamp, last_attempt: stamp, failures: 0 }]
+            : table === "calendar_busy" ? [{ date: d, start_time: "*19:00", end_time: "20:00", title: "פרויקט " + course.short, course_id: course.id }, { date: d, start_time: "*20:15", end_time: "21:00", title: null, course_id: null }, { date: d, start_time: "21:15", end_time: "22:00", title: null, course_id: null }] : [];
+          const q = new Proxy({}, { get: (_, k) => (k === "then" ? (ok, no) => Promise.resolve({ data, error: null }).then(ok, no) : () => q) });
+          return q;
+        },
+      }) } });`;
+    await open(`${PIN}&tab=today`, { config });
+    await until(() => evaluate(`/לימוד ביומן/.test((document.querySelector("#view .timeline") || {}).textContent || "")`), "calendar blocks on today");
+    const text = await evaluate(`document.querySelector("#view .timeline").textContent`);
+    ok(/פרויקט/.test(text) && /תפוס ביומן/.test(text), "missing calendar block: " + text.slice(0, 200));
+    noErrors();
+  });
+
   await test("settings: opens and a changed setting is saved", async () => {
     await open(`${PIN}&tab=settings`);
     ok(await evaluate(`document.getElementById("pageTitle").textContent.length > 0 && document.getElementById("view").innerHTML.length > 200`), "settings view empty");
