@@ -5,7 +5,7 @@
  * is never a reload behind. Images: cache first, since they do not change under the same name.
  * Supabase requests are never cached – a stale deadline is worse than an offline message.
  */
-const VERSION = "v99";
+const VERSION = "v102";
 const SHELL = "shell-" + VERSION;
 const RUNTIME = "runtime-" + VERSION;
 
@@ -14,7 +14,8 @@ const REQUIRED = ["./", "./index.html", "./css/style.css", "./js/logic.js", "./j
   "./vendor/fullcalendar/index.global.min.js", "./vendor/fullcalendar/he.global.min.js",
   "./data/sample-semester.js", "./manifest.webmanifest",
   "./fonts/rubik-hebrew.woff2", "./fonts/rubik-latin.woff2", "./fonts/space-grotesk-latin.woff2",
-  "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon.png"];
+  "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon.png",
+  "./icons/icon.svg"];
 const OPTIONAL = ["./data/my-semester.js", "./js/config.js"];
 
 self.addEventListener("install", (e) => {

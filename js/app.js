@@ -404,7 +404,7 @@
     if (el.dataset.step !== key) {
       el.dataset.step = key;
       el.innerHTML = `<div class="login-card">
-        <span class="logo" aria-hidden="true">SC</span>
+        <img class="logo" src="icons/icon.svg" alt="" width="64" height="64">
         <h1>Student Copilot</h1>
         <p class="muted">מה לעשות עכשיו, ומה אחר כך.</p>
         ${step === "wait" ? `<p class="small muted">רגע…</p>` : step === "error" ? `<p class="warn small">אין כרגע חיבור לענן. כדאי לרענן בעוד רגע.</p>`
