@@ -98,6 +98,7 @@ async function main() {
   const cdp = connect(target.webSocketDebuggerUrl);
   await cdp.ready;
   await cdp.send("Page.enable");
+  await cdp.send("Browser.setDownloadBehavior", { behavior: "deny" });
 
   for (const s of SHOTS) {
     const width = s.width || 1280;
