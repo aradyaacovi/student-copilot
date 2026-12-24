@@ -79,9 +79,10 @@ code { font-family: var(--num); font-size: .85em; background: var(--bg); padding
 }
 .rail-brand { display: grid; place-items: center; margin-bottom: 14px; }
 .logo {
-  width: 42px; height: 42px; display: grid; place-items: center; border-radius: 13px;
-  font-weight: 800; font-size: .86rem; color: #fff; letter-spacing: .4px; background: var(--accent);
+  display: block; width: 42px; height: 42px; border-radius: 13px;
 }
+.top-logo { display: none; flex: none; border-radius: 10px; }
+.top-title { display: flex; align-items: center; gap: 10px; }
 .rail nav, .rail-foot { display: flex; flex-direction: column; gap: 4px; }
 .rail-foot { margin-top: auto; }
 .rail button {
@@ -292,6 +293,7 @@ code.uid { display: block; direction: ltr; text-align: left; padding: 8px 12px; 
     border-radius: 0;
   }
   .rail-brand { display: none; }
+  .top-logo { display: block; }
   .rail nav { flex-direction: row; gap: 2px; flex: 1; justify-content: space-around; }
   .rail-foot { flex-direction: row; margin-top: 0; gap: 2px; }
   .rail button { padding: 7px 10px; border-radius: 10px; }
@@ -344,8 +346,8 @@ code.uid { display: block; direction: ltr; text-align: left; padding: 8px 12px; 
 :root { --accent-text: #d90f55; --accent-strong: #d90f55; }
 [data-theme=dark], [data-look] { --accent-text: var(--accent); --accent-strong: var(--accent); }
 a, button.link { color: var(--accent-text); }
-.rail button.active, .logo { background: var(--accent-strong); }
-[data-theme=dark] .rail button.active, [data-theme=dark] .logo { color: #17151f; }
+.rail button.active { background: var(--accent-strong); }
+[data-theme=dark] .rail button.active { color: #17151f; }
 :root:not([data-theme=dark]) { --muted: #6b6674; }
 
 /* keyboard focus is always visible */
@@ -392,7 +394,7 @@ body.gated .app { display: none; }
 #login[hidden] { display: none; }
 #login { min-height: 100dvh; display: grid; place-items: center; padding: 24px; }
 .login-card { width: min(360px, 100%); display: grid; gap: 12px; text-align: center; }
-.login-card .logo { justify-self: center; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 16px; background: var(--accent); color: #fff; font-weight: 800; }
+.login-card .logo { justify-self: center; width: 64px; height: 64px; border-radius: 16px; }
 .login-card h1, .login-card p { margin: 0; }
 .login-card input { width: 100%; box-sizing: border-box; min-height: 48px; font-size: 1rem; }
 .login-card button.btn { min-height: 48px; }
