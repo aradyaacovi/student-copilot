@@ -274,10 +274,6 @@ code.uid { display: block; direction: ltr; text-align: left; padding: 8px 12px; 
 .empty { color: var(--muted); }
 
 /* a question about an open item: folded inside today, so it never hides the schedule */
-#ask { margin-bottom: 16px; }
-#ask p { margin: 8px 0; font-weight: 600; }
-#ask .row { flex-wrap: wrap; }
-@media print { #ask { display: none; } }
 
 #toast {
   position: fixed; bottom: 26px; left: 50%; transform: translate(-50%, 20px); opacity: 0;
