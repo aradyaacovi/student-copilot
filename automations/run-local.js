@@ -6,6 +6,7 @@ const path = require("path");
 const { loadEnv, missingKeys, invalidKeys, setEnvLine, redactCalendarIds, writeNotConfigured } = require("./env.js");
 const { makeSupa, recordRun } = require("./lib/common.js");
 const L = require("../js/logic.js");
+const { runPush } = require("./lib/push.js");
 const envPath = path.join(__dirname, ".env");
 // בענן (GitHub Actions) אין קובץ .env: ההגדרות מגיעות ממשתני סביבה.
 const env = loadEnv(fs.existsSync(envPath) ? fs.readFileSync(envPath, "utf8") : "", process.env);
@@ -18,6 +19,19 @@ const http = async (o) => {
   if (o.json === false) return text;
   return text ? JSON.parse(text) : [];
 };
+
+async function runPushJob() {
+  const webpush = require("web-push"); // מותקנת רק בענן (ובמחשב אם רוצים להריץ ידנית)
+  webpush.setVapidDetails("https://aradyaacovi.github.io/student-copilot/", env.VAPID_PUBLIC_KEY, env.VAPID_PRIVATE_KEY);
+  const send = (s, payload) => webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 6 * 3600 });
+  const supa = makeSupa(http, env.SUPABASE_URL, env.SUPABASE_SERVICE_KEY);
+  const heartbeat = (err) => recordRun(supa, env.USER_ID, "7-push", err, new Date(), L.SYNC_LABEL, L.shortError);
+  let out;
+  try { out = await runPush({ supa, userId: env.USER_ID, L, send, now: new Date() }); }
+  catch (e) { await heartbeat(e.message); throw e; }
+  await heartbeat(null);
+  console.log("התראות דחיפה →", JSON.stringify(out));
+}
 
 (async () => {
   const what = process.argv[2];
@@ -37,6 +51,8 @@ const http = async (o) => {
       body: [{ user_id: env.USER_ID, data, updated_at: new Date().toISOString() }] });
     return console.log(`הועלה: ${rows[0].data.courses.length} קורסים, ${rows[0].data.deadlines.length} הגשות ומבחנים`);
   }
+  // התראות דחיפה: אין להן workflow של n8n, רק ההרצה הזאת
+  if (what === "7-push") return runPushJob();
   const wf = JSON.parse(fs.readFileSync(path.join(__dirname, "workflows", what + ".json"), "utf8"));
   const code = wf.nodes.find((n) => n.type === "n8n-nodes-base.code").parameters.jsCode;
   const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;

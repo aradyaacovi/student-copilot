@@ -23,6 +23,34 @@ const ICS = [
   "END:VCALENDAR",
 ].join("\r\n");
 
+const { runPush } = require("../automations/lib/push.js");
+function fakePushSupa(subs, state) {
+  const writes = [];
+  return { writes, select: async (t) => (t === "push_subscriptions" ? subs : t === "semester_data" ? [{ data: { courses: [{ id: "c1", short: "אלגו" }], deadlines: [{ date: "2026-12-01", courseId: "c1", title: "תרגיל", kind: "submission" }] } }] : t === "user_state" ? [{ state: state || {} }] : []),
+    update: async (t, q, p) => writes.push(["update", q, p]), remove: async (t, q) => writes.push(["remove", q]) };
+}
+const PUSH_AT = new Date("2026-12-01T10:00:00");
+const SUB = { endpoint: "https://push.invalid/a?b=1", p256dh: "p", auth: "a", prefs: {}, sent: [] };
+
+test("דחיפה: שולחת פעם אחת, רושמת, ולא חוזרת בריצה הבאה", async () => {
+  const got = [];
+  const supa = fakePushSupa([SUB]);
+  const out = await runPush({ supa, userId: "u", L, now: PUSH_AT, send: async (s, p) => got.push(JSON.parse(p)) });
+  assert.deepEqual(out, { devices: 1, sent: 1, removed: 0 });
+  assert.equal(got[0].title, "הגשה היום ב-23:59");
+  assert.ok(supa.writes[0][1].includes(encodeURIComponent(SUB.endpoint)));
+  const again = await runPush({ supa: fakePushSupa([{ ...SUB, sent: supa.writes[0][2].sent }]), userId: "u", L, now: PUSH_AT, send: async () => assert.fail("sent twice") });
+  assert.equal(again.sent, 0);
+});
+
+test("דחיפה: מנוי שנעלם נמחק; כשל אחר נזרק בלי כתובת המכשיר", async () => {
+  const fail = (statusCode) => async () => { throw Object.assign(new Error("to " + SUB.endpoint), { statusCode }); };
+  const supa = fakePushSupa([SUB]);
+  assert.equal((await runPush({ supa, userId: "u", L, now: PUSH_AT, send: fail(410) })).removed, 1);
+  assert.equal(supa.writes[0][0], "remove");
+  await assert.rejects(runPush({ supa: fakePushSupa([SUB]), userId: "u", L, now: PUSH_AT, send: fail(500) }), (e) => /HTTP 500/.test(e.message) && !e.message.includes("push.invalid"));
+});
+
 test("יומן: בלוקי לימוד לא נספרים כתפוסים, מבחנים כן", async () => {
   const Gcal = require("../automations/lib/gcal.js");
   const ev = (id) => ({ id });
@@ -585,12 +613,14 @@ test("workflow מתוזמן: כל job מקבל רק את הסודות שהוא �
     email: [...S, "GMAIL_ADDRESS", "GMAIL_APP_PASSWORD", "ANTHROPIC_API_KEY"],
     calendar: [...S, "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REFRESH_TOKEN"],
     calendarwrite: [...S, "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_WRITE_REFRESH_TOKEN", "GOOGLE_WRITE_CALENDAR_ID"],
+    push: [...S, "VAPID_PRIVATE_KEY"],
   };
   for (const [name, ok] of Object.entries(allowed)) assert.deepEqual(secretsIn(jobs[name]), [...ok].sort(), name);
   assert.ok(jobs.email.includes("imapflow@") && jobs.email.includes("mailparser@"), "ספריות המייל מקובעות לגרסה");
-  for (const [name, body] of Object.entries(jobs)) if (name !== "email" && name !== "decide") assert.ok(!/imapflow|mailparser|npm install/.test(body), name + " לא מתקין ספריות");
+  for (const [name, body] of Object.entries(jobs)) if (name !== "email" && name !== "push" && name !== "decide") assert.ok(!/imapflow|mailparser|npm install/.test(body), name + " לא מתקין ספריות");
   assert.ok(!jobs.email.split("- name: Run")[0].includes("secrets."), "שלב ההתקנה רץ בלי סודות");
-  assert.deepEqual(secretsIn(jobs.decide), ["GOOGLE_REFRESH_TOKEN", "GOOGLE_WRITE_REFRESH_TOKEN"], "שלב ההחלטה בודק רק קיום אסימונים");
+  assert.ok(jobs.push.includes("web-push@3.6.7") && !jobs.push.split("- name: Run")[0].includes("secrets."), "ספריית הדחיפה מקובעת ומותקנת בלי סודות");
+  assert.deepEqual(secretsIn(jobs.decide), ["GOOGLE_REFRESH_TOKEN", "GOOGLE_WRITE_REFRESH_TOKEN", "VAPID_PRIVATE_KEY"], "שלב ההחלטה בודק רק קיום אסימונים");
   assert.ok(!/echo[^\n]*\$\{?(SUPABASE|GMAIL|GOOGLE|ANTHROPIC|MOODLE|USER_ID)|set -x|printenv/.test(y), "אין הדפסת סודות");
 });
 
@@ -614,12 +644,14 @@ test("workflow מתוזמן: כל job מקבל רק את הסודות שהוא �
     email: [...S, "GMAIL_ADDRESS", "GMAIL_APP_PASSWORD", "ANTHROPIC_API_KEY"],
     calendar: [...S, "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REFRESH_TOKEN"],
     calendarwrite: [...S, "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_WRITE_REFRESH_TOKEN", "GOOGLE_WRITE_CALENDAR_ID"],
+    push: [...S, "VAPID_PRIVATE_KEY"],
   };
   for (const [name, ok] of Object.entries(allowed)) assert.deepEqual(secretsIn(jobs[name]), [...ok].sort(), name);
   assert.ok(jobs.email.includes("imapflow@") && jobs.email.includes("mailparser@"), "ספריות המייל מקובעות לגרסה");
-  for (const [name, body] of Object.entries(jobs)) if (name !== "email" && name !== "decide") assert.ok(!/imapflow|mailparser|npm install/.test(body), name + " לא מתקין ספריות");
+  for (const [name, body] of Object.entries(jobs)) if (name !== "email" && name !== "push" && name !== "decide") assert.ok(!/imapflow|mailparser|npm install/.test(body), name + " לא מתקין ספריות");
   assert.ok(!jobs.email.split("- name: Run")[0].includes("secrets."), "שלב ההתקנה רץ בלי סודות");
-  assert.deepEqual(secretsIn(jobs.decide), ["GOOGLE_REFRESH_TOKEN", "GOOGLE_WRITE_REFRESH_TOKEN"], "שלב ההחלטה בודק רק קיום אסימונים");
+  assert.ok(jobs.push.includes("web-push@3.6.7") && !jobs.push.split("- name: Run")[0].includes("secrets."), "ספריית הדחיפה מקובעת ומותקנת בלי סודות");
+  assert.deepEqual(secretsIn(jobs.decide), ["GOOGLE_REFRESH_TOKEN", "GOOGLE_WRITE_REFRESH_TOKEN", "VAPID_PRIVATE_KEY"], "שלב ההחלטה בודק רק קיום אסימונים");
   assert.ok(!/echo[^\n]*\$\{?(SUPABASE|GMAIL|GOOGLE|ANTHROPIC|MOODLE|USER_ID)|set -x|printenv/.test(y), "אין הדפסת סודות");
 });
 

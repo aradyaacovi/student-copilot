@@ -18,7 +18,7 @@ on:
       which:
         description: "מה להריץ עכשיו"
         type: choice
-        options: [auto, 1-moodle-sync, 2-email-changes, 5-calendar-sync, 6-calendar-write]
+        options: [auto, 1-moodle-sync, 2-email-changes, 5-calendar-sync, 6-calendar-write, 7-push]
         default: auto
       drill:
         description: "תרגיל כשל: מחליף רק בריצה הזאת את סיסמת Gmail בערך שגוי (הסוד לא משתנה)"
@@ -46,6 +46,8 @@ jobs:
           HAS_GCAL: ${{ secrets.GOOGLE_REFRESH_TOKEN != '' }}
           # כתיבה ליומן כבויה עד שהוגדר אסימון כתיבה נפרד (הרשאה אחרת מזו של הקריאה).
           HAS_GCAL_WRITE: ${{ secrets.GOOGLE_WRITE_REFRESH_TOKEN != '' }}
+          # דחיפה כבויה עד שהוגדר המפתח הפרטי.
+          HAS_PUSH: ${{ secrets.VAPID_PRIVATE_KEY != '' }}
         run: |
           H=$(TZ=Asia/Jerusalem date +%-H)
           list=""
@@ -55,6 +57,7 @@ jobs:
             if [ "$H" -ge 7 ] && [ "$H" -le 22 ]; then list="1-moodle-sync 2-email-changes"; fi
             if [ "$HAS_GCAL" = "true" ] && [ "$H" -ge 7 ] && [ "$H" -le 22 ]; then list="$list 5-calendar-sync"; fi
             if [ "$HAS_GCAL_WRITE" = "true" ] && [ "$H" -ge 7 ] && [ "$H" -le 22 ]; then list="$list 6-calendar-write"; fi
+            if [ "$HAS_PUSH" = "true" ] && [ "$H" -ge 7 ] && [ "$H" -le 22 ]; then list="$list 7-push"; fi
           fi
           list=$(echo $list)
           echo "שעה בישראל: $H, להריץ: ${list:-כלום}"
@@ -155,3 +158,26 @@ jobs:
           GOOGLE_WRITE_CALENDAR_ID: ${{ secrets.GOOGLE_WRITE_CALENDAR_ID }}
         run: |
           node automations/run-local.js 6-calendar-write
+
+  # התראות דחיפה. רצה אחרי הסנכרונים כדי לראות ביטולים והגשות טריים, וגם אם אחד מהם נכשל.
+  push:
+    needs: [decide, moodle, email]
+    if: ${{ !cancelled() && contains(needs.decide.outputs.list, '7-push') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version: 20 }
+      - name: Install push library
+        run: npm install --no-save --no-audit --no-fund web-push@3.6.7
+      - name: Run 7-push
+        env:
+          TZ: Asia/Jerusalem
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          USER_ID: ${{ secrets.USER_ID }}
+          VAPID_PUBLIC_KEY: ${{ vars.VAPID_PUBLIC_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+        run: |
+          node automations/run-local.js 7-push
