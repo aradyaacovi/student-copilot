@@ -230,6 +230,23 @@ async function scenarios() {
     noErrors();
   });
 
+  await test("first visit: taking control does not reload the page under her hands", async () => {
+    // מקור אחר (localhost) = דפדפן שעוד לא ביקר באפליקציה, בלי service worker
+    const fresh = base.replace("127.0.0.1", "localhost");
+    ok(fresh !== base, "no second origin for a first visit");
+    errors.length = 0;
+    await cdp.send("Page.navigate", { url: `${fresh}/index.html?${PIN}&tab=courses` });
+    await until(() => evaluate(`location.origin === ${JSON.stringify(fresh)} && !!document.querySelector("#view [data-course]")`), "app render");
+    await evaluate("window.__mark = 1");
+    await click("#view [data-course]");
+    // ה-worker לוקח שליטה (claim) בזמן ההפעלה. מחכים להפעלה ועוד רגע, כדי שרענון היה מספיק לקרות
+    await until(() => evaluate(`navigator.serviceWorker.getRegistration().then((r) => !!(r && r.active && r.active.state === "activated"))`), "service worker activated");
+    await wait(1500);
+    ok(await evaluate("window.__mark === 1"), "the page reloaded itself");
+    ok(await evaluate(`!!document.querySelector("#view .dash-tabs")`), "course page lost");
+    noErrors();
+  });
+
   await test("cloud settings present: demo never starts the cloud client", async () => {
     const config = `window.COPILOT_CONFIG = { supabaseUrl: "https://smoke-test.invalid", supabaseAnonKey: "test" };`;
     await open(`demo=1&${PIN}`, { config });
@@ -700,7 +717,8 @@ async function main() {
           requestId: p.requestId, responseCode: 200,
           responseHeaders: [{ name: "Content-Type", value: type }], body: Buffer.from(body).toString("base64"),
         });
-        if (url.startsWith(base)) {
+        // localhost = אותו שרת במקור אחר (לבדיקת ביקור ראשון), עם אותן החלפות
+        if (url.startsWith(base) || url.startsWith(base.replace("127.0.0.1", "localhost"))) {
           const pathname = new URL(url).pathname;
           if (pathname === "/data/my-semester.js") return reply("text/javascript", "");   // personal data: never loaded
           if (pathname === "/js/config.js") return reply("text/javascript", mocks.config);
