@@ -1059,6 +1059,57 @@ test("יומן: אירוע בכותרת לא מזוהה לא מחזיק שיעו
   assert.equal(long.length, 1, "long study block is not a duplicate of a one-hour class");
 });
 
+test("isQuiet: טווח שחוצה חצות", () => {
+  for (const [t, q] of [["22:00", true], ["23:30", true], ["06:59", true], ["07:00", false], ["21:59", false]]) assert.equal(L.isQuiet(t), q, t);
+});
+
+const PUSH_DATA = {
+  courses: [{ id: "c1", short: "אלגו", sessions: [{ type: "tutorial", day: 3, start: "14:00", end: "16:00" }] }],
+  deadlines: [
+    { date: "2026-12-02", time: "09:00", courseId: "c1", title: "תרגיל 1", kind: "submission" },
+    { date: "2026-12-01", courseId: "c1", title: "תרגיל 2", kind: "submission" },
+    { date: "2026-12-02", time: "11:00", courseId: "c1", title: "רחוק מ-24 שעות", kind: "submission" },
+    { date: "2026-12-02", time: "08:00", courseId: "c1", title: "מבחן", kind: "exam" },
+  ],
+};
+const PUSH_NOW = { date: "2026-12-01", time: "10:00" };
+const cancel = { course_id: "c1", session_type: "tutorial", change: "cancelled", date: "2026-12-02", status: "applied" };
+
+test("pushPlan: רק הגשה בתוך 24 שעות וביטול להיום או מחר, עד שתיים ביום", () => {
+  const all = L.pushPlan({ data: PUSH_DATA, changes: [cancel], now: PUSH_NOW });
+  assert.deepEqual(all.map((x) => x.title), ["הגשה היום ב-23:59", "הגשה מחר ב-09:00"]); // הביטול מחר ב-14:00 נדחה בגלל התקרה
+  assert.equal(all[0].body, "אלגו");
+  const one = L.pushPlan({ data: PUSH_DATA, changes: [cancel], now: PUSH_NOW, sent: [{ key: all[0].key, day: "2026-12-01" }] });
+  assert.deepEqual(one.map((x) => x.title), ["הגשה מחר ב-09:00"]); // נשלחה אחת היום: נשאר מקום לאחת
+  assert.deepEqual(L.pushPlan({ data: PUSH_DATA, changes: [cancel], now: PUSH_NOW, prefs: { deadlines: false } }).map((x) => [x.title, x.body]), [["תרגול בוטל מחר", "אלגו · 14:00"]]);
+});
+
+test("pushPlan: הזזה לשבוע הבא מדווחת על המועד המקורי, והזזה להיום על השעה החדשה", () => {
+  const data = { courses: PUSH_DATA.courses };
+  const at = (change) => L.pushPlan({ data, changes: [{ ...cancel, change: "moved", ...change }], now: { date: "2026-12-02", time: "12:00" } }).map((x) => [x.title, x.body]);
+  for (const start_time of ["10:00", "18:00"]) assert.deepEqual(at({ new_date: "2026-12-09", start_time }), [["התרגול של היום הוזז", "אלגו · 14:00"]]);
+  assert.deepEqual(at({ date: "2026-11-25", new_date: "2026-12-03", start_time: "18:00" }), [["תרגול הוזז מחר", "אלגו · 18:00"]]);
+  assert.deepEqual(at({ new_date: "2026-12-03", start_time: "09:00" }), [["תרגול הוזז מחר", "אלגו · 09:00"]]);
+  assert.deepEqual(at({ start_time: "18:00" }), [["תרגול הוזז היום", "אלגו · 18:00"]]);
+});
+
+test("pushPlan: הרצאה בלשון נקבה", () => {
+  const data = { courses: [{ id: "c1", short: "אלגו", sessions: [{ type: "lecture", start: "14:00" }] }] };
+  const title = (change, extra) => L.pushPlan({ data, changes: [{ ...cancel, session_type: "lecture", change, ...extra }], now: { date: "2026-12-02", time: "12:00" } })[0].title;
+  assert.equal(title("cancelled"), "הרצאה בוטלה היום");
+  assert.equal(title("moved", { new_date: "2026-12-09" }), "ההרצאה של היום הוזזה");
+});
+
+test("pushPlan: בוצע, כבר נשלח, שעות שקט, שינוי שלא אושר ושיעור שעבר לא נשלחים", () => {
+  const done = Object.fromEntries(PUSH_DATA.deadlines.map((d) => [L.deadlineId(d), true]));
+  assert.equal(L.pushPlan({ data: PUSH_DATA, done, now: PUSH_NOW }).length, 0);
+  assert.equal(L.pushPlan({ data: PUSH_DATA, now: { date: "2026-12-01", time: "22:30" } }).length, 0);
+  assert.equal(L.pushPlan({ data: { courses: PUSH_DATA.courses }, changes: [{ ...cancel, status: "needs_review" }], now: PUSH_NOW }).length, 0);
+  assert.equal(L.pushPlan({ data: { courses: PUSH_DATA.courses }, changes: [cancel], now: { date: "2026-12-02", time: "15:00" } }).length, 0);
+  const sent = L.pushPlan({ data: PUSH_DATA, now: PUSH_NOW }).map((x) => ({ key: x.key, day: "2026-11-30" }));
+  assert.equal(L.pushPlan({ data: PUSH_DATA, now: PUSH_NOW, sent }).length, 0);
+});
+
 test("courseOfTitle: פרויקט, מצגת ופרזנטציה של קורס מזוהים", () => {
   const courses = [{ id: "hf", code: "1", name: "הנדסת גורמי אנוש", short: "גורמי אנוש" }];
   for (const t of ["פרויקט גורמי אנוש", "פרוייקט גורמי אנוש", "מצגת גורמי אנוש", "פרזנטציה גורמי אנוש"]) assert.equal(L.courseOfTitle(t, courses), "hf", t);

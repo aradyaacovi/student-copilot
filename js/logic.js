@@ -1350,6 +1350,73 @@
     return `dl|${d.idDate || d.date}|${d.courseId}|${d.title}`;
   }
 
+  // ---------- התראות דחיפה: רק מה שדחוף ----------
+  const PUSH_MAX_PER_DAY = 2;
+  const PUSH_QUIET = { from: "22:00", to: "07:00" };
+
+  /** שעות שקט, כולל טווח שחוצה חצות. */
+  function isQuiet(time, quiet) {
+    const q = Object.assign({}, PUSH_QUIET, quiet);
+    if (q.from === q.to) return false;
+    return q.from < q.to ? time >= q.from && time < q.to : time >= q.from || time < q.to;
+  }
+
+  /** "תרגול בוטל מחר", ובהזזה מהיום למועד רחוק "התרגול של היום הוזז" (כדי שלא יישמע כמו שעה חדשה). */
+  function classTitle(type, moved, toNew, when) {
+    const label = SESSION_LABEL[type] || "שיעור";
+    const verb = (moved ? "הוזז" : "בוטל") + (type === "lecture" ? "ה" : ""); // הרצאה: לשון נקבה
+    return moved && !toNew ? `ה${label} של ${when} ${verb}` : `${label} ${verb} ${when}`;
+  }
+
+  /**
+   * מה לשלוח עכשיו: הגשה בתוך 24 שעות שלא סומנה כבוצעה, ושיעור שבוטל או הוזז להיום או מחר.
+   * עד 2 ביום, לא בשעות השקט, ופעם אחת לכל פריט. התוכן: כותרת ושורה קצרה בלבד.
+   * now: שעון קיר מקומי { date: "YYYY-MM-DD", time: "HH:MM" }. sent: [{ key, day }].
+   * prefs: { deadlines, classes, from, to } (חסר = דלוק, ושקט 22:00 עד 07:00).
+   */
+  function pushPlan({ data, changes, done, sent, now, prefs }) {
+    const p = prefs || {};
+    if (isQuiet(now.time, { ...(p.from ? { from: p.from } : {}), ...(p.to ? { to: p.to } : {}) })) return [];
+    const sentKeys = new Set((sent || []).map((s) => s.key));
+    const room = PUSH_MAX_PER_DAY - (sent || []).filter((s) => s.day === now.date).length;
+    if (room <= 0) return [];
+    const tomorrow = iso(addDays(parseDate(now.date), 1));
+    const nowKey = now.date + " " + now.time;
+    const byId = Object.fromEntries((data.courses || []).map((c) => [c.id, c]));
+    const name = (id) => (byId[id] ? byId[id].short || byId[id].name : "");
+    const when = (date) => (date === now.date ? "היום" : "מחר");
+    const out = [];
+    if (p.deadlines !== false) {
+      for (const d of data.deadlines || []) {
+        if (d.kind !== "submission" || d.moedB || isNoise(d)) continue;
+        const time = d.time || "23:59";
+        const at = d.date + " " + time;
+        // בתוך 24 שעות: היום אחרי עכשיו, או מחר עד אותה שעה
+        if (at <= nowKey || at > tomorrow + " " + now.time) continue;
+        if ((done || {})[deadlineId(d)]) continue;
+        out.push({ key: "push|" + deadlineId(d), at, title: `הגשה ${when(d.date)} ב-${time}`, body: name(d.courseId), url: "./?tab=tasks" });
+      }
+    }
+    if (p.classes !== false) {
+      for (const c of changes || []) {
+        if (c.status !== "applied" || (c.change !== "cancelled" && c.change !== "moved")) continue;
+        const soon = (x) => x === now.date || x === tomorrow;
+        const moved = c.change === "moved";
+        // בהזזה: המועד החדש (ושעתו) קובע רק אם הוא עצמו היום או מחר; אחרת מדובר במועד המקורי
+        const toNew = moved && soon(c.new_date || c.date);
+        const day = toNew ? c.new_date || c.date : c.date;
+        if (!soon(day)) continue;
+        const course = byId[c.course_id];
+        const session = course && (course.sessions || []).find((s) => s.type === c.session_type);
+        const start = (toNew ? c.start_time : null) || (session && session.start) || "";
+        if (day === now.date && start && start <= now.time) continue; // כבר עבר
+        out.push({ key: `push|ch|${c.course_id}|${c.session_type}|${c.date}|${c.change}`, at: day + " " + (start || "00:00"),
+          title: classTitle(c.session_type, moved, toNew, when(day)), body: [name(c.course_id), start].filter(Boolean).join(" · "), url: "./?tab=schedule" });
+      }
+    }
+    return out.filter((x) => !sentKeys.has(x.key)).sort((a, b) => a.at.localeCompare(b.at)).slice(0, room);
+  }
+
   /** Next occurrence of a course session that starts after `after` (used for "the next lecture"). */
   function nextSessionAfter(course, type, semester, after) {
     for (const s of (course.sessions || []).filter((x) => x.type === type)) {
@@ -2056,7 +2123,7 @@
     deadlineId, nextSessionAfter, applyRemote, isLight, resetReviewsOnce, assignmentStatus, assignmentGroup, assignments, isNoise, projects, matchItemGrades, itemGradeKey, calendarWindow, attendedSessions,
     estimateEffort, paceMultiplier, paceMultipliers, effortSample, effortChoices, addEffortSample, PACE_LIMITS, missingWeights, withMissingWeightItems, learningStatus, buildPlan, freeHoursToday, busyMinutes, catchupItems,
     syncHealth, activeHoursBetween, calendarAgeText, SYNC_LABEL, calendarBusyForDay, dropSessionEchoes, shownBusy, busyFromRow, courseOfTitle, replacedSessions, shownTitled, sessionKey, suggestWeek, gcalLink, pickQuestion, questionOf, answerQuestion, postponeQuestion, assignSlots, applyPlanned, freeWindows, blockKey, blockEventId, writeWindow, plannedBlocks, dropCancelledBlocks, desiredBlocks, canWriteBlocks, diffBlockEvents, movedReserved, wallClock, hhmm, adherence, dueBadge,
-    exportRows, toCsv, semesterWeekOf, autoBlocks, autoBlockDiff, autoOffKeys,
+    exportRows, toCsv, semesterWeekOf, autoBlocks, autoBlockDiff, autoOffKeys, pushPlan, isQuiet,
   };
   api.lookup = lookup;
   Object.assign(api, { hmMin, catalogSemester, catalogMeetings, makeupOptions, freeSlots });
