@@ -1564,13 +1564,13 @@
     return lines.join("\r\n");
   }
   // ---------- בריאות הסנכרון ----------
-  const SYNC_LABEL = { "1-moodle-sync": "סנכרון מודל", "2-email-changes": "סנכרון מייל", "5-calendar-sync": "סנכרון יומן", "6-calendar-write": "כתיבה ליומן" };
+  const SYNC_LABEL = { "1-moodle-sync": "סנכרון מודל", "2-email-changes": "סנכרון מייל", "5-calendar-sync": "סנכרון יומן", "6-calendar-write": "כתיבה ליומן", "7-push": "התראות דחיפה" };
   // Supabase מפעיל את האוטומציות כל 30 דקות (ADR 0004), וה-schedule של GitHub הוא גיבוי בלבד.
   // סנכרון מודל, מייל ויומן רצים רק בין 07:00 ל-22:59 שעון ישראל, ולכן הגיל שלהם נמדד ב"שעות פעילות":
   // הפער הלילי לא נספר. 3 שעות פעילות הן 6 הפעלות רצופות שלא הצליחו, כלומר הפעלה שנתקעה,
   // והגיבוי לבדו (ריצה כל 4-5 שעות) כבר מדליק אזהרה. תדריך ותזכורות רצים פעם ביום, ולכן 30 שעות רגילות.
-  const SYNC_MAX_HOURS = { "1-moodle-sync": 3, "2-email-changes": 3, "5-calendar-sync": 3, "6-calendar-write": 12 };
-  const ACTIVE_HOURS_SOURCES = ["1-moodle-sync", "2-email-changes", "5-calendar-sync"];
+  const SYNC_MAX_HOURS = { "1-moodle-sync": 3, "2-email-changes": 3, "5-calendar-sync": 3, "6-calendar-write": 12, "7-push": 3 };
+  const ACTIVE_HOURS_SOURCES = ["1-moodle-sync", "2-email-changes", "5-calendar-sync", "7-push"];
   const ACTIVE_FROM = 7, ACTIVE_TO = 23; // [07:00, 23:00) בשעון ישראל
 
   /** שעות פעילות (07:00-22:59 בישראל) בין שני רגעים, בדיוק של 5 דקות. מעל 72 שעות מחזיר את הגיל הרגיל (ממילא ישן). */
