@@ -120,11 +120,23 @@ create table if not exists public.block_events (
   primary key (user_id, block_key)
 );
 
+-- 11. מכשירים שביקשו התראות דחיפה (migration 0007)
+create table if not exists public.push_subscriptions (
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  endpoint text not null,
+  p256dh text not null,
+  auth text not null,
+  prefs jsonb not null default '{}'::jsonb,
+  sent jsonb not null default '[]'::jsonb,
+  created_at timestamptz not null default now(),
+  primary key (user_id, endpoint)
+);
+
 -- RLS: כל משתמש רואה ומשנה רק את השורות שלו
 do $$
 declare t text;
 begin
-  foreach t in array array['semester_data', 'user_state', 'events', 'schedule_changes', 'inbox', 'sync_state', 'calendar_busy', 'accepted_blocks', 'block_events'] loop
+  foreach t in array array['semester_data', 'user_state', 'events', 'schedule_changes', 'inbox', 'sync_state', 'calendar_busy', 'accepted_blocks', 'block_events', 'push_subscriptions'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('drop policy if exists own_rows on public.%I', t);
     execute format('create policy own_rows on public.%I for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid())', t);

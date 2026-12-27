@@ -34,10 +34,11 @@ jobs:
         env:
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+          VAPID_PUBLIC_KEY: ${{ vars.VAPID_PUBLIC_KEY }}
         run: |
           : > data/my-semester.js
           if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_ANON_KEY" ]; then
-            printf 'window.COPILOT_CONFIG = { supabaseUrl: "%s", supabaseAnonKey: "%s" };\n' "$SUPABASE_URL" "$SUPABASE_ANON_KEY" > js/config.js
+            printf 'window.COPILOT_CONFIG = { supabaseUrl: "%s", supabaseAnonKey: "%s", vapidPublicKey: "%s" };\n' "$SUPABASE_URL" "$SUPABASE_ANON_KEY" "$VAPID_PUBLIC_KEY" > js/config.js
             echo "cloud=1" >> "$GITHUB_ENV"
           else
             : > js/config.js

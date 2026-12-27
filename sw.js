@@ -5,7 +5,7 @@
  * is never a reload behind. Images: cache first, since they do not change under the same name.
  * Supabase requests are never cached – a stale deadline is worse than an offline message.
  */
-const VERSION = "v105";
+const VERSION = "v106";
 const SHELL = "shell-" + VERSION;
 const RUNTIME = "runtime-" + VERSION;
 
@@ -35,6 +35,31 @@ self.addEventListener("activate", (e) => {
   })());
 });
 
+// התראות דחיפה: השרת שולח { title, body, url, tag }
+self.addEventListener("push", (e) => {
+  let m = {};
+  try { m = e.data.json(); } catch { /* הודעה בלי תוכן */ }
+  e.waitUntil(self.registration.showNotification(m.title || "Student Copilot", {
+    body: m.body || "", tag: m.tag, dir: "rtl", lang: "he", icon: "./icons/icon-192.png", badge: "./icons/icon-192.png",
+    data: { url: m.url || "./" },
+  }));
+});
+
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  // בלי כתובת = ההתראה המקומית על משימה חדשה: ההתראות, ובלי להזיז דף שכבר פתוח
+  const given = (e.notification.data || {}).url;
+  const url = new URL(given || "./?tab=alerts", self.registration.scope).href;
+  // רק כתובות של האפליקציה עצמה
+  const target = url.startsWith(self.registration.scope) ? url : self.registration.scope;
+  e.waitUntil((async () => {
+    const open = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const win = open.find((c) => c.url.startsWith(self.registration.scope));
+    if (win) { if (given) await win.navigate(target).catch(() => {}); return win.focus(); }
+    return self.clients.openWindow(target);
+  })());
+});
+
 self.addEventListener("message", (e) => {
   if (e.data === "skipWaiting") self.skipWaiting();
 });
@@ -43,12 +68,6 @@ const isShell = (url) =>
   url.origin === self.location.origin &&
   !url.pathname.includes("/docs/") &&
   (url.pathname.endsWith("/") || /\.(html|css|js|png|svg|webmanifest)$/.test(url.pathname));
-
-// לחיצה על התראה פותחת את האפליקציה
-self.addEventListener("notificationclick", (e) => {
-  e.notification.close();
-  e.waitUntil(self.clients.matchAll({ type: "window" }).then((list) => (list[0] ? list[0].focus() : self.clients.openWindow("./?tab=alerts"))));
-});
 
 self.addEventListener("fetch", (e) => {
   const { request } = e;
