@@ -466,6 +466,16 @@ async function scenarios() {
     noErrors();
   });
 
+  await test("the logo shows in the header on a phone and in the rail on a wide screen, and the tab icon loads", async () => {
+    const shown = (sel) => evaluate(`(() => { const i = document.querySelector("${sel}"); return !!i && !!i.offsetParent && i.naturalWidth > 0; })()`);
+    await open(`demo=1&${PIN}`, { width: 375, height: 812, mobile: true });
+    await until(() => shown(".top-logo"), "header logo");
+    await open(`demo=1&${PIN}`);
+    await until(() => shown(".rail-brand .logo"), "rail logo");
+    ok(await evaluate(`!!document.querySelector('link[rel="icon"][href="icons/icon.svg"]') && !document.querySelector(".top-logo").offsetParent`), "tab icon or duplicate logo");
+    noErrors();
+  });
+
   await test("downloads go to the test's own temp folder, not to the real Downloads", async () => {
     await open(`${PIN}&tab=settings`);
     ok(await evaluate(`(() => { const b = document.querySelector("#view [data-action=export]"); if (!b) return false; b.click(); return true; })()`), "no export button");
