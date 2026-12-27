@@ -563,6 +563,31 @@ async function scenarios() {
     noErrors();
   });
 
+  await test("push: signing out unsubscribes this device even when the cloud delete fails", async () => {
+    const config = `window.COPILOT_CONFIG = { supabaseUrl: "https://smoke-test.invalid", supabaseAnonKey: "test", vapidPublicKey: "AQID" };
+      const sub = { endpoint: "https://push.invalid/1", unsubscribe: async () => { sessionStorage.setItem("unsubscribed", "1"); return true; } };
+      const reg = { pushManager: { getSubscription: async () => sub } };
+      Object.defineProperty(navigator.serviceWorker, "ready", { get: () => Promise.resolve(reg) });
+      Object.defineProperty(navigator.serviceWorker, "getRegistration", { value: async () => reg });
+      window.PushManager = window.PushManager || function () {};
+      Object.defineProperty(window, "supabase", { value: { createClient: () => ({
+        auth: { onAuthStateChange() {}, signOut: async () => ({}), getSession: async () => ({ data: { session: { user: { id: "u1", email: "a@b.test" } } } }) },
+        from: (table) => {
+          const data = table === "semester_data" ? { data: window.SAMPLE_DATA } : table === "user_state" ? null : [];
+          let removing = false;
+          const q = new Proxy({}, { get: (_, k) => {
+            if (k === "then") return (ok, no) => (removing && table === "push_subscriptions" ? Promise.reject(new Error("offline")) : Promise.resolve({ data, error: null })).then(ok, no);
+            return () => { if (k === "delete") removing = true; return q; };
+          } });
+          return q;
+        },
+      }) } });`;
+    await open(`${PIN}&tab=settings`, { config });
+    await evaluate(`sessionStorage.removeItem("unsubscribed")`);
+    await click("#view [data-cloud=logout]");
+    await until(() => evaluate(`sessionStorage.getItem("unsubscribed") === "1"`), "device unsubscribed");
+  });
+
   await test("settings: opens and a changed setting is saved", async () => {
     await open(`${PIN}&tab=settings`);
     ok(await evaluate(`document.getElementById("pageTitle").textContent.length > 0 && document.getElementById("view").innerHTML.length > 200`), "settings view empty");

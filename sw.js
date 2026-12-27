@@ -69,7 +69,6 @@ const isShell = (url) =>
   !url.pathname.includes("/docs/") &&
   (url.pathname.endsWith("/") || /\.(html|css|js|png|svg|webmanifest)$/.test(url.pathname));
 
-// לחיצה על התראה פותחת את האפליקציה
 self.addEventListener("fetch", (e) => {
   const { request } = e;
   if (request.method !== "GET") return;

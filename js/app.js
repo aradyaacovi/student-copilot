@@ -541,9 +541,12 @@
   async function pushSignOut() {
     try {
       if (!pushSupported() || !cfg.vapidPublicKey) return;
-      pushSub = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();
-      await pushOff();
-    } catch { /* היציאה ממשיכה גם אם הביטול נכשל */ }
+      const sub = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();
+      if (!sub) return;
+      // המנוי מבוטל במכשיר גם אם מחיקת השורה בענן נכשלה (בלי רשת)
+      try { await cloud.client.from("push_subscriptions").delete().eq("user_id", cloud.user.id).eq("endpoint", sub.endpoint); }
+      finally { await sub.unsubscribe(); }
+    } catch { /* היציאה ממשיכה */ }
   }
   async function pushToggle() {
     if (pushBusy) return;
