@@ -1069,6 +1069,28 @@ test("courseOfTitle: פרויקט, מצגת ופרזנטציה של קורס מ�
   assert.equal(L.shownTitled([{ courseId: "hf", title: "פרויקט גורמי אנוש", start: "13:30", end: "18:30" }], lesson).length, 1);
 });
 
+test("vapidBytes: מפתח base64url לבתים", () => {
+  assert.deepEqual([...L.vapidBytes("AQID-_8")], [1, 2, 3, 251, 255]);
+});
+
+test("sw: דחיפה מוצגת, ולחיצה פותחת רק כתובת של האפליקציה", () => {
+  const on = {}, shown = [], opened = [];
+  const self = {
+    addEventListener: (k, f) => { on[k] = f; },
+    registration: { scope: "https://app.test/sc/", showNotification: async (t, o) => shown.push([t, o.body, o.data.url]) },
+    clients: { matchAll: async () => [], openWindow: async (u) => opened.push(u) },
+    location: { origin: "https://app.test" },
+  };
+  require("vm").runInNewContext(fs.readFileSync(path.join(__dirname, "..", "sw.js"), "utf8"), { self, URL, caches: {} });
+  const wait = [];
+  on.push({ data: { json: () => ({ title: "הגשה היום", body: "אלגו", url: "./?tab=tasks" }) }, waitUntil: (p) => wait.push(p) });
+  for (const url of ["./?tab=tasks", "https://evil.test/x", undefined]) on.notificationclick({ notification: { close() {}, data: { url } }, waitUntil: (p) => wait.push(p) });
+  return Promise.all(wait).then(() => {
+    assert.deepEqual(shown, [["הגשה היום", "אלגו", "./?tab=tasks"]]);
+    assert.deepEqual(opened, ["https://app.test/sc/?tab=tasks", "https://app.test/sc/", "https://app.test/sc/?tab=alerts"]);
+  });
+});
+
 test("shortError: שורה קצרה בלי כתובת, HTML או גוף תשובה", () => {
   const raw = "GET https://abc.supabase.co/rest/v1/schedule_changes → HTTP 522: <!DOCTYPE html><html>...";
   assert.equal(L.shortError(raw), "השרת לא ענה");

@@ -10,6 +10,7 @@ The database changes in small numbered steps instead of one file that is edited 
 | `0004_trigger_automations.sql` | pg_cron job that dispatches the GitHub automations workflow every 30 min (token from Vault, no secret in the file) |
 | `0005_calendar_write.sql` | `accepted_blocks` and `block_events`, planned blocks written to a dedicated calendar |
 | `0006_calendar_study_titles.sql` | `title` and `course_id` on `calendar_busy`, for events that belong to a course only |
+| `0007_push_subscriptions.sql` | `push_subscriptions`, one row per device that asked for push notifications |
 
 ## Rules
 

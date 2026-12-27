@@ -285,7 +285,7 @@
       cloud.user = r.user; cloud.status = "on"; cloud.codeEmail = null;
       await cloudPull(); render(); toast("מחוברת ✓");
     } else if (a === "logout") {
-      localStorage.removeItem(CACHE); await c.auth.signOut(); location.reload();
+      localStorage.removeItem(CACHE); await pushSignOut(); await c.auth.signOut(); location.reload();
     } else if (a === "uploadData") {
       const src = state.dataOverride || window.SEMESTER_DATA;
       if (!src) return toast("אין קובץ נתונים להעלות");
@@ -509,6 +509,69 @@
         : `<p class="small muted">אין עדיין בלוקים לשבוע הקרוב.</p>`}
       <p class="small muted">רק בלוקים של לימוד ומטלות, ביומן נפרד. התוכנית מתעדכנת כשהאפליקציה פתוחה, והכתיבה ל-Google נעשית עד שעה אחר כך.</p>`;
   }
+  // ---------- התראות דחיפה ----------
+  let pushSub; // undefined = עוד לא נבדק, null = אין מנוי במכשיר הזה
+  let pushBusy = false;
+  const pushSupported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+  const pushPrefs = () => ({ deadlines: true, classes: true, from: "22:00", to: "07:00", ...(state.pushPrefs || {}) });
+  async function pushCheck() {
+    try { pushSub = await (await navigator.serviceWorker.ready).pushManager.getSubscription(); }
+    catch { pushSub = null; }
+    render();
+  }
+  async function pushOn() {
+    if ((await Notification.requestPermission()) !== "granted") return toast("ההתראות חסומות. אפשר לאשר בהגדרות הדפדפן");
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: L.vapidBytes(cfg.vapidPublicKey) });
+    const j = sub.toJSON();
+    const { error } = await cloud.client.from("push_subscriptions")
+      .upsert({ user_id: cloud.user.id, endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, prefs: pushPrefs() });
+    if (error) { await sub.unsubscribe(); return toast("ההרשמה לא נשמרה. אולי קובץ המסד עוד לא הורץ"); }
+    pushSub = sub;
+    toast("התראות דחיפה הופעלו ✓");
+  }
+  async function pushOff() {
+    if (!pushSub) return;
+    const { error } = await cloud.client.from("push_subscriptions").delete().eq("user_id", cloud.user.id).eq("endpoint", pushSub.endpoint);
+    if (error) return toast("הכיבוי לא נשמר. כדאי לנסות שוב");
+    await pushSub.unsubscribe();
+    pushSub = null;
+  }
+  // ביציאה מהחשבון המכשיר מפסיק לקבל התראות על הנתונים שלה
+  async function pushSignOut() {
+    try {
+      if (!pushSupported() || !cfg.vapidPublicKey) return;
+      pushSub = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();
+      await pushOff();
+    } catch { /* היציאה ממשיכה גם אם הביטול נכשל */ }
+  }
+  async function pushToggle() {
+    if (pushBusy) return;
+    pushBusy = true;
+    try { await (pushSub ? pushOff() : pushOn()); }
+    catch { toast("לא הצלחתי לשנות את ההתראות"); }
+    pushBusy = false;
+    render();
+  }
+  async function pushPrefChange(key, value) {
+    state.pushPrefs = { ...pushPrefs(), [key]: value };
+    save();
+    const { error } = await cloud.client.from("push_subscriptions").update({ prefs: pushPrefs() }).eq("user_id", cloud.user.id);
+    if (error) toast("השינוי לא נשמר בענן");
+  }
+  function pushCard() {
+    if (DEMO || !cloud.user || !cfg.vapidPublicKey) return "";
+    const head = `<div class="card"><h3>${icon("bell")} התראות דחיפה</h3>`;
+    if (!pushSupported()) return `${head}<p class="small muted">הדפדפן הזה לא תומך. באייפון: להתקין קודם את האפליקציה במסך הבית.</p></div>`;
+    if (pushSub === undefined) { pushSub = null; pushCheck(); }
+    const p = pushPrefs();
+    const box = (key, text) => `<label class="row"><input type="checkbox" data-push="${key}" ${p[key] ? "checked" : ""}> ${text}</label>`;
+    const time = (key, text) => `<label class="row">${text} <input type="time" data-push="${key}" value="${esc(p[key])}"></label>`;
+    return `${head}<button type="button" class="switch" role="switch" aria-checked="${!!pushSub}" data-action="pushtoggle"><span class="knob" aria-hidden="true"></span><span>לשלוח לטלפון רק מה שדחוף</span></button>
+      ${pushSub ? `${box("deadlines", "הגשה בתוך 24 שעות")}${box("classes", "שיעור שבוטל או הוזז היום או מחר")}<div class="row">${time("from", "שקט מ־")}${time("to", "עד")}</div>` : ""}
+      <p class="small muted">עד שתיים ביום. התוכן עובר דרך שירות הדחיפה של הדפדפן.</p></div>`;
+  }
+
   function calWriteCard() {
     if (DEMO || !cloud.user) return "";
     const on = state.calWrite === true, auto = on && state.calAuto === true;
@@ -1703,6 +1766,7 @@
     return `<div class="grid">
       ${wrapFold("set-app", "התקנה כאפליקציה", appCard())}
       ${wrapFold("set-cloud", "התחברות וענן", cloudCard(), cloud.status === "error")}
+      ${pushCard()}
       ${calWriteCard()}
       ${adherenceCard()}
       ${DEMO ? "" : `<div class="card"><h3>${icon("cap")} סמסטר חדש</h3><p class="small muted">פתיחת סמסטר מקובץ: ראיון קצר, מה חסר, ורק אז פתיחה. הסמסטר הנוכחי נשמר בקובץ גיבוי.</p><button class="btn" data-tab="newsem">לפתיחת סמסטר חדש</button>${prevSemester() ? `<p class="small muted" style="margin-top:8px">אפשר עוד לבטל את הפתיחה האחרונה. <button class="link small" data-ns="undo">בטלי</button></p>` : ""}</div>`}
@@ -1833,6 +1897,7 @@
   });
 
   function action(a) {
+    if (a === "pushtoggle") return pushToggle();
     if (a === "calauto") {
       autoFailed = false;
       if (state.calWrite === true && state.calAuto === true) autoOff();
@@ -1866,6 +1931,7 @@
     const t = e.target;
     const d = t.dataset;
     if (t.id === "exRange") return;
+    if (d.push) return pushPrefChange(d.push, t.type === "checkbox" ? t.checked : t.value);
     if (d.done) { state.done[d.done] = t.checked; toast(t.checked ? "סומן כבוצע ✓" : "בוטל הסימון"); }
     else if (d.seen) { if (t.checked) state.seen[d.seen] = todayIso; else delete state.seen[d.seen]; toast(t.checked ? "סומן: ראיתי ✓" : "בוטל הסימון"); }
     else if (d.review) { state.reviewed[d.review] = true; toast("חזרה סומנה ✓"); }

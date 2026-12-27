@@ -532,6 +532,37 @@ async function scenarios() {
     noErrors();
   });
 
+  await test("push: the switch registers this device, saves preferences and removes it again", async () => {
+    const config = `window.COPILOT_CONFIG = { supabaseUrl: "https://smoke-test.invalid", supabaseAnonKey: "test", vapidPublicKey: "AQID" };
+      let sub = null; window.__push = [];
+      const reg = { pushManager: { getSubscription: async () => sub, subscribe: async () => (sub = { endpoint: "https://push.invalid/1",
+        toJSON: () => ({ endpoint: "https://push.invalid/1", keys: { p256dh: "p", auth: "a" } }), unsubscribe: async () => { sub = null; return true; } }) } };
+      Object.defineProperty(navigator.serviceWorker, "ready", { get: () => Promise.resolve(reg) });
+      window.PushManager = window.PushManager || function () {};
+      Object.defineProperty(window, "Notification", { value: { requestPermission: async () => "granted" } });
+      Object.defineProperty(window, "supabase", { value: { createClient: () => ({
+        auth: { onAuthStateChange() {}, getSession: async () => ({ data: { session: { user: { id: "u1", email: "a@b.test" } } } }) },
+        from: (table) => {
+          const data = table === "semester_data" ? { data: window.SAMPLE_DATA } : table === "user_state" ? null : [];
+          const q = new Proxy({}, { get: (_, k) => {
+            if (k === "then") return (ok, no) => Promise.resolve({ data, error: null }).then(ok, no);
+            return (...args) => { if (table === "push_subscriptions" && k !== "eq") window.__push.push([k, args[0]]); return q; };
+          } });
+          return q;
+        },
+      }) } });`;
+    await open(`${PIN}&tab=settings`, { config });
+    await click("#view [data-action=pushtoggle]");
+    await until(() => evaluate(`document.querySelector("#view [data-action=pushtoggle]").getAttribute("aria-checked") === "true"`), "switch on");
+    const row = await evaluate(`window.__push.find((x) => x[0] === "upsert")[1]`);
+    ok(row.endpoint === "https://push.invalid/1" && row.p256dh === "p" && row.prefs.classes === true, "bad row: " + JSON.stringify(row));
+    await evaluate(`document.querySelector("#view input[data-push=classes]").click()`);
+    await until(() => evaluate(`window.__push.some((x) => x[0] === "update" && x[1].prefs.classes === false)`), "preference saved");
+    await click("#view [data-action=pushtoggle]");
+    await until(() => evaluate(`window.__push.some((x) => x[0] === "delete") && document.querySelector("#view [data-action=pushtoggle]").getAttribute("aria-checked") === "false"`), "switch off");
+    noErrors();
+  });
+
   await test("settings: opens and a changed setting is saved", async () => {
     await open(`${PIN}&tab=settings`);
     ok(await evaluate(`document.getElementById("pageTitle").textContent.length > 0 && document.getElementById("view").innerHTML.length > 200`), "settings view empty");

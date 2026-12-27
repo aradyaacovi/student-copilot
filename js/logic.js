@@ -1350,6 +1350,12 @@
     return `dl|${d.idDate || d.date}|${d.courseId}|${d.title}`;
   }
 
+  /** מפתח VAPID ציבורי (base64url) לבתים, כמו שהדפדפן דורש בהרשמה. */
+  function vapidBytes(key) {
+    const b64 = (key + "=".repeat((4 - (key.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/");
+    return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  }
+
   /** Next occurrence of a course session that starts after `after` (used for "the next lecture"). */
   function nextSessionAfter(course, type, semester, after) {
     for (const s of (course.sessions || []).filter((x) => x.type === type)) {
@@ -2056,7 +2062,7 @@
     deadlineId, nextSessionAfter, applyRemote, isLight, resetReviewsOnce, assignmentStatus, assignmentGroup, assignments, isNoise, projects, matchItemGrades, itemGradeKey, calendarWindow, attendedSessions,
     estimateEffort, paceMultiplier, paceMultipliers, effortSample, effortChoices, addEffortSample, PACE_LIMITS, missingWeights, withMissingWeightItems, learningStatus, buildPlan, freeHoursToday, busyMinutes, catchupItems,
     syncHealth, activeHoursBetween, calendarAgeText, SYNC_LABEL, calendarBusyForDay, dropSessionEchoes, shownBusy, busyFromRow, courseOfTitle, replacedSessions, shownTitled, sessionKey, suggestWeek, gcalLink, pickQuestion, questionOf, answerQuestion, postponeQuestion, assignSlots, applyPlanned, freeWindows, blockKey, blockEventId, writeWindow, plannedBlocks, dropCancelledBlocks, desiredBlocks, canWriteBlocks, diffBlockEvents, movedReserved, wallClock, hhmm, adherence, dueBadge,
-    exportRows, toCsv, semesterWeekOf, autoBlocks, autoBlockDiff, autoOffKeys,
+    exportRows, toCsv, semesterWeekOf, autoBlocks, autoBlockDiff, autoOffKeys, vapidBytes,
   };
   api.lookup = lookup;
   Object.assign(api, { hmMin, catalogSemester, catalogMeetings, makeupOptions, freeSlots });
