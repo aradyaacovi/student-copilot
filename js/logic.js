@@ -1393,13 +1393,15 @@
     if (p.classes !== false) {
       for (const c of changes || []) {
         if (c.status !== "applied" || (c.change !== "cancelled" && c.change !== "moved")) continue;
-        const days = [c.date, c.new_date].filter((x) => x === now.date || x === tomorrow);
-        if (!days.length) continue;
-        const day = days[0];
+        const soon = (x) => x === now.date || x === tomorrow;
+        const moved = c.change === "moved";
+        // בהזזה: המועד החדש (ושעתו) קובע רק אם הוא עצמו היום או מחר; אחרת מדובר במועד המקורי
+        const toNew = moved && soon(c.new_date || c.date);
+        const day = toNew ? c.new_date || c.date : c.date;
+        if (!soon(day)) continue;
         const course = byId[c.course_id];
         const session = course && (course.sessions || []).find((s) => s.type === c.session_type);
-        const moved = c.change === "moved";
-        const start = (moved ? c.start_time : null) || (session && session.start) || "";
+        const start = (toNew ? c.start_time : null) || (session && session.start) || "";
         if (day === now.date && start && start <= now.time) continue; // כבר עבר
         const label = SESSION_LABEL[c.session_type] || "שיעור";
         out.push({ key: `push|ch|${c.course_id}|${c.session_type}|${c.date}|${c.change}`, at: day + " " + (start || "00:00"),
