@@ -1626,7 +1626,8 @@
     if (!review || !review.ready) return;
     const next = L.buildSemester(dr.draft, dr.answers, now);
     const backup = { archivedAt: new Date().toISOString(), state: { ...state, draft: undefined }, override: state.dataOverride || null, data: baseData };
-    download(`student-copilot-semester-backup-${todayIso}.json`, JSON.stringify(backup, null, 2), "application/json");
+    // בתצוגת יום אחר (?today=, בדיקות והדגמה) לא מורידים קובץ. הביטול נשמר בדפדפן כך או כך
+    if (!qp) download(`student-copilot-semester-backup-${todayIso}.json`, JSON.stringify(backup, null, 2), "application/json");
     try { localStorage.setItem(PREV, JSON.stringify({ ...backup, until: L.iso(L.addDays(now, 14)) })); } catch { return toast("אין מקום לשמור את הביטול, לא פתחתי"); }
     const attendance = dr.attendance || {};
     Object.assign(state, L.freshSemesterState(), { dataOverride: next, semesterOpened: { at: todayIso, start: next.semester.start, courses: next.courses.map((c) => c.id) }, tab: "today" });
