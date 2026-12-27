@@ -38,7 +38,7 @@ I defined the product, the rules that set the order of tasks, and the safety lim
 
 ## Where it stands
 
-It works as a live demo and with my own data, and automated tests run on every change. I have not yet measured whether it saves time, and I have not yet interviewed other students. If I started again, I would talk to students first. The [case study](docs/portfolio/CASE_STUDY.en.md) covers this in more detail, including two failures and what I changed after them.
+The demo works. The version with my own data is still being improved, and I do not rely on it every day yet. I have not yet measured whether it saves time, and I have not yet interviewed other students. If I started again, I would talk to students first. The [case study](docs/portfolio/CASE_STUDY.en.md) covers this in more detail, including two failures and what I changed after them.
 
 ## How it is built
 
