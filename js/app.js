@@ -404,7 +404,7 @@
     if (el.dataset.step !== key) {
       el.dataset.step = key;
       el.innerHTML = `<div class="login-card">
-        <span class="logo" aria-hidden="true">SC</span>
+        <img class="logo" src="icons/icon.svg" alt="" width="64" height="64">
         <h1>Student Copilot</h1>
         <p class="muted">מה לעשות עכשיו, ומה אחר כך.</p>
         ${step === "wait" ? `<p class="small muted">רגע…</p>` : step === "error" ? `<p class="warn small">אין כרגע חיבור לענן. כדאי לרענן בעוד רגע.</p>`
@@ -1626,7 +1626,8 @@
     if (!review || !review.ready) return;
     const next = L.buildSemester(dr.draft, dr.answers, now);
     const backup = { archivedAt: new Date().toISOString(), state: { ...state, draft: undefined }, override: state.dataOverride || null, data: baseData };
-    download(`student-copilot-semester-backup-${todayIso}.json`, JSON.stringify(backup, null, 2), "application/json");
+    // בתצוגת יום אחר (?today=, בדיקות והדגמה) לא מורידים קובץ. הביטול נשמר בדפדפן כך או כך
+    if (!qp) download(`student-copilot-semester-backup-${todayIso}.json`, JSON.stringify(backup, null, 2), "application/json");
     try { localStorage.setItem(PREV, JSON.stringify({ ...backup, until: L.iso(L.addDays(now, 14)) })); } catch { return toast("אין מקום לשמור את הביטול, לא פתחתי"); }
     const attendance = dr.attendance || {};
     Object.assign(state, L.freshSemesterState(), { dataOverride: next, semesterOpened: { at: todayIso, start: next.semester.start, courses: next.courses.map((c) => c.id) }, tab: "today" });

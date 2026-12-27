@@ -14,7 +14,8 @@ const REQUIRED = ["./", "./index.html", "./css/style.css", "./js/logic.js", "./j
   "./vendor/fullcalendar/index.global.min.js", "./vendor/fullcalendar/he.global.min.js",
   "./data/sample-semester.js", "./manifest.webmanifest",
   "./fonts/rubik-hebrew.woff2", "./fonts/rubik-latin.woff2", "./fonts/space-grotesk-latin.woff2",
-  "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon.png"];
+  "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon.png",
+  "./icons/icon.svg"];
 const OPTIONAL = ["./data/my-semester.js", "./js/config.js"];
 
 self.addEventListener("install", (e) => {
