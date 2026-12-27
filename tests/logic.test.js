@@ -1059,6 +1059,16 @@ test("יומן: אירוע בכותרת לא מזוהה לא מחזיק שיעו
   assert.equal(long.length, 1, "long study block is not a duplicate of a one-hour class");
 });
 
+test("courseOfTitle: פרויקט, מצגת ופרזנטציה של קורס מזוהים", () => {
+  const courses = [{ id: "hf", code: "1", name: "הנדסת גורמי אנוש", short: "גורמי אנוש" }];
+  for (const t of ["פרויקט גורמי אנוש", "פרוייקט גורמי אנוש", "מצגת גורמי אנוש", "פרזנטציה גורמי אנוש"]) assert.equal(L.courseOfTitle(t, courses), "hf", t);
+  assert.equal(L.courseOfTitle("פרויקט בבית", courses), null); // בלי שם קורס
+  assert.equal(L.courseOfTitle("קפה עם גורמי אנוש", courses), null);
+  // פרויקט שחופף לשיעור אינו כפילות של השיעור
+  const lesson = [{ course: { id: "hf" }, start: "13:30", end: "16:30" }];
+  assert.equal(L.shownTitled([{ courseId: "hf", title: "פרויקט גורמי אנוש", start: "13:30", end: "18:30" }], lesson).length, 1);
+});
+
 test("shortError: שורה קצרה בלי כתובת, HTML או גוף תשובה", () => {
   const raw = "GET https://abc.supabase.co/rest/v1/schedule_changes → HTTP 522: <!DOCTYPE html><html>...";
   assert.equal(L.shortError(raw), "השרת לא ענה");
