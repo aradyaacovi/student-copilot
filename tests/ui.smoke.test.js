@@ -113,8 +113,18 @@ async function open(query, { width = 1280, height = 900, mobile = false, seed, c
   await evaluate(`localStorage.clear(); ${seed ? `localStorage.setItem(${JSON.stringify(STORE)}, ${JSON.stringify(seed)});` : ""} true`);
   errors.length = 0;
   requests.length = 0;
-  await cdp.send("Page.navigate", { url: `${base}/index.html?${query}` });
-  await until(() => evaluate(`(!!document.querySelector("#view") && document.querySelector("#view").innerHTML.length > 0) || !!document.querySelector("#login:not([hidden]) input")`), "app render");
+  const load = async (ms) => {
+    await cdp.send("Page.navigate", { url: `${base}/index.html?${query}` });
+    await until(() => evaluate(`(!!document.querySelector("#view") && document.querySelector("#view").innerHTML.length > 0) || !!document.querySelector("#login:not([hidden]) input")`), "app render", ms);
+  };
+  // לפעמים קובץ מהשרת המקומי לא חוזר והדף נתקע לפני שרץ סקריפט כלשהו. טעינה אחת נוספת; תקלה אמיתית תיכשל גם בה
+  try { await load(8000); }
+  catch {
+    console.log("      (page load stuck, loading once more)");
+    errors.length = 0;
+    requests.length = 0;
+    await load();
+  }
 }
 
 /** A failing test leaves a screenshot in test-results/ (CI uploads it as an artifact). */
@@ -227,6 +237,23 @@ async function scenarios() {
     const s = await until(async () => { const v = await stored(); return v && v.seen && v.seen[key] ? v : null; }, "seen saved");
     ok(s.seen[key], "seen key missing");
     ok(!requests.some(isCloud), "cloud request");
+    noErrors();
+  });
+
+  await test("first visit: taking control does not reload the page under her hands", async () => {
+    // מקור אחר (localhost) = דפדפן שעוד לא ביקר באפליקציה, בלי service worker
+    const fresh = base.replace("127.0.0.1", "localhost");
+    ok(fresh !== base, "no second origin for a first visit");
+    errors.length = 0;
+    await cdp.send("Page.navigate", { url: `${fresh}/index.html?${PIN}&tab=courses` });
+    await until(() => evaluate(`location.origin === ${JSON.stringify(fresh)} && !!document.querySelector("#view [data-course]")`), "app render");
+    await evaluate("window.__mark = 1");
+    await click("#view [data-course]");
+    // ה-worker לוקח שליטה (claim) בזמן ההפעלה. מחכים להפעלה ועוד רגע, כדי שרענון היה מספיק לקרות
+    await until(() => evaluate(`navigator.serviceWorker.getRegistration().then((r) => !!(r && r.active && r.active.state === "activated"))`), "service worker activated");
+    await wait(1500);
+    ok(await evaluate("window.__mark === 1"), "the page reloaded itself");
+    ok(await evaluate(`!!document.querySelector("#view .dash-tabs")`), "course page lost");
     noErrors();
   });
 
@@ -463,6 +490,16 @@ async function scenarios() {
     ok(await evaluate(`document.querySelector("#view [role=switch]").getAttribute("aria-checked") === "true"`), "switch not on");
     await click('#view [role=switch]');
     await until(() => evaluate(`window.__writes.some((w) => w[0] === "delete")`), "blocks deleted when switched off");
+    noErrors();
+  });
+
+  await test("the logo shows in the header on a phone and in the rail on a wide screen, and the tab icon loads", async () => {
+    const shown = (sel) => evaluate(`(() => { const i = document.querySelector("${sel}"); return !!i && !!i.offsetParent && i.naturalWidth > 0; })()`);
+    await open(`demo=1&${PIN}`, { width: 375, height: 812, mobile: true });
+    await until(() => shown(".top-logo"), "header logo");
+    await open(`demo=1&${PIN}`);
+    await until(() => shown(".rail-brand .logo"), "rail logo");
+    ok(await evaluate(`!!document.querySelector('link[rel="icon"][href="icons/icon.svg"]') && !document.querySelector(".top-logo").offsetParent`), "tab icon or duplicate logo");
     noErrors();
   });
 
@@ -731,7 +768,8 @@ async function main() {
           requestId: p.requestId, responseCode: 200,
           responseHeaders: [{ name: "Content-Type", value: type }], body: Buffer.from(body).toString("base64"),
         });
-        if (url.startsWith(base)) {
+        // localhost = אותו שרת במקור אחר (לבדיקת ביקור ראשון), עם אותן החלפות
+        if (url.startsWith(base) || url.startsWith(base.replace("127.0.0.1", "localhost"))) {
           const pathname = new URL(url).pathname;
           if (pathname === "/data/my-semester.js") return reply("text/javascript", "");   // personal data: never loaded
           if (pathname === "/js/config.js") return reply("text/javascript", mocks.config);

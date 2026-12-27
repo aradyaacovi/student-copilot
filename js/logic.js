@@ -1361,6 +1361,13 @@
     return q.from < q.to ? time >= q.from && time < q.to : time >= q.from || time < q.to;
   }
 
+  /** "תרגול בוטל מחר", ובהזזה מהיום למועד רחוק "התרגול של היום הוזז" (כדי שלא יישמע כמו שעה חדשה). */
+  function classTitle(type, moved, toNew, when) {
+    const label = SESSION_LABEL[type] || "שיעור";
+    const verb = (moved ? "הוזז" : "בוטל") + (type === "lecture" ? "ה" : ""); // הרצאה: לשון נקבה
+    return moved && !toNew ? `ה${label} של ${when} ${verb}` : `${label} ${verb} ${when}`;
+  }
+
   /**
    * מה לשלוח עכשיו: הגשה בתוך 24 שעות שלא סומנה כבוצעה, ושיעור שבוטל או הוזז להיום או מחר.
    * עד 2 ביום, לא בשעות השקט, ופעם אחת לכל פריט. התוכן: כותרת ושורה קצרה בלבד.
@@ -1403,9 +1410,8 @@
         const session = course && (course.sessions || []).find((s) => s.type === c.session_type);
         const start = (toNew ? c.start_time : null) || (session && session.start) || "";
         if (day === now.date && start && start <= now.time) continue; // כבר עבר
-        const label = SESSION_LABEL[c.session_type] || "שיעור";
         out.push({ key: `push|ch|${c.course_id}|${c.session_type}|${c.date}|${c.change}`, at: day + " " + (start || "00:00"),
-          title: `${label} ${moved ? "הוזז" : "בוטל"} ${when(day)}`, body: [name(c.course_id), start].filter(Boolean).join(" · "), url: "./?tab=schedule" });
+          title: classTitle(c.session_type, moved, toNew, when(day)), body: [name(c.course_id), start].filter(Boolean).join(" · "), url: "./?tab=schedule" });
       }
     }
     return out.filter((x) => !sentKeys.has(x.key)).sort((a, b) => a.at.localeCompare(b.at)).slice(0, room);

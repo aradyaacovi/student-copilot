@@ -61,8 +61,11 @@
     setInterval(() => reg.update().catch(() => {}), 60 * 60 * 1000);
   }).catch(() => { /* offline support is optional – the app works without it */ });
 
+  // בביקור ראשון ה-service worker רק לוקח שליטה: אין מה לרענן, ורענון היה מוחק את מה שפתוח
+  let controlled = !!navigator.serviceWorker.controller;
   let reloading = false;
   navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!controlled) { controlled = true; return; }
     if (reloading) return;
     reloading = true;
     location.reload();

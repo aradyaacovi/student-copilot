@@ -1087,10 +1087,17 @@ test("pushPlan: רק הגשה בתוך 24 שעות וביטול להיום או 
 test("pushPlan: הזזה לשבוע הבא מדווחת על המועד המקורי, והזזה להיום על השעה החדשה", () => {
   const data = { courses: PUSH_DATA.courses };
   const at = (change) => L.pushPlan({ data, changes: [{ ...cancel, change: "moved", ...change }], now: { date: "2026-12-02", time: "12:00" } }).map((x) => [x.title, x.body]);
-  for (const start_time of ["10:00", "18:00"]) assert.deepEqual(at({ new_date: "2026-12-09", start_time }), [["תרגול הוזז היום", "אלגו · 14:00"]]);
+  for (const start_time of ["10:00", "18:00"]) assert.deepEqual(at({ new_date: "2026-12-09", start_time }), [["התרגול של היום הוזז", "אלגו · 14:00"]]);
   assert.deepEqual(at({ date: "2026-11-25", new_date: "2026-12-03", start_time: "18:00" }), [["תרגול הוזז מחר", "אלגו · 18:00"]]);
   assert.deepEqual(at({ new_date: "2026-12-03", start_time: "09:00" }), [["תרגול הוזז מחר", "אלגו · 09:00"]]);
   assert.deepEqual(at({ start_time: "18:00" }), [["תרגול הוזז היום", "אלגו · 18:00"]]);
+});
+
+test("pushPlan: הרצאה בלשון נקבה", () => {
+  const data = { courses: [{ id: "c1", short: "אלגו", sessions: [{ type: "lecture", start: "14:00" }] }] };
+  const title = (change, extra) => L.pushPlan({ data, changes: [{ ...cancel, session_type: "lecture", change, ...extra }], now: { date: "2026-12-02", time: "12:00" } })[0].title;
+  assert.equal(title("cancelled"), "הרצאה בוטלה היום");
+  assert.equal(title("moved", { new_date: "2026-12-09" }), "ההרצאה של היום הוזזה");
 });
 
 test("pushPlan: בוצע, כבר נשלח, שעות שקט, שינוי שלא אושר ושיעור שעבר לא נשלחים", () => {
