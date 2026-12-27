@@ -113,8 +113,18 @@ async function open(query, { width = 1280, height = 900, mobile = false, seed, c
   await evaluate(`localStorage.clear(); ${seed ? `localStorage.setItem(${JSON.stringify(STORE)}, ${JSON.stringify(seed)});` : ""} true`);
   errors.length = 0;
   requests.length = 0;
-  await cdp.send("Page.navigate", { url: `${base}/index.html?${query}` });
-  await until(() => evaluate(`(!!document.querySelector("#view") && document.querySelector("#view").innerHTML.length > 0) || !!document.querySelector("#login:not([hidden]) input")`), "app render");
+  const load = async (ms) => {
+    await cdp.send("Page.navigate", { url: `${base}/index.html?${query}` });
+    await until(() => evaluate(`(!!document.querySelector("#view") && document.querySelector("#view").innerHTML.length > 0) || !!document.querySelector("#login:not([hidden]) input")`), "app render", ms);
+  };
+  // לפעמים קובץ מהשרת המקומי לא חוזר והדף נתקע לפני שרץ סקריפט כלשהו. טעינה אחת נוספת; תקלה אמיתית תיכשל גם בה
+  try { await load(8000); }
+  catch {
+    console.log("      (page load stuck, loading once more)");
+    errors.length = 0;
+    requests.length = 0;
+    await load();
+  }
 }
 
 /** A failing test leaves a screenshot in test-results/ (CI uploads it as an artifact). */
