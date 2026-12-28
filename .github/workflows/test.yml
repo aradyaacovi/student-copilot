@@ -1,5 +1,12 @@
 name: tests
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
+# A newer push to the same PR replaces the run that is still going.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
@@ -11,12 +18,9 @@ jobs:
         with: { node-version: 22 }
       - run: node tools/lint.js
       - run: npm run typecheck
-      - run: node tests/logic.test.js
-      - run: node tests/migrations.test.js
-      - run: node tests/automations.test.js
-        env: { TZ: Asia/Jerusalem }
       - run: node tests/ui.smoke.test.js
         env: { TZ: Asia/Jerusalem }
+      # Runs the logic, migrations and automations tests, with coverage limits.
       - run: npm run coverage
         env: { TZ: Asia/Jerusalem }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

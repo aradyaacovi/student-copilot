@@ -6,3 +6,7 @@ updates:
       interval: weekly
     commit-message:
       prefix: chore
+    # One PR for all action updates, not one each.
+    groups:
+      actions:
+        patterns: ["*"]
