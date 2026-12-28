@@ -972,7 +972,8 @@
   // "בפתיחה הבאה": מי שסגרה את הבועה תראה אותה שוב כשתחזור לאפליקציה
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible" || !nuriClosed) return;
-    nuriClosed = false; nuriSaid = ""; render();
+    nuriClosed = false; nuriSaid = "";
+    if (state.tab === "today") render(); // בלשוניות אחרות ציור מחדש היה מוחק טקסט שהוקלד
   });
 
   function viewToday() {

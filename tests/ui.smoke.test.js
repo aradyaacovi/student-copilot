@@ -215,6 +215,17 @@ async function scenarios() {
     noErrors();
   });
 
+  await test("Nuri: coming back to the app does not redraw other tabs", async () => {
+    await open(`demo=1&${PIN}&tab=today`, { width: 390, height: 844, mobile: true });
+    await click(".nuri-say [data-nuri=close]");
+    await click('[data-tab="settings"]');
+    await evaluate(`(document.querySelector("#view .card").dataset.kept = "1", document.dispatchEvent(new Event("visibilitychange")))`);
+    ok(await evaluate(`!!document.querySelector("#view [data-kept]")`), "settings was redrawn, typed text would be lost");
+    await click('[data-tab="today"]');
+    ok(await evaluate(`!!document.querySelector(".nuri-say")`), "bubble did not come back");
+    noErrors();
+  });
+
   await test("demo never writes to localStorage", async () => {
     await open(`demo=1&${PIN}`);
     ok(await evaluate(`!document.querySelector("[data-snooze]")`), "postpone button is back");
