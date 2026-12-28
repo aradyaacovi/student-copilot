@@ -201,6 +201,20 @@ async function scenarios() {
     noErrors();
   });
 
+  await test("Nuri: bubble closes to a small disc, reopens, and celebrates a done task", async () => {
+    await open(`demo=1&${PIN}&tab=today`, { width: 390, height: 844, mobile: true });
+    const look = () => evaluate(`({ say: (document.querySelector(".nuri-say span") || {}).textContent || "", w: document.querySelector(".nuri").getBoundingClientRect().width })`);
+    ok((await look()).say, "no bubble on opening");
+    await click(".nuri-say [data-nuri=close]");
+    const closed = await look();
+    ok(!closed.say && closed.w === 44, "bubble not closed to a small disc: " + JSON.stringify(closed));
+    await click(".nuri");
+    ok((await look()).say, "tap on Nuri did not reopen");
+    await click(".today-hero [data-plandone]");
+    ok((await look()).say.startsWith("יאללה"), "no celebration after marking done");
+    noErrors();
+  });
+
   await test("demo never writes to localStorage", async () => {
     await open(`demo=1&${PIN}`);
     ok(await evaluate(`!document.querySelector("[data-snooze]")`), "postpone button is back");

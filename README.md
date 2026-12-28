@@ -20,6 +20,8 @@ I defined the product, the rules that set the order of tasks, and the safety lim
 
 ![The Today screen: one task, today's classes and suggested work time](docs/screenshots/today.png)
 
+**Nuri, a small helper.** A lightbulb character on the Today screen says one short thing: what is due tomorrow, that a class is coming up, or well done. The bubble can be closed.
+
 **A plan you can question.** Every task gets an effort estimate and a date to start by, and comes with a one-line reason such as "10 days left, about 10 hours of work, start today".
 
 **It keeps itself up to date.** It reads new deadlines from Moodle and schedule changes from email. When a change is unclear, it asks before touching the timetable.

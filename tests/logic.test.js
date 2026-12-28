@@ -1268,3 +1268,23 @@ test("isNoise: כותרת סעיף עם קידומת קורס וסמסטר מז�
   assert.ok(!L.isNoise(m("ניתוח ועיצוב מערכות מידע - סמסטר א' - תשפ\"ז: תרגיל בית 3")));
   assert.ok(!L.isNoise(m("פרויקט: חלק א")));
 });
+
+test("nuriSay: מצב אחד לפי סדר – סימון, שיעור קרוב, ערב, הגשה מחר, המשימה הבאה", () => {
+  const base = { nowMin: 12 * 60, doneAgoMin: null, classes: [], plan: [] };
+  const say = (o) => L.nuriSay({ ...base, ...o });
+  const hw = { title: "תרגיל 2", daysLeft: 1 };
+  const cls = { start: "12:30", location: "בניין 2, חדר 202" };
+  assert.strictEqual(say({ plan: [hw] }).text, "תרגיל 2 להגשה מחר. מתחילים עכשיו :)");
+  assert.strictEqual(say({ plan: [{ title: "קריאה", daysLeft: 6 }] }).text, "היום מתחילים עם: קריאה :)");
+  assert.strictEqual(say({}), null);
+  // בחינה, חזרה והשלמה אינן "להגשה"
+  assert.strictEqual(say({ plan: [{ title: "מבחן", daysLeft: 1, kind: "exam" }] }).text, "היום מתחילים עם: מבחן :)");
+  assert.deepStrictEqual(say({ plan: [hw], classes: [cls] }), { mood: "class", text: "עוד מעט שיעור בבניין 2. יש לך זמן לקפה." });
+  assert.strictEqual(say({ classes: [{ start: "12:30", location: "Zoom" }] }).text, "עוד מעט שיעור. יש לך זמן לקפה.");
+  assert.strictEqual(say({ classes: [{ start: "12:05" }] }), null, "פחות מ-10 דקות: אין זמן לקפה");
+  assert.strictEqual(say({ classes: [{ start: "14:00" }] }), null);
+  assert.strictEqual(say({ plan: [hw], classes: [cls], doneAgoMin: 3 }).mood, "done");
+  assert.strictEqual(say({ plan: [hw], doneAgoMin: 11 }).mood, "open");
+  assert.strictEqual(say({ nowMin: 20 * 60, plan: [{ title: "קריאה", daysLeft: 6 }] }).text, "זהו להיום. מה שנשאר יחכה למחר.");
+  assert.strictEqual(say({ nowMin: 20 * 60, plan: [hw] }).mood, "open", "בערב עם הגשה מחר לא אומרים שאפשר לדחות");
+});
