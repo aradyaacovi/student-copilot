@@ -938,6 +938,44 @@
     return `<ol class="timeline">${blocks.map(row).join("")}</ol>`;
   }
 
+  // ---------- נורי: דמות העוזר, מעל כרטיס "עכשיו" ----------
+  let nuriClosed = false, nuriDoneAt = 0, nuriSaid = "";
+  const nuriLine = (d, w = 5) => `<path d="${d}" fill="none" stroke="#3d2b00" stroke-width="${w}" stroke-linecap="round"/>`;
+  const NURI_EYES = `<g class="nu-eye" fill="#3d2b00"><circle cx="48" cy="50" r="6"/><circle cx="72" cy="50" r="6"/></g>`;
+  const NURI_JOY = nuriLine("M42 52q6-9 12 0M66 52q6-9 12 0");
+  const NURI_MOUTH = `<path d="M49 63q11 18 22 0z" fill="#3d2b00"/>`;
+  const NURI_FACES = {
+    open: NURI_EYES + nuriLine("M50 64q10 11 20 0") + `<g class="nu-wave"><path d="M92 72q14-2 16-18" stroke="#f2b705" stroke-width="7" fill="none" stroke-linecap="round"/><circle cx="108" cy="52" r="7" fill="#f2b705"/></g>`,
+    class: NURI_EYES + NURI_MOUTH,
+    done: NURI_JOY + NURI_MOUTH,
+    evening: nuriLine("M42 50q6 6 12 0M66 50q6 6 12 0") + nuriLine("M52 65q8 6 16 0"),
+  };
+
+  function nuriRow(todays, plan) {
+    const say = L.nuriSay({
+      nowMin: now.getHours() * 60 + now.getMinutes(),
+      doneAgoMin: nuriDoneAt ? (Date.now() - nuriDoneAt) / 60000 : null,
+      classes: todays.filter((x) => !x.cancelled).map((x) => ({ start: x.start, location: x.session.location })),
+      plan: plan.today, later: plan.week,
+    });
+    const open = !!say && !nuriClosed;
+    const fresh = open && say.text !== nuriSaid; // קפיצה רק כשיש משפט חדש, לא בכל ציור מחדש
+    if (open) nuriSaid = say.text;
+    return `<div class="nuri-row${open ? "" : " quiet"}">
+      <button class="nuri${fresh ? " hop" : ""}" data-nuri="open" aria-label="נורי, העוזר"><svg viewBox="0 0 120 120" aria-hidden="true">
+        <path class="nu-rays" d="M60 4v8M21 19l7 7M99 19l-7 7M6 55h10M114 55h-10" stroke="#ffc400" stroke-width="5" stroke-linecap="round" fill="none"/>
+        <path d="M60 18a36 36 0 0 1 22 65q-6 5-6 11H44q0-6-6-11a36 36 0 0 1 22-65z" fill="#ffc94d"/><path d="M47 101h26M51 111h18" stroke="#a7a1b8" stroke-width="7" stroke-linecap="round"/>
+        ${NURI_FACES[say ? say.mood : "evening"]}<circle cx="36" cy="63" r="5" fill="#ff8fab"/><circle cx="84" cy="63" r="5" fill="#ff8fab"/></svg></button>
+      ${open ? `<div class="nuri-say${fresh ? " pop" : ""}" role="status"><span>${esc(say.text)}</span><button data-nuri="close" aria-label="לסגור את הבועה">×</button></div>` : ""}</div>`;
+  }
+
+  // "בפתיחה הבאה": מי שסגרה את הבועה תראה אותה שוב כשתחזור לאפליקציה
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible" || !nuriClosed) return;
+    nuriClosed = false; nuriSaid = "";
+    if (state.tab === "today") render(); // בלשוניות אחרות ציור מחדש היה מוחק טקסט שהוקלד
+  });
+
   function viewToday() {
     const { todays, plan } = currentPlan();
     const unscheduled = plan.today.filter((t) => !t.start);
@@ -947,6 +985,7 @@
       ? `<details class="fold" ${open ? "open" : ""}><summary>${title} <span class="muted small">(${items.length})</span></summary>${items.map((i) => planRow(i, false)).join("")}</details>`
       : "";
     return `
+      ${nuriRow(todays, plan)}
       ${todayHero(plan)}
       ${timeline ? `<div class="card day-card"><div class="row"><h3>היום שלך</h3><span class="spacer"></span><span class="muted small">${classes === 1 ? "שיעור אחד" : classes ? classes + " שיעורים" : "בלי שיעורים"} · ${hoursText(plan.capacity)} פנויות</span></div>${timeline}</div>` : ""}
       ${unscheduled.length ? `<div class="card" style="margin-bottom:16px"><h3>להיום, בלי חלון פנוי</h3>${unscheduled.map((i) => planRow(i, true)).join("")}</div>` : ""}
@@ -1841,9 +1880,11 @@
 
   document.addEventListener("click", (e) => {
     if (e.target.closest("[data-undo]") && undoSnap) {
-      Object.assign(state, JSON.parse(undoSnap)); undoSnap = null; save(); toast("בוטל");
+      Object.assign(state, JSON.parse(undoSnap)); undoSnap = null; nuriDoneAt = 0; save(); toast("בוטל");
       return render();
     }
+    const nu = e.target.closest("[data-nuri]");
+    if (nu) { nuriClosed = nu.dataset.nuri === "close"; nuriSaid = ""; return render(); }
     const cb = e.target.closest("[data-cloud]");
     if (cb) return cloudAction(cb.dataset.cloud, cb);
     const tk = e.target.closest("[data-took]");
@@ -1862,6 +1903,7 @@
       else if (id.startsWith("rev|")) state.reviewed[id.slice(4)] = true;
       else if ((planItems().find((i) => i.id === id) || {}).kind === "exam") state.snooze[id] = L.iso(L.addDays(now, 1));
       else state.done[id] = true;
+      if (!state.snooze[id]) nuriDoneAt = Date.now();
       save(); toast("יפה! ✓", snap, planned);
     }
     else if (t.dataset.seenall) {
@@ -1935,7 +1977,7 @@
     const d = t.dataset;
     if (t.id === "exRange") return;
     if (d.push) return pushPrefChange(d.push, t.type === "checkbox" ? t.checked : t.value);
-    if (d.done) { state.done[d.done] = t.checked; toast(t.checked ? "סומן כבוצע ✓" : "בוטל הסימון"); }
+    if (d.done) { state.done[d.done] = t.checked; nuriDoneAt = t.checked ? Date.now() : 0; toast(t.checked ? "סומן כבוצע ✓" : "בוטל הסימון"); }
     else if (d.seen) { if (t.checked) state.seen[d.seen] = todayIso; else delete state.seen[d.seen]; toast(t.checked ? "סומן: ראיתי ✓" : "בוטל הסימון"); }
     else if (d.review) { state.reviewed[d.review] = true; toast("חזרה סומנה ✓"); }
     else if (d.preferrec) { state.preferRec = state.preferRec || {}; state.preferRec[d.preferrec] = t.checked; }

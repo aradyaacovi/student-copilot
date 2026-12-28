@@ -1356,6 +1356,30 @@
     return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
   }
 
+  // ---------- נורי: מה הדמות אומרת במסך היום ----------
+  /**
+   * משפט אחד לבועה, או null כשאין מה לומר. התוכנית מגיעה בסדר של buildPlan ולא משתנה.
+   * mood: "done" | "class" | "evening" | "open"
+   */
+  function nuriSay({ nowMin, doneAgoMin, classes, plan, later = [] }) {
+    // plan = התוכנית להיום, later = בהמשך השבוע (רק כדי למצוא הגשה של מחר)
+    const all = [...plan, ...later];
+    if (doneAgoMin !== null && doneAgoMin < 10) return { mood: "done", text: "יאללה, זה מאחורייך. קחי רגע לנשום." };
+    const cls = classes.find((c) => {
+      const [h, m] = c.start.split(":").map(Number), wait = h * 60 + m - nowMin;
+      return wait >= 10 && wait <= 60;
+    });
+    if (cls) {
+      const building = /בניין [^,]+?(?=,| חדר|$)/.exec(cls.location || "");
+      return { mood: "class", text: `עוד מעט שיעור${building ? " ב" + building[0] : ""}. יש לך זמן לקפה.` };
+    }
+    const urgent = all.some((it) => it.daysLeft !== null && it.daysLeft !== undefined && it.daysLeft <= 1);
+    if (nowMin >= 19 * 60 + 30 && !urgent) return { mood: "evening", text: "זהו להיום. מה שנשאר יחכה למחר." };
+    const tomorrow = all.find((it) => it.daysLeft === 1 && !["exam", "review", "catchup", "paceGroup", "pace"].includes(it.kind));
+    if (tomorrow) return { mood: "open", text: `${tomorrow.title} להגשה מחר. מתחילים עכשיו :)` };
+    return plan.length ? { mood: "open", text: `היום מתחילים עם: ${plan[0].title} :)` } : null;
+  }
+
   // ---------- התראות דחיפה: רק מה שדחוף ----------
   const PUSH_MAX_PER_DAY = 2;
   const PUSH_QUIET = { from: "22:00", to: "07:00" };
@@ -2127,7 +2151,7 @@
     courseGrade, courseStatus, neededExam, averages, prioritize, examPrepDays, buildIcs,
     weekLoad, semesterWeek, REVIEW_STEPS, dueReviews, layoutLanes,
     deadlineId, nextSessionAfter, applyRemote, isLight, resetReviewsOnce, assignmentStatus, assignmentGroup, assignments, isNoise, projects, matchItemGrades, itemGradeKey, calendarWindow, attendedSessions,
-    estimateEffort, paceMultiplier, paceMultipliers, effortSample, effortChoices, addEffortSample, PACE_LIMITS, missingWeights, withMissingWeightItems, learningStatus, buildPlan, freeHoursToday, busyMinutes, catchupItems,
+    nuriSay, estimateEffort, paceMultiplier, paceMultipliers, effortSample, effortChoices, addEffortSample, PACE_LIMITS, missingWeights, withMissingWeightItems, learningStatus, buildPlan, freeHoursToday, busyMinutes, catchupItems,
     syncHealth, activeHoursBetween, calendarAgeText, SYNC_LABEL, calendarBusyForDay, dropSessionEchoes, shownBusy, busyFromRow, courseOfTitle, replacedSessions, shownTitled, sessionKey, suggestWeek, gcalLink, pickQuestion, questionOf, answerQuestion, postponeQuestion, assignSlots, applyPlanned, freeWindows, blockKey, blockEventId, writeWindow, plannedBlocks, dropCancelledBlocks, desiredBlocks, canWriteBlocks, diffBlockEvents, movedReserved, wallClock, hhmm, adherence, dueBadge,
     exportRows, toCsv, semesterWeekOf, autoBlocks, autoBlockDiff, autoOffKeys, pushPlan, isQuiet, vapidBytes,
   };

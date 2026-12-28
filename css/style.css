@@ -440,7 +440,7 @@ header.top { display: flex; align-items: center; justify-content: space-between;
 .new-task a.btn.sm { margin-inline-start: 0; }
 .msg-group > summary { cursor: pointer; padding: 9px 0; border-bottom: 1px solid var(--line); }
 @media (max-width: 1080px) {
-  .bell { position: absolute; z-index: 20; top: 10px; inset-inline-end: calc(10px + max(env(safe-area-inset-left), env(safe-area-inset-right))); }
+  .bell { position: absolute; z-index: 20; top: 14px; inset-inline-end: calc(10px + max(env(safe-area-inset-left), env(safe-area-inset-right))); }
   .bell.chat-btn { inset-inline-end: calc(62px + max(env(safe-area-inset-left), env(safe-area-inset-right))); }
   body[data-view="alerts"] #focus, body[data-view="course"] #focus, body[data-view="courses"] #focus, body[data-view="chat"] #focus { display: none; }
 }
@@ -692,3 +692,27 @@ h2.g small { font-weight: 400; color: var(--muted); }
 .switch .knob::after { content: ""; position: absolute; top: 3px; inset-inline-start: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .35); }
 .switch[aria-checked="true"] .knob { background: var(--accent-strong); }
 .switch[aria-checked="true"] .knob::after { inset-inline-start: 23px; }
+
+/* נורי: דמות העוזר מעל כרטיס "עכשיו" במסך היום */
+.nuri-row { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.nuri { flex: none; width: 60px; height: 60px; border-radius: 50%; background: #17151f; border: 1px solid #17151f; display: grid; place-items: center; padding: 0; cursor: pointer; box-shadow: 0 0 18px #ffc40040; }
+.nuri svg { width: 48px; height: 48px; overflow: visible; animation: nu-float 3s ease-in-out infinite; }
+.nuri.hop svg { animation: nu-hop .7s ease 2; }
+.nuri-row.quiet { margin-bottom: 8px; }
+.nuri-row.quiet .nuri { width: 44px; height: 44px; }
+.nuri-row.quiet .nuri svg { width: 34px; height: 34px; }
+.nu-eye { transform-origin: 60px 50px; animation: nu-blink 4s infinite; }
+.nu-rays { transform-origin: 60px 55px; animation: nu-shine 2s ease-in-out infinite; }
+.nu-wave { transform-origin: 92px 70px; animation: nu-wave .9s ease-in-out infinite; }
+.nuri-say { display: flex; align-items: center; flex: 1; min-width: 0; background: var(--card); border: 2px solid #17151f; border-radius: 18px; border-start-start-radius: 4px; padding-inline-start: 13px; transform-origin: right center; }
+.nuri-say.pop { animation: nu-pop .35s cubic-bezier(.3, 1.6, .5, 1); }
+.nuri-say span { flex: 1; padding: 7px 0; }
+.nuri-say button { flex: none; width: 44px; height: 44px; background: none; border: 0; color: inherit; font-size: 1.3rem; cursor: pointer; }
+[data-theme=dark] .nuri { background: #1c1927; border-color: #353146; }
+[data-theme=dark] .nuri-say { border-color: #353146; }
+@keyframes nu-float { 50% { translate: 0 -4px; } }
+@keyframes nu-blink { 92%, 100% { scale: 1 1; } 95% { scale: 1 .1; } }
+@keyframes nu-shine { 50% { opacity: .35; scale: .94; } }
+@keyframes nu-hop { 40% { translate: 0 -12px; rotate: -10deg; } 70% { rotate: 8deg; } }
+@keyframes nu-pop { from { scale: .4; opacity: 0; } }
+@keyframes nu-wave { 50% { rotate: -22deg; } }
